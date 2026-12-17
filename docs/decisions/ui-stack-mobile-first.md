@@ -1,0 +1,31 @@
+---
+description: 為什麼選 Tailwind CSS v4 + shadcn/ui、手機優先，以及 Penpot 設計 token 的對應方式；加元件、改樣式或主題前先讀
+covers:
+  - src/shared/ui/
+  - src/app/
+doc_type: decision
+---
+
+# Tailwind CSS v4 + shadcn/ui，手機優先
+
+## Context
+
+- 2026-12-17 確認：手機優先（玩家常在遊戲中用手機看隊伍），設計稿用 Penpot。
+- 畫面需要貼合自訂設計，且要有可存取的彈出層、選單、對話框等基礎元件。
+
+## Decision
+
+- 樣式用 Tailwind CSS v4，元件用 shadcn/ui：元件原始碼複製進 `src/shared/ui`，可直接照 Penpot 設計修改。
+- 主題以 CSS 變數定義，Penpot 的設計 token 對應成這些變數；不在元件內寫死顏色、間距與字級。
+- 手機優先：先寫手機樣式，再用斷點加桌機樣式。同一個操作在手機用底部抽屜（Drawer）、桌機用對話框（Dialog），兩者共用同一份開關狀態。
+- 每個里程碑先在 Penpot 定手機版主要畫面與狀態，再實作。
+
+## Alternatives
+
+- **MUI、Mantine 等完整元件庫**：自帶的視覺風格與樣式較重，要貼合自訂設計得持續覆寫。不採用。
+- **CSS Modules 自建全部元件**：要自己處理彈出層、焦點管理與鍵盤操作的無障礙細節，成本高。不採用。
+
+## Consequences
+
+- shadcn/ui 的元件複製進 repo 後由本 repo 維護，上游更新不會自動套用。
+- Penpot token 與 CSS 變數的對應需要固定命名，F0 建立設計 token 時一併定下。

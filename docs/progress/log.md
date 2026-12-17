@@ -36,7 +36,7 @@
 
 ## 2026-12-17 — F0.2 契約同步（先放入契約快照）
 - 分支／PR：`feat/F0.2-contract-snapshot` → `develop`
-- 完成：放入後端契約 `src/contract/openapi.json`（OpenAPI 3.1），來源記錄在 `src/contract/source.json`（後端 repo、分支、commit、檔案路徑）
-- 未完成／已知限制：來源 commit 在後端分支 `feat/contract-export`，後端合併後要改記 `develop` 上的 commit；同步腳本、openapi-typescript 產生型別與 CI 一致性檢查仍待 F0.1 建好專案骨架後完成，F0.2 尚未勾選。契約中有些列舉性欄位仍是一般字串，`opt.Optional` 類的可選欄位一律標可為 null，實際以後端回應為準
+- 完成：放入後端契約 `src/contract/openapi.json`（OpenAPI 3.1），來源記錄在 `src/contract/source.json`（後端 repo、分支、commit、檔案路徑），指向後端 `develop` 的 `7cdcf7a`
+- 未完成／已知限制：同步腳本、openapi-typescript 產生型別與 CI 一致性檢查仍待 F0.1 建好專案骨架後完成，F0.2 尚未勾選。契約中有些列舉性欄位仍是一般字串，`opt.Optional` 類的可選欄位一律標可為 null，實際以後端回應為準
 - 做了哪些小型決定（已寫進哪份文件）：契約快照與來源紀錄放在 `src/contract/`，之後同步腳本以 `source.json` 指定的 commit 取檔
 - 下一步：F0.1 專案骨架

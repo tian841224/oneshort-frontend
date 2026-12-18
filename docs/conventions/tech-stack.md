@@ -36,7 +36,7 @@ doc_type: module
 | Markdown | react-markdown | F2 |
 | HTML 清洗 | DOMPurify | F4 |
 | 富文字編輯器 | Tiptap | F4 |
-| 單元測試 | Vitest | F0 |
+| 單元測試 | Vitest（含官方 v8 覆蓋率） | F0 |
 | 元件測試 | Testing Library | F0 |
 | API mock | MSW | F0 |
 | 端對端測試 | Playwright | F0 |

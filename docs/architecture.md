@@ -106,7 +106,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [功能模組的寫法](conventions/feature-module.md)：功能目錄（src/features/&lt;功能&gt;）內部的檔案分工、命名與相依規則；新增或修改功能程式前先讀（covers: src/features/）
 - [前端資安規則](conventions/security.md)：前端的安全規則：CSP、網址與連結、登入後導向、機密、安全標頭與供應鏈檢查；改頁面設定、處理網址或開 PR 前先讀（covers: src/, vercel.json, vite.config.ts, .github/）
 - [技術棧](conventions/tech-stack.md)：前端允許使用的框架、函式庫與工具（2026-12-18 定案、2026-12-19 補充），以及各自的使用限制；新增依賴或選用套件前先讀（covers: package.json, src/, e2e/）
-- [測試、CI 與完成的定義](conventions/testing.md)：前端的測試分層、什麼可以 mock、本機驗證範圍、CI 關卡與完成的定義；寫測試、收工或開 PR 前先讀（covers: src/, e2e/, .github/workflows/）
+- [測試、CI 與完成的定義](conventions/testing.md)：前端五層測試（靜態、單元、元件、端對端、非功能）各自必測的場景、改到什麼要補什麼測試與跑什麼指令、撰寫規則、CI 關卡與完成的定義；寫測試、收工或開 PR 前先讀（covers: src/, e2e/, scripts/, vercel.json, vite.config.ts, .github/workflows/）
 - [畫面狀態、無障礙與效能](conventions/ui-quality.md)：畫面的載入、空、錯誤與 404 狀態、無障礙標準、效能預算與瀏覽器支援；寫頁面、元件或收工驗收畫面前先讀（covers: src/routes/, src/features/, src/shared/ui/, e2e/）
 - [所有後端資料只在瀏覽器抓](decisions/client-side-data.md)：為什麼所有後端資料只在瀏覽器抓、不設前端伺服器或代理；修改資料取得方式前先讀（covers: src/routes/, src/shared/api/）
 - [API 型別只從後端匯出的 OpenAPI 產生](decisions/contract-from-backend-openapi.md)：為什麼 API 型別只從後端匯出的 OpenAPI 產生、如何同步與呼叫；改 API 呼叫方式或契約同步前先讀（covers: src/contract/, src/shared/api/, scripts/）
@@ -139,4 +139,4 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 ## Unverified
 
 - 全部分層、目錄與路由都是 2026-12-18 定案的規劃，`src/` 尚未建立；F0 建立骨架後依實際程式核對本文件。
-- 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），但實際的檢查指令與設定要到 F0 建立 `package.json` 後才有，屆時寫進 `AGENTS.md`。
+- 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），預定的檢查指令寫在 `AGENTS.md` §5 與 [conventions/testing](conventions/testing.md)，F0.1、F0.6 建立 `package.json` 後依實作核對。

@@ -75,3 +75,10 @@
 - 未完成／已知限制：Secrets、GitHub App 安裝與關閉 repo 自動刪除分支需由 repo 擁有者在 GitHub 後台設定，設定前 workflow 無法完成審查；`verify` 依賴 F0.1 建立的 `pnpm check`，自動修正在那之前不啟用；ruleset 是否已重新開啟待擁有者確認
 - 做了哪些小型決定（已寫進哪份文件）：AI PR 排在 F0.1 之前，讓之後每個 PR 都經過審查；依 Actions 變數分階段啟用自動修正、開單與自動合併（`conventions/testing.md`）
 - 下一步：擁有者完成 GitHub 設定後開始 F0.1 專案骨架
+
+## 2026-12-19 — F0.0 追加：五層測試規則
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：`conventions/testing.md` 改寫為五層測試（靜態、單元、元件、端對端、非功能）的必測場景、改動對照表（改到什麼要補什麼測試、本機跑什麼指令）、撰寫規則與 CI 的 `check`、`e2e` job；`AGENTS.md` 新增鐵則「五層測試都要有」並寫入預定的驗證指令；Roadmap F0.6、F0.7 依此展開
+- 未完成／已知限制：指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定待 F0.1、F0.6 實作；後端是否有種子資料指令待核對
+- 做了哪些小型決定（已寫進哪份文件）：CI 每個 PR 跑全部端對端測試，超過 15 分鐘再改為 PR 只跑 `@smoke`；覆蓋率門檻 `rules.ts` 分支 100%、`src/shared/{api,realtime,text,time,i18n}/**` 行數 90%；端對端在三種裝置執行，以 `vite preview`（port 3000）執行並套用只換 `connect-src` 的 CSP，建置時由 `webServer` 設定本機後端網址（`conventions/testing.md`、`conventions/deployment.md`）
+- 下一步：設定 Secrets 讓 PR #2 的 AI 審查通過後合併，再開始 F0.1

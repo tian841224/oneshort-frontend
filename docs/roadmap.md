@@ -31,9 +31,9 @@
 - [ ] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案
 - [ ] F0.4 UI 基礎（前置：Penpot 建立設計 token 與手機版版面）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
 - [ ] F0.5 部署：Vercel 靜態 SPA 專案、`master` 為 Production、`demo` 分支指定 Demo 自訂網域與分支專屬環境變數（`VITE_*`）、`vercel.json` 設定 SPA fallback rewrite 與靜態安全標頭／CSP（依 [conventions/deployment](conventions/deployment.md)、[conventions/security](conventions/security.md)）
-- [ ] F0.6 測試基礎：Vitest、Testing Library、MSW（型別取自 `src/contract/`）、Playwright 接本機後端與 `@axe-core/playwright`（步驟見 [conventions/deployment](conventions/deployment.md)，以 `POST /dev/sessions` 取得測試 session）
+- [ ] F0.6 測試基礎：依 [conventions/testing](conventions/testing.md) 建立五層測試——Vitest（含 v8 覆蓋率門檻）、Testing Library、MSW（型別取自 `src/contract/`）、Playwright 三種裝置專案接本機後端（以 `POST /dev/sessions` 取得測試 session）、`@axe-core/playwright`、`vite preview` 固定 port 3000 並套用由 `vercel.json` 產生、只把 `connect-src` 換成本機後端的 CSP 與違規偵測、`vercel.json` 標頭斷言、建置大小檢查腳本、`pnpm test:e2e` 與標籤；第一批端對端測試覆蓋 F0 完成標準
 
-- [ ] F0.7 CI 與資安檢查：依 [conventions/testing](conventions/testing.md) 的 CI 關卡與 [conventions/security](conventions/security.md) 的供應鏈檢查、CI 規則建立 workflow 與 Dependabot；分支保護依 security 文件由 repo 擁有者在 GitHub 後台設定；完成後依 testing 的 AI PR 分階段表開啟逐項開 Issue 與自動合併
+- [ ] F0.7 CI 與資安檢查：依 [conventions/testing](conventions/testing.md) 的 CI 關卡建立 `check` 與 `e2e` job（`e2e` 依 `source.json` 的 commit 起後端），並設為 `develop` 的必要檢查；依 [conventions/security](conventions/security.md) 的供應鏈檢查、CI 規則建立 workflow 與 Dependabot；分支保護依 security 文件由 repo 擁有者在 GitHub 後台設定；完成後依 testing 的 AI PR 分階段表開啟逐項開 Issue 與自動合併
 - [ ] F0.8 專案 skill：補建收工（finish-task）、開 PR（open-pr）、本機啟動（local）三個 skill（`youtrack-sync` 已建立於 `.agents/skills/youtrack-sync/`）
 
 **完成標準**：Demo 前端在自訂網域顯示 catalog；本機以 `/dev/sessions` 的 session 跨主機呼叫 `/me` 成功；CI 全綠。

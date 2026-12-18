@@ -23,7 +23,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 
 **收工**
 
-1. 依 [conventions/testing](docs/conventions/testing.md) 的本機驗證範圍收工：只改文件免跑檢查；只改測試只需確認改到的測試通過；其他變更跑完整檢查（§5）。
+1. 依 [conventions/testing](docs/conventions/testing.md) 的改動對照表補齊測試並跑完指定指令：只改 `docs/`、`README.md` 免跑；只改測試只需確認改到的測試通過；其他變更至少跑 `pnpm check`，對照表要求時另跑端對端測試（§5）。
 2. 對照 [完成的定義](docs/conventions/testing.md#invariants-and-gotchas)。
 3. 在 Roadmap 勾選完成的項目；在 progress log **追加**一筆紀錄（格式見該檔開頭）。
 4. 完成 Roadmap 項目或變更 `docs/flows/` 的業務規則時，依 [youtrack-sync](.agents/skills/youtrack-sync/SKILL.md) 同步 YouTrack `OS` 的議題進度與業務規則（寫入前先列清單確認，或依使用者指示直接同步）。
@@ -62,11 +62,16 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 7. **不放機密**：`VITE_*` 只放公開網址；任何 token、金鑰不進前端程式或設定。
 8. **手機優先**：先寫手機版，再以斷點加桌機樣式。
 9. **只用技術棧表內的套件**：新增或替換依賴先寫決策文件，再更新 [conventions/tech-stack](docs/conventions/tech-stack.md)。
-10. 文案、程式註解與文件使用台灣繁體中文。註解只寫程式本身的原因、契約與限制，不寫開發進度或 roadmap 編號。
+10. **五層測試都要有**：靜態檢查、單元、元件、端對端、非功能（無障礙、版面、效能預算、安全標頭）都必須有測試；改到程式時依 [conventions/testing](docs/conventions/testing.md) 的改動對照表新增測試並執行，受影響的層缺測試就不算完成。
+11. 文案、程式註解與文件使用台灣繁體中文。註解只寫程式本身的原因、契約與限制，不寫開發進度或 roadmap 編號。
 
 ## 5. 驗證指令
 
-尚未建立。F0 以 pnpm script 建立一條指令串起 ESLint、Prettier 檢查、TypeScript 型別檢查、Vitest 單元與元件測試、契約一致性檢查，建立後寫在這裡；Playwright 端對端測試需要本機後端，另列一條指令。
+F0.1、F0.6 建立後即可使用，內容與何時要跑見 [conventions/testing](docs/conventions/testing.md)：
+
+- `pnpm check`：靜態檢查、契約一致性、單元與元件測試（含覆蓋率門檻）、建置與大小檢查。
+- `pnpm test <路徑>`：只跑指定的單元或元件測試。
+- `pnpm test:e2e`：全部端對端測試（需要本機後端，啟動方式見 testing）；`pnpm test:e2e --grep <標籤>` 只跑 `@smoke`、`@realtime` 或 `@<功能>`。
 
 ## 6. Git
 

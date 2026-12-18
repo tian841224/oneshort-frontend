@@ -47,7 +47,7 @@ doc_type: module
 - Vercel 的 Production Branch 設為 `master`；Demo 網域在 Vercel 的 Domains 設定中指定給 Preview 的 `demo` 分支，Demo 的環境變數以分支專屬的 Preview 變數設定。
 - Vercel Hobby 方案沒有 Drains（log、trace 外送，Pro 以上才有），Runtime Logs 只保留 1 小時；前端錯誤因此改用 Faro 收集（2026-12-02 對照 [Vercel Drains](https://vercel.com/docs/drains)、[Hobby 方案](https://vercel.com/docs/plans/hobby) 官方頁面）。
 - 其他分支的預覽網域不在後端的 Origin 白名單，無法登入；只用來檢查公開頁面，登入流程在 Demo 驗證。
-- 本機前端必須跑在 `http://localhost:3000`（`vite.config.ts` 固定 `server.port = 3000`、`server.strictPort = true`），這是後端本機設定唯一允許的來源。
+- 本機前端必須跑在 `http://localhost:3000`（`vite.config.ts` 固定 `server.port = 3000`、`server.strictPort = true`，端對端測試用的 `vite preview` 同樣固定 `preview.port = 3000`、`preview.strictPort = true`），這是後端本機設定唯一允許的來源。
 - 本機需要一個帶種子資料（catalog 與示範資料）的後端，位址 `http://localhost:8080`；測試身分以 `POST /dev/sessions` 取得，這條路由只在後端的本機環境提供。
 - 環境變數只放公開網址，不放任何 token（[security](security.md)）。
 - Vercel 透過 `vercel.json` 設定 SPA fallback rewrite（非靜態資源路徑重寫至 `/index.html`）與靜態安全標頭；CSP 的 `connect-src` 與 `X-Robots-Tag` 以 Host 條件區分正式與非正式網域（[security](security.md)）。

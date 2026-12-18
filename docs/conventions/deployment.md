@@ -50,7 +50,8 @@ doc_type: module
 - 本機前端必須跑在 `http://localhost:3000`（`vite.config.ts` 固定 `server.port = 3000`、`server.strictPort = true`），這是後端本機設定唯一允許的來源。
 - 本機需要一個帶種子資料（catalog 與示範資料）的後端，位址 `http://localhost:8080`；測試身分以 `POST /dev/sessions` 取得，這條路由只在後端的本機環境提供。
 - 環境變數只放公開網址，不放任何 token（[security](security.md)）。
-- Vercel 透過 `vercel.json` 設定 SPA fallback rewrite（非靜態資源路徑重寫至 `/index.html`）與靜態安全標頭。
+- Vercel 透過 `vercel.json` 設定 SPA fallback rewrite（非靜態資源路徑重寫至 `/index.html`）與靜態安全標頭；CSP 的 `connect-src` 與 `X-Robots-Tag` 以 Host 條件區分正式與非正式網域（[security](security.md)）。
+- Node 用最新 LTS、pnpm 用最新版，不固定（[tech-stack](tech-stack.md)）；Vercel 專案的 Node 版本選可用的最新 LTS，新的 LTS 推出時一併更新。
 
 ## Unverified
 

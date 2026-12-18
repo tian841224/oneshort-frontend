@@ -29,6 +29,7 @@ doc_type: decision
 
 ## Consequences
 
-- 每個事件會多一次 REST 讀取；單筆詳情依 `revision` 跳過已是最新的資料，高頻列表事件（例如 `parties.changed`）因快取可能同時含多組篩選與游標分頁，以節流重讀為主（待 OpenAPI payload 確認後核對）。
+- 每個事件會多一次 REST 讀取；單筆詳情依 `revision` 跳過已是最新的資料。`parties.changed` 經契約確認只帶 `party_id` 與 `revision`，無法判斷該房是否仍符合各組篩選，因此列表以節流讓查詢失效重讀；同一房的詳情快取則依 `revision` 判斷是否失效。
+- `RealtimeClient` 是「每個分頁一個」：多分頁時各自連線，受每帳號 10 條上限約束；session 變更以 `BroadcastChannel` 通知其他分頁，不共用連線（[backend-contract](../conventions/backend-contract.md)）。若日後常見超過上限，再評估以 `SharedWorker` 共用連線。
 - 隊伍聊天要在帳號仍在隊期間持續訂閱 `party:{id}:chat`，不論使用者在哪個頁面：後端每則隊聊只發布一次，不會另外送房外提示。
-- 收到 `subscription.revoked` 時，`RealtimeClient` 移除該房間訂閱，相關頁面重讀詳情以反映失去的資格。
+- 收到 `subscription.revoked` 時，`RealtimeClient` 依資料中的 `room`、`rooms`、`room_prefixes` 移除對應的房間訂閱，相關頁面重讀詳情以反映失去的資格。

@@ -23,7 +23,7 @@ Vercel CDN：提供靜態 SPA（index.html + JS/CSS）與靜態安全標頭（ve
 - `src/features/<功能>` 之間只透過各自 `index.ts` 匯出的項目互相使用，不深入對方的內部檔案。
 - `src/features/<功能>` 不直接使用 `fetch` 或 WebSocket，一律經 `src/shared/api` 與 `src/shared/realtime`。
 - `src/shared` 不引用 `src/features` 或 `src/routes`，也不認得任何業務事件或業務錯誤碼；唯一例外是 `src/shared/i18n/` 以後端錯誤碼為鍵存放文案對照表，不含處理邏輯。
-- `src/contract` 只放由後端 `api/openapi.json` 產生的型別，禁止手改。
+- `src/contract` 只放後端契約快照（`openapi.json`）、來源紀錄（`source.json`）與由它產生的型別，禁止手改。
 - 對外依賴：後端 `/api/v3`（REST）與 `/ws`（WebSocket）、Vercel 靜態託管，以及 F6 起的 Grafana Cloud（Faro 的收集端）；不連其他服務。
 
 ## Layout
@@ -43,19 +43,28 @@ src/
 │  ├─ monitoring/       Faro 初始化模組（F6）
 │  └─ i18n/             錯誤碼對照的文案（zh-TW）
 ├─ mocks/               MSW 的共用 handler 與 server／browser 設定，只供測試與本機開發
-└─ contract/            後端契約產生的型別，禁止手改
+└─ contract/            後端契約快照、來源紀錄與產生的型別，禁止手改
 e2e/                    Playwright 端對端測試，接本機後端
 scripts/                同步契約等開發腳本
 vite.config.ts          Vite 設定（固定本機 port 3000、TanStack Router 與 Tailwind 外掛）
 vercel.json             Vercel SPA fallback rewrite 與靜態安全標頭
 .agents/skills/         專案共用 skill（如 youtrack-sync）
 .github/                PR 範本、CI workflow、Dependabot
-docs/                   本 repo 的文件；docs/progress/log.md 是只能追加的工作紀錄
+public/                 同源靜態檔（如 theme-init.js 主題防閃爍腳本）
+docs/                   本 repo 的文件：flows/ 業務規則與功能流程、modules/ 模組定位、conventions/ 慣例、decisions/ 決策；docs/progress/log.md 是只能追加的工作紀錄
 ```
 
 ## Placement rules
 
-- 新頁面放 `src/routes/` 對應的檔案路由，頁面元件只引用 features 的公開項目；全站共用外框、Provider、跨頁訂閱與監控掛在 `src/routes/__root.tsx`。
+- 新頁面放 `src/routes/` 對應的檔案路由，頁面元件只引用 features 的公開項目；全站共用外框、Provider、跨頁訂閱、監控、全站錯誤邊界（`errorComponent`）與 404 頁（`notFoundComponent`）掛在 `src/routes/__root.tsx`。
+- 用到搜尋參數的路由在路由檔以 `validateSearch` 驗證（[security](conventions/security.md)）。
+- session 事件由 `src/shared/api` 統一發出，帶原因、不認得任何查詢鍵：
+  - `changed`：回應標頭 `X-Oneshort-Session: changed`、其他分頁經 `BroadcastChannel` 的通知、`src/shared/realtime` 收到關閉碼 4401 後呼叫 `src/shared/api` 匯出的通知函式，或 `GET /me` 以外的讀取（GET）回 401 `ACCESS_SESSION_REQUIRED`。只有標頭觸發的 `changed` 會再廣播給其他分頁。短時間內的多次 `changed` 合併成一次處理（只讓 `/me` 失效一次、只重建一次 WebSocket）。
+  - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`。只有這個原因會開登入對話框。不是使用者直接觸發的背景寫入，呼叫時以 client 選項改發 `changed`。
+  - `GET /me` 沒有 session 時本身就回 401：`src/shared/api` 的 client 提供讓單一請求不發出 session 事件的選項，`identity` 呼叫 `GET /me` 時使用，並把 401 轉成「未登入」的查詢結果（`null`）。
+  - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）以 `/me` 不為 `null` 作為查詢的 `enabled` 條件；`/me` 變成 `null` 後這些查詢停止，不再回 401，也不會反覆發出事件。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。
+  - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：兩種原因都讓 `/me` 查詢失效並重建 WebSocket；只有 `expired` 開啟登入對話框。
+- 業務規則與功能流程寫在 `docs/flows/`；`docs/modules/` 只寫模組定位、契約範圍與技術限制。
 - 某功能專用的 API 呼叫、查詢 hook、事件處理、元件放 `src/features/<功能>/`，檔名慣例：`api.ts`（呼叫）、`queries.ts`（查詢鍵與 hook）、`events.ts`（即時事件處理：預設讓查詢鍵失效，例外情況直接更新快取）、`components/`、`hooks/`。
 - 功能目錄名稱與後端模組一致；跨兩個以上功能都要用、且與業務無關的程式才放 `src/shared/`。
 - 錯誤碼的使用者文案放 `src/shared/i18n/`，以後端錯誤碼為鍵；功能專屬的處理流程（例如 409 重讀）留在該功能。
@@ -92,18 +101,39 @@ docs/                   本 repo 的文件；docs/progress/log.md 是只能追�
 ## Documents
 
 <!-- agent-workflow:doc-index:start -->
-- [功能模組總覽與商業邏輯索引](modules/README.md)：7 個功能模組（`src/features/*`）與 `src/shared/` 的定位、分類邊界、Roadmap 與 YouTrack 總對照表，以及各模組商業邏輯分檔入口（covers: src/features/, src/shared/）
 - [後端契約的前端處理慣例](conventions/backend-contract.md)：前端必須照後端行為處理的跨功能規則：session、錯誤碼、冪等、限流、文字渲染、時間、分頁與 WebSocket；呼叫 API 或處理即時事件前先讀（covers: src/shared/api/, src/shared/realtime/, src/shared/text/, src/shared/time/, src/features/）
 - [部署、設定與本機開發](conventions/deployment.md)：前端的環境、分支與部署對應、Vercel 設定、環境變數與本機啟動步驟；改部署設定、環境變數或要在本機跑前端前先讀（covers: vite.config.ts, vercel.json, package.json, .github/workflows/）
 - [功能模組的寫法](conventions/feature-module.md)：功能目錄（src/features/&lt;功能&gt;）內部的檔案分工、命名與相依規則；新增或修改功能程式前先讀（covers: src/features/）
 - [前端資安規則](conventions/security.md)：前端的安全規則：CSP、網址與連結、登入後導向、機密、安全標頭與供應鏈檢查；改頁面設定、處理網址或開 PR 前先讀（covers: src/, vercel.json, vite.config.ts, .github/）
-- [技術棧](conventions/tech-stack.md)：前端允許使用的框架、函式庫與工具（2026-12-18 定案），以及各自的使用限制；新增依賴或選用套件前先讀（covers: package.json, src/, e2e/）
+- [技術棧](conventions/tech-stack.md)：前端允許使用的框架、函式庫與工具（2026-12-18 定案、2026-12-19 補充），以及各自的使用限制；新增依賴或選用套件前先讀（covers: package.json, src/, e2e/）
 - [測試、CI 與完成的定義](conventions/testing.md)：前端的測試分層、什麼可以 mock、本機驗證範圍、CI 關卡與完成的定義；寫測試、收工或開 PR 前先讀（covers: src/, e2e/, .github/workflows/）
+- [畫面狀態、無障礙與效能](conventions/ui-quality.md)：畫面的載入、空、錯誤與 404 狀態、無障礙標準、效能預算與瀏覽器支援；寫頁面、元件或收工驗收畫面前先讀（covers: src/routes/, src/features/, src/shared/ui/, e2e/）
 - [所有後端資料只在瀏覽器抓](decisions/client-side-data.md)：為什麼所有後端資料只在瀏覽器抓、不設前端伺服器或代理；修改資料取得方式前先讀（covers: src/routes/, src/shared/api/）
 - [API 型別只從後端匯出的 OpenAPI 產生](decisions/contract-from-backend-openapi.md)：為什麼 API 型別只從後端匯出的 OpenAPI 產生、如何同步與呼叫；改 API 呼叫方式或契約同步前先讀（covers: src/contract/, src/shared/api/, scripts/）
-- [Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP](decisions/spa-vite-tanstack-router.md)：為什麼選 Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP；改建置工具、路由架構或 CSP 策略前先讀（covers: src/routes/, src/routeTree.gen.ts, vite.config.ts, vercel.json, src/features/catalog/）
 - [REST 資料經 TanStack Query，WebSocket 事件只讓查詢失效](decisions/realtime-query-invalidation.md)：為什麼 REST 資料一律經 TanStack Query、WebSocket 事件只讓查詢失效，以及單一 RealtimeClient 的責任；改資料快取或即時事件處理前先讀（covers: src/shared/realtime/, src/features/）
+- [Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP](decisions/spa-vite-tanstack-router.md)：為什麼選 Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP；改建置工具、路由架構或 CSP 策略前先讀（covers: src/routes/, src/routeTree.gen.ts, vite.config.ts, vercel.json, src/features/catalog/）
+- [補充依賴：Valibot、TanStack Virtual、@axe-core/playwright](decisions/supplementary-dependencies.md)：為什麼在技術棧補上 Valibot（只驗證網址搜尋參數）、TanStack Virtual 與 @axe-core/playwright；改搜尋參數驗證、長列表或無障礙檢查方式前先讀（covers: src/routes/, src/features/messaging/, src/features/party/, src/features/stats/, e2e/）
 - [Tailwind CSS v4 + shadcn/ui，手機優先](decisions/ui-stack-mobile-first.md)：為什麼選 Tailwind CSS v4 + shadcn/ui、手機優先，以及 Penpot 設計 token 的對應方式；加元件、改樣式或主題前先讀（covers: src/shared/ui/, src/routes/）
+- [角色管理與頭像](flows/characters.md)：角色新增、編輯、刪除、切換目前角色與角色頭像的流程與業務規則；改角色管理或頭像前先讀（covers: src/features/identity/）
+- [大廳、隊伍與公會聊天](flows/chat.md)：大廳、隊伍與公會聊天的發送、去重、歷史補齊、看房隊聊權限、在隊跨頁訂閱與右欄狀態保留的流程與業務規則；改聊天功能前先讀（covers: src/features/messaging/, src/shared/realtime/）
+- [私訊與線上成員](flows/direct-messages.md)：一對一私訊的發起、右欄切換、離開狀態，以及線上成員搜尋與私訊入口的流程與業務規則；改私訊或線上成員功能前先讀（covers: src/features/messaging/, src/features/stats/）
+- [公會 BOSS 配對與公會行事曆](flows/guild-matching.md)：公會 BOSS 設定、成員配對偏好、幹部試算與確認生成，以及公會行事曆的流程與業務規則；改公會配對或行事曆前先讀（covers: src/features/guild/）
+- [公會與入會](flows/guild.md)：公會探索、建立、入會審核、成員職務、公會公告、即時權限收回與公會圖示的流程與業務規則；改公會功能前先讀（covers: src/features/guild/）
+- [訪客、登入與 session](flows/identity-session.md)：延遲建立訪客、代碼＋PIN 與 Discord 登入、session 異動、401／403 與 guest_ended 的流程與業務規則；改登入或身分流程前先讀（covers: src/features/identity/, src/shared/api/）
+- [站內通知](flows/notifications.md)：站內通知列表、已讀、刪除與未讀徽章的流程與業務規則；改通知中心前先讀（covers: src/features/messaging/）
+- [大廳找房與加入隊伍](flows/party-join.md)：大廳找房、篩選、預覽、跨房快速加入、密碼驗證、看房與申請加入的流程與業務規則；改大廳或加入隊伍流程前先讀（covers: src/features/party/）
+- [建房與房內管理](flows/party-room.md)：建房、編輯房間、席位條件、單席招募開關、成員操作、整隊編輯衝突、閒置提醒與關團的流程與業務規則；改建房或隊伍房內操作前先讀（covers: src/features/party/）
+- [個人行事曆（`OS-35`）](flows/personal-calendar.md)：個人行事曆彙整本人已入隊的公會與一般預約隊伍的流程與業務規則；改 /calendar 或共用週曆前先讀（covers: src/features/party/）
+- [系統公告、跑馬燈、問題回報與管理後台](flows/system-announcements.md)：系統公告、最新公告彈窗、跑馬燈、問題回報與管理後台存取的流程與業務規則；改公告、回報或 /admin 前先讀（covers: src/features/moderation/）
+- [主題偏好（`OS-36`）](flows/theme-preference.md)：全站五款主題的預覽、儲存、取消與防閃爍初始化的流程與規則；改主題或 public/theme-init.js 前先讀（covers: src/shared/ui/, public/theme-init.js）
+- [功能模組總覽](modules/README.md)：前端 7 個功能模組（src/features/*）與 src/shared/ 的定位、分類邊界、跨模組依賴，以及 Roadmap、YouTrack 與業務規則文件的總對照；規劃功能或判斷程式歸屬前先讀（covers: src/features/, src/shared/）
+- [`features/catalog` — 遊戲主檔](modules/catalog.md)：catalog 模組的定位、契約範圍、查詢快取與顯示 fallback；查詢或顯示職業、地圖、副本／BOSS 主檔前先讀（covers: src/features/catalog/）
+- [`features/guild` — 公會與自動配對](modules/guild.md)：guild 模組的定位、契約範圍、共用狀態與技術限制；實作公會、入會、公告、行事曆或 BOSS 配對前先讀（業務規則見 docs/flows/guild.md、guild-matching.md）（covers: src/features/guild/）
+- [`features/identity` — 身分與角色](modules/identity.md)：identity 模組的定位、契約範圍、共用狀態與技術限制；實作登入、訪客、角色、Discord 綁定或帳號合併前先讀（業務規則見 docs/flows/identity-session.md、characters.md）（covers: src/features/identity/）
+- [`features/messaging` — 聊天與站內通知](modules/messaging.md)：messaging 模組的定位、契約範圍、右欄面板狀態拆層與技術限制；實作聊天、私訊或通知中心前先讀（業務規則見 docs/flows/chat.md、direct-messages.md、notifications.md）（covers: src/features/messaging/）
+- [`features/moderation` — 系統公告、跑馬燈、回報與管理後台](modules/moderation.md)：moderation 模組的定位、契約範圍與技術限制；實作系統公告、跑馬燈、問題回報或管理後台前先讀（業務規則見 docs/flows/system-announcements.md）（covers: src/features/moderation/）
+- [`features/party` — 隊伍與個人行事曆](modules/party.md)：party 模組的定位、契約範圍、共用狀態與技術限制；實作大廳、建房、席位、申請審核、房內操作或個人行事曆前先讀（業務規則見 docs/flows/party-*.md、personal-calendar.md）（covers: src/features/party/）
+- [`features/stats` — 在線統計與線上成員](modules/stats.md)：stats 模組的定位、契約範圍與技術限制；實作在線人數、線上成員搜尋或統計摘要前先讀（業務規則見 docs/flows/direct-messages.md）（covers: src/features/stats/）
 <!-- agent-workflow:doc-index:end -->
 
 ## Unverified

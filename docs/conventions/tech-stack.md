@@ -1,5 +1,5 @@
 ---
-description: 前端允許使用的框架、函式庫與工具（2026-12-18 定案），以及各自的使用限制；新增依賴或選用套件前先讀
+description: 前端允許使用的框架、函式庫與工具（2026-12-18 定案、2026-12-19 補充），以及各自的使用限制；新增依賴或選用套件前先讀
 covers:
   - package.json
   - src/
@@ -29,6 +29,9 @@ doc_type: module
 | 即時連線 | 自寫 `RealtimeClient`，使用瀏覽器原生 WebSocket | F2 |
 | 多語系 | 只做 zh-TW，不用套件；錯誤碼文案集中在 `src/shared/i18n/`，功能介面文案放在各功能目錄 | F0 |
 | 時間 | 不用套件，原生 `Intl.DateTimeFormat` 指定 `Asia/Taipei` | F0 |
+| 路由搜尋參數驗證 | Valibot（只用於 `validateSearch`） | F0 |
+| 長列表虛擬捲動 | TanStack Virtual | F2 |
+| 無障礙自動檢查 | `@axe-core/playwright` | F0 |
 | 表單 | React Hook Form | F1 |
 | Markdown | react-markdown | F2 |
 | HTML 清洗 | DOMPurify | F4 |
@@ -53,14 +56,19 @@ none
 
 ## Invariants and gotchas
 
-- **不新增表外的依賴**：狀態管理（Redux、Zustand 等）、日期函式庫、i18n 函式庫、schema 驗證函式庫都不在表內，需要時先寫決策文件。
-- **表單驗證以後端為準**：React Hook Form 只管表單狀態與即時的格式提示（使用內建驗證規則，不引入 Zod 等 schema 套件）；送出後依後端錯誤碼與 `errors` 欄位標示欄位錯誤，不在前端另寫一套業務驗證規則。
+- **不新增表外的依賴**：狀態管理（Redux、Zustand 等）、日期函式庫、i18n 函式庫都不在表內，需要時先寫決策文件。補充依賴的理由見 [decisions/supplementary-dependencies](../decisions/supplementary-dependencies.md)。
+- **Valibot 只用於網址搜尋參數**：路由的 `validateSearch` 直接傳 Valibot schema（Valibot 1.x 實作 Standard Schema，不需要 adapter）；不用它驗證 API 回應或表單，API 型別仍只來自 `src/contract/`。
+- **表單驗證以後端為準**：React Hook Form 只管表單狀態與即時的格式提示（使用內建驗證規則，不接 Valibot；限制值取自契約，〔共用〕規則呼叫該功能的 `rules.ts`；契約的 `maxLength` 以 Unicode code point 計數，`rules.ts` 以 `[...value].length` 計算，不直接用以 UTF-16 計數的內建 `maxLength` 規則，輸入框也不設 HTML `maxlength` 屬性）；送出後依後端錯誤碼與 `errors` 欄位標示欄位錯誤，不在前端另寫一套業務驗證規則。
+- **程式分割**：`@tanstack/router-plugin` 開啟 `autoCodeSplitting`，且在 `vite.config.ts` 的外掛順序中放在 `@vitejs/plugin-react` 之前；Tiptap、DOMPurify、react-markdown 只在需要的路由或元件以動態載入引用，不進入首頁的 bundle。
+- **執行環境版本**：Node 與 pnpm 一律使用最新版本，不在 `package.json`（`packageManager`、`engines`）或 `.nvmrc` 固定。Node 用最新的 LTS（Vercel 只提供 LTS 版本），CI 以 `lts/*` 安裝；pnpm 用最新版。套件依賴的版本仍由 `pnpm-lock.yaml` 鎖定。
+- **瀏覽器支援**：以 Vite 預設的 `build.target` 為準，手機優先，必測 iOS Safari 與 Android Chrome 的最新兩個大版本；實際的最低版本於 F0.1 寫進本檔。
 - **時間**：`Asia/Taipei` 固定 UTC+8、沒有夏令時間；輸入的遊戲時間換算成 ISO 8601 時一律帶 `+08:00`，不依瀏覽器時區。
 - **Markdown**：react-markdown 預設把 Markdown 中的原始 HTML 轉成純文字顯示；不加 `rehype-raw`。連結只允許 `http:`、`https:`，`urlTransform` 依 [security](security.md) 改用只放行這兩種協定的版本。
 - **HTML**：公會 `body_html` 只經 `src/shared/text` 的元件以 DOMPurify 清洗後顯示，允許的標籤不超過後端白名單。
 - **富文字編輯器**：Tiptap 只啟用後端 HTML 白名單內的格式，送出的內容仍以後端清洗結果為準。
 - **圖示**：只用 lucide-react，不混用其他圖示套件。
-- **測試**：MSW 的 mock 回應型別取自 `src/contract/`；端對端測試接本機真實後端，不以 mock 取代跨端驗收。
+- **測試**：MSW 的 mock 回應型別取自 `src/contract/`；端對端測試接本機真實後端，不以 mock 取代跨端驗收；`@axe-core/playwright` 在端對端測試中檢查主要頁面。
+- **虛擬捲動**：聊天紀錄、大廳房間列表、線上成員等可能超過一百筆的列表使用 TanStack Virtual，搭配游標分頁載入。
 - **監控與個資**：Faro 不送使用者輸入內容與 cookie；所有訊號帶 `env`（`demo`、`production`）與 `service=frontend` 標籤，送進與後端共用的 Grafana Cloud stack。
 - **純靜態 SPA，無前端伺服器追蹤**：前端沒有應用伺服器，不需要 `@vercel/otel` 等伺服器端追蹤工具，瀏覽器端錯誤與效能一律由 Grafana Faro 收集。
 

@@ -10,7 +10,7 @@
 
 ## Security review
 
-<!-- AGENTS.md §7：開 PR 前必須執行 /security-review 並處理完發現 -->
+<!-- AGENTS.md §7：開 PR 前必須執行 /security-review 並處理完發現；唯一例外是變更只有 docs/ 與 README.md 時寫「純文件，未執行 /security-review」並說明自查結果；AGENTS.md、CLAUDE.md、.agents/、.github/ 不適用此例外 -->
 
 - 審查的 commit：
 - 發現數量：

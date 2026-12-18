@@ -25,16 +25,17 @@ none
 
 ## Shared state
 
-- 身分：`GET /me` 的查詢資料是全站唯一的身分來源，`src/shared/api` 依回應標頭與錯誤碼讓它失效。
+- 身分：`GET /me` 的查詢資料是全站唯一的身分來源。`src/shared/api` 依回應標頭、錯誤碼、跨分頁通知與 WebSocket 4401 發出帶原因（`changed`／`expired`）的 session 事件，由 `identity` 訂閱後讓它失效（[architecture](../architecture.md)）。
 - 連線：全站唯一的 `RealtimeClient` 與它的房間訂閱表。
 
 ## Invariants and gotchas
 
 **Session 與身分**
 
-- 未登入：互動前已知未登入時，在 UI 層先開啟登入或建立訪客對話框，站內完成後繼續原操作；若操作途中 session 過期而後端回 401 `ACCESS_SESSION_REQUIRED` → 讓 `/me` 失效並開啟登入對話框，僅站內建立訪客或代碼登入完成後視情況重送原操作，Discord 整頁跳轉登入只回到 `returnTo` 頁面、不保證自動重送原寫入。
+- 未登入：互動前已知未登入時，在 UI 層先開啟登入或建立訪客對話框，站內完成後繼續原操作；若操作途中 session 過期而回 401 `ACCESS_SESSION_REQUIRED` → 依 [architecture](../architecture.md) 的 session 事件規則處理（只有使用者觸發的寫入會開登入對話框），僅站內建立訪客或代碼登入完成後視情況重送原操作，Discord 整頁跳轉登入只回到 `returnTo` 頁面、不保證自動重送原寫入。
 - 訪客做會員操作：403 `ACCESS_MEMBER_REQUIRED` → 顯示升級提示（代碼 + PIN 註冊或 Discord），不顯示一般錯誤。
 - token 換發或清除：回應帶 `X-Oneshort-Session: changed`（登入、建立訪客、升級、合併、登出）→ 重抓 `/me` 並重建 WebSocket。滑動延展不帶這個標頭。
+- 多分頁：cookie 由所有分頁共用，但每個分頁各有自己的 `/me` 快取與 WebSocket。任一分頁偵測到 `X-Oneshort-Session: changed` 時，經 `BroadcastChannel`（頻道名固定，例如 `oneshort-session`）通知其他分頁；收到通知的分頁讓 `/me` 失效並重建 WebSocket。訊息只帶「已變更」，不帶任何資料。
 - 跨來源標頭與 cookie 前提：前後端為同站跨來源（含本機 `localhost:3000` ↔ `localhost:8080`），後端 CORS 須於 `Access-Control-Expose-Headers` 暴露 `X-Oneshort-Session` 與 `Retry-After`，前端才讀得到這兩個標頭；cookie 的 `SameSite` 須容許跨子網域與本機跨埠攜帶。
 - 訪客身分結束：登入回應的 `guest_ended` 不為 `null` 時，只提示一次離開的隊伍與取消的申請。
 - 不在進站時就建立訪客；第一次需要身分的操作才走「建立訪客或登入」流程。
@@ -47,6 +48,10 @@ none
 - 429 → 依 `Retry-After`（WebSocket 錯誤為 `retry_after`）倒數後才可重試，不自動連續重送。
 - 404 `PARTY_IDLE_ACTION_EXPIRED` → 靜默關閉閒置提醒。
 - 有 session 的寫入帶 `Idempotency-Key`（UUID）：每次使用者意圖產生一把，網路失敗重送時沿用同一把；回 409 `REQUEST_IN_PROGRESS` 時改為重讀資源現況。
+- 契約缺口：`Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 目前沒有宣告在 `openapi.json`，型別檢查擋不住漏帶或讀錯。已請後端在契約中宣告為 header parameter 與回應 headers；宣告前由 `src/shared/api` 的 middleware 統一處理，各功能不自己讀寫這些標頭。
+- 4xx 不重試：讀取遇到 4xx（含 401、403、404、409、429）不自動重試，依各錯誤碼的規則處理；429 依 `Retry-After` 倒數。
+- 5xx 與網路失敗：讀取由 TanStack Query 重試（只對 5xx 與網路錯誤），最後顯示可重試的錯誤狀態；寫入不自動重試，顯示錯誤並保留使用者輸入，讓使用者手動重送（沿用同一把 `Idempotency-Key`）。畫面呈現方式見 [ui-quality](ui-quality.md)。
+- 離線：瀏覽器 `offline` 時顯示全站離線提示並暫停寫入按鈕；恢復連線後讓查詢失效並重建 WebSocket。
 
 **文字與資料格式**
 
@@ -61,12 +66,15 @@ none
 
 - 伺服器訊息格式 `{id, room, type, data, ts}`；客戶端操作 `subscribe`、`unsubscribe`、`chat.send`，以 `ref` 對應 `ack` 或 `error`。
 - 連線後伺服器自動訂閱 `broadcast` 與本人的 `account:{id}`；其他房間依頁面訂閱，重連後要重送。
-- 關閉碼：4401 視同 session 失效（讓 `/me` 失效）；4429、1013 退避重連；1009 表示訊息過大，提示內容過長。
+- 關閉碼：4401 視同 session 失效，`shared/realtime` 呼叫 `shared/api` 的通知函式發出 `changed` 事件（[architecture](../architecture.md)）；4429、1013 退避重連；1009 表示訊息過大，提示內容過長。
 - 錯誤 `SYSTEM_SESSION_VERIFYING`（`retry_after: 1`）不是登出，稍後重送訂閱。
 - 收到 `system.resync` 或重連後：重新訂閱私密房間，讓所有查詢失效。
+- 收到 `subscription.revoked`：資料可能帶 `room`、`rooms` 或 `room_prefixes`，三者都要處理；移除符合的房間訂閱（`room_prefixes` 以前綴比對），相關頁面重讀詳情以反映失去的資格。
+- 每個帳號最多 10 條 WebSocket，每個分頁一條。連線被拒或以 4429 關閉時退避重連；連續失敗時顯示「開啟的分頁過多，即時更新已暫停」，分頁回到前景（`visibilitychange`）時再嘗試，背景分頁不持續重連。
 - 聊天只能用 `chat.send` 發送，帶 `client_msg_id`（UUID）；送出時先顯示待確認訊息，斷線重送時沿用同一個 ID，以 `client_msg_id` 去重。
 - 帳號仍在隊期間持續訂閱 `party:{id}:chat`，不論在哪個頁面。
 
 ## Unverified
 
 - 全部規則來自後端 2026-12-17 的設計文件與程式，前端尚無程式；F0 起依實作核對，後端行為改變時以後端契約為準更新本文件。
+- 後端如何表示「超過每帳號 10 條連線」（拒絕握手或以哪個關閉碼關閉）不在契約中，F2.1 實測後補上。

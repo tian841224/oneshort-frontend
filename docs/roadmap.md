@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-17）**　repo 剛建立，只有文件。F0 的前置條件是後端提供契約檔 `api/openapi.json`。
+**目前狀態（2026-12-19）**　只有文件，尚未建立程式。後端契約快照已放入 `src/contract/openapi.json`（來源見 `src/contract/source.json`），下一步是 F0.1 專案骨架。
 
 ## 使用規則
 
@@ -25,12 +25,12 @@
 
 **前置**：後端提供 `api/openapi.json`。
 
-- [ ] F0.1 專案骨架：Vite + React + TypeScript strict + TanStack Router（File-based Routing）、pnpm、ESLint + Prettier、`vite.config.ts` 固定本機 port 3000、一條指令跑完全部檢查（寫進 `AGENTS.md`）；套件依 [conventions/tech-stack](conventions/tech-stack.md)
-- [ ] F0.2 契約同步：依指定後端 commit 下載 `api/openapi.json`、openapi-typescript 產生 `src/contract/`、CI 檢查一致
-- [ ] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理、錯誤碼文案
-- [ ] F0.4 UI 基礎（前置：Penpot 建立設計 token 與手機版版面）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
+- [ ] F0.1 專案骨架：Vite + React + TypeScript strict + TanStack Router（File-based Routing、`autoCodeSplitting`）、pnpm、ESLint + Prettier、`vite.config.ts` 固定本機 port 3000、Node 最新 LTS、pnpm 最新版（不固定）、寫下瀏覽器支援範圍、一條指令跑完全部檢查（寫進 `AGENTS.md`）；套件依 [conventions/tech-stack](conventions/tech-stack.md)
+- [ ] F0.2 契約同步：契約快照已放入（後端 `7cdcf7a`）；待補同步腳本（依 `source.json` 下載並把 SHA-256 寫回 `source.json`，以腳本重新同步現有快照）、openapi-typescript 產生型別、CI 比對快照的 SHA-256 並以快照重新產生型別比對
+- [ ] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案
+- [ ] F0.4 UI 基礎（前置：Penpot 建立設計 token 與手機版版面）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
 - [ ] F0.5 部署：Vercel 靜態 SPA 專案、`master` 為 Production、`demo` 分支指定 Demo 自訂網域與分支專屬環境變數（`VITE_*`）、`vercel.json` 設定 SPA fallback rewrite 與靜態安全標頭／CSP（依 [conventions/deployment](conventions/deployment.md)、[conventions/security](conventions/security.md)）
-- [ ] F0.6 測試基礎：Vitest、Testing Library、MSW（型別取自 `src/contract/`）、Playwright 接本機後端（步驟見 [conventions/deployment](conventions/deployment.md)，以 `POST /dev/sessions` 取得測試 session）
+- [ ] F0.6 測試基礎：Vitest、Testing Library、MSW（型別取自 `src/contract/`）、Playwright 接本機後端與 `@axe-core/playwright`（步驟見 [conventions/deployment](conventions/deployment.md)，以 `POST /dev/sessions` 取得測試 session）
 
 - [ ] F0.7 CI 與資安檢查：依 [conventions/testing](conventions/testing.md) 的 CI 關卡（含 AI PR 審查）與 [conventions/security](conventions/security.md) 的供應鏈檢查、CI 規則建立 workflow 與 Dependabot；分支保護依 security 文件由 repo 擁有者在 GitHub 後台設定
 - [ ] F0.8 專案 skill：補建收工（finish-task）、開 PR（open-pr）、本機啟動（local）三個 skill（`youtrack-sync` 已建立於 `.agents/skills/youtrack-sync/`）
@@ -50,7 +50,7 @@
 
 ## F2 — 即時與通知
 
-- [ ] F2.1 `RealtimeClient`：訂閱、ack、退避重連、關閉碼、resync、事件分派
+- [ ] F2.1 `RealtimeClient`：訂閱、ack、退避重連、關閉碼、resync、`subscription.revoked`（`room`、`rooms`、`room_prefixes`）、事件分派、多分頁超過連線上限的處理
 - [ ] F2.2 在線人數、跑馬燈、最新公告彈窗
 - [ ] F2.3 通知列表、已讀、刪除、未讀徽章（`notification.created`）
 - [ ] F2.4 大廳聊天：`chat.send`、`client_msg_id` 重送、歷史讀取、訪客發言規則
@@ -63,7 +63,7 @@
 - [ ] F3.1 大廳所有房間列表與篩選彈窗、`preview` 缺額與桌機右欄即時預覽、`parties.changed` 節流失效、跨房快速加入（待 `OS-32`）
 - [ ] F3.2 詳情與 viewer 遮罩、密碼驗證、看房進房與離房
 - [ ] F3.3 建立隊伍：席位條件、放入自己的其他角色
-- [ ] F3.4 申請、審核、取消、直接加入；離隊與踢人
+- [ ] F3.4 申請、審核、取消、直接加入；離隊與踢人（開工前先向後端確認席位職業是否依轉職線比對，見 [flows/party-join](flows/party-join.md)）
 - [ ] F3.5 席位新增、更新、刪除；整隊編輯與 409 衝突處理
 - [ ] F3.6 閒置提醒與確認、隱藏、關團、關團後 72 小時唯讀詳情
 - [ ] F3.7 隊聊與房外提示（在隊期間持續訂閱；右欄與隊員列預留 `messaging` 私訊切換插槽，待後端掛載路由後於 F5.2 啟用）
@@ -112,7 +112,10 @@ FQ6（只做 zh-TW）、FQ7（Grafana Faro）、FQ9（Tiptap）已於 2026-12-17
 
 ## 待後端定案才排入
 
-- OS-32 公開頻道與跨房快速加入、OS-33 席位開關與指定席位加入（F3）
+- OS-32 公開頻道與跨房快速加入（由後端提供端點並決定選房順序，前端不自行排序）、OS-33 席位開關與指定席位加入（F3）
 - OS-34 站內通知全部接收（F2；定案前不做通知偏好頁）
-- OS-37 角色頭像與圖片驗證（F1、F4）
+- OS-37 角色頭像與圖片驗證（F1、F4；圖片大小與格式由後端驗證）
+- 契約宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 標頭（F0.3 前提出，宣告前由 `src/shared/api` 統一處理）
+- 向後端確認席位職業條件是否依轉職線比對（F3.4 開工前置；決定入席資格預檢是否維持〔共用〕，見 [flows/party-join](flows/party-join.md)）
+- 契約補齊欄位限制（`maxLength`、`minimum`、`maximum` 等，目前只有少數欄位有；例如角色欄位、建房與新增空位的席位上限），讓前端〔共用〕的格式預檢沿用契約值（F1 前提出）
 - 攻略（guide）不在本 Roadmap

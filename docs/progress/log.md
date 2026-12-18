@@ -61,3 +61,10 @@
 - 未完成／已知限制：尚未開始 F0.1 專案骨架；本 repo 與 YouTrack 差異尚待確認是否立即回寫 YouTrack
 - 做了哪些小型決定（已寫進哪份文件）：商業邏輯以本 repo `docs/modules/` 為單一來源（`AGENTS.md`、`youtrack-sync/SKILL.md`、`docs/modules/README.md`）；路由採 Penpot A.4 原畫面彈窗＋桌機右欄持久面板，但保留手機與深連結用的主視圖路由（`docs/architecture.md`）；`OS-36` 主題切換納入 F0.4 並採同源外部靜態腳本防閃爍以符合 `script-src 'self'`（`docs/roadmap.md`、`docs/modules/README.md`）；`OS-35` 個人行事曆歸屬 `features/party` 並排入 F4.6（`docs/roadmap.md`、`docs/modules/party.md`）
 - 下一步：開始 F0.1 專案骨架
+
+## 2026-12-19 — 架構與文件審查後的修正
+- 分支／PR：`docs/architecture-review`（以 `develop` 為基底，尚未提交）
+- 完成：業務規則從 `docs/modules/` 移到新的 `docs/flows/`（12 份功能文件，每條規則標〔後端〕、〔共用〕或〔前端〕），模組文件改為標準格式，只記定位、契約範圍與技術限制；補上多分頁 session 同步與 WebSocket 上限處理、契約未宣告標頭的缺口、`subscription.revoked` 的 `rooms`／`room_prefixes`、5xx 與離線處理；CSP 補 `style-src`、`font-src`、以 Host 條件區分環境的 `connect-src`、非正式網域 `noindex`、使用者圖片 `no-referrer`；新增 `conventions/ui-quality`（畫面狀態、無障礙、效能、瀏覽器支援）與 `decisions/supplementary-dependencies`（Valibot、TanStack Virtual、`@axe-core/playwright`）；CI 契約檢查改為不需後端權杖；`AGENTS.md` 調整 YouTrack 核對時機、Dependabot 與純文件 PR 的例外
+- 未完成／已知限制：上一筆紀錄寫「`develop`（尚未提交）」，該內容已提交為 `develop` 的 `e1221e4`；`develop` 與 `master` 沒有共同歷史，需由使用者決定如何對齊；契約標頭、欄位限制值與快速加入端點待後端提供；入席資格預檢的空陣列、邊界與轉職線待後端確認
+- 做了哪些小型決定（已寫進哪份文件）：業務規則單一來源改為 `docs/flows/`（`AGENTS.md`、`docs/flows/README.md`、`youtrack-sync/SKILL.md`）；每個分頁各自連線、以 `BroadcastChannel` 同步 session（`conventions/backend-contract.md`、`decisions/realtime-query-invalidation.md`）；字型預設系統字型（`decisions/ui-stack-mobile-first.md`）；業務規則分〔後端〕〔共用〕〔前端〕三層，〔共用〕規則由各功能 `rules.ts` 預檢、以 flows 例子測試，後端為最終判斷（`AGENTS.md` 鐵則 1、`docs/flows/README.md`、`conventions/feature-module.md`）；Node 用最新 LTS、pnpm 用最新版，不固定（`conventions/tech-stack.md`）
+- 下一步：對齊 `master`／`demo` 與 `develop` 的歷史後開始 F0.1 專案骨架

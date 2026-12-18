@@ -32,8 +32,10 @@ none
 
 - 站台禁止 inline script（`script-src` 不加 `'unsafe-inline'` 與 `'unsafe-eval'`）、`connect-src` 只允許後端網域、`img-src` 允許公會圖示的 `https:` 來源。
 - 2026-12-18 定案為純靜態 SPA（[decisions/spa-vite-tanstack-router](../decisions/spa-vite-tanstack-router.md)）：建置產物不含框架 inline script，不需動態 nonce，直接於 `vercel.json` 設定靜態 `Content-Security-Policy` 標頭。主題偏好防閃爍初始化改用同源外部靜態腳本（如 `public/theme-init.js`），不寫 inline `<script>`，並以 `try/catch` 與白名單驗證 `localStorage` 值。
-- 政策：`default-src 'self'`；`script-src 'self'`；`connect-src 'self'`、後端的 `https://` 與 `wss://` 網域，F6 起加上 Faro 收集端；`img-src 'self' https: data: blob:`；`object-src 'none'`；`base-uri 'self'`；`form-action 'self'`；`frame-ancestors 'none'`。
-- 每個環境的 `connect-src` 只列自己的後端網域，與後端「每個環境只列自己的前端網域」對稱（於 Vercel 不同分支或建置設定對應）。
+- 政策：`default-src 'self'`；`script-src 'self'`；`style-src 'self'`；`font-src 'self'`；`connect-src 'self'`、後端的 `https://` 與 `wss://` 網域，F6 起加上 Faro 收集端；`img-src 'self' https: data: blob:`；`object-src 'none'`；`base-uri 'self'`；`form-action 'self'`；`frame-ancestors 'none'`。
+- `style-src` 不加 `'unsafe-inline'`。React 以 `style` 屬性設定的樣式走 CSSOM，不受 CSP 限制；會動態插入 `<style>` 元素的套件（例如 shadcn/ui 帶入的 toast、Drawer 元件）在 F0.4 實測，被擋時改用該套件不插入樣式的設定並把樣式移進建置產生的 CSS，仍不行才寫決策文件評估放寬範圍。
+- 字型只用系統字型或自架的同源字型檔（`font-src 'self'`），不從第三方字型 CDN 載入；中文字型體積大，要用網頁字型時先寫決策文件說明子集化與載入方式。
+- 每個環境的 `connect-src` 只列自己的後端網域，與後端「每個環境只列自己的前端網域」對稱。`vercel.json` 的 `headers` 以 Host 條件區分：`has` 正式網域的規則列正式後端；`missing` 正式網域的規則（Demo 與其他預覽）列 Demo 後端。兩條規則互斥，不依套用順序決定。
 
 **HTML 與 Markdown**
 
@@ -42,7 +44,8 @@ none
 
 **網址與連結**
 
-- 使用者提供的網址（公會圖示，之後的角色頭像）只能放進 `<img src>`，不能放進 `href`、`window.location` 或任何導向。
+- 使用者提供的網址（公會圖示，之後的角色頭像）只能放進 `<img src>`，不能放進 `href`、`window.location` 或任何導向；`<img>` 一律加 `referrerpolicy="no-referrer"`。`img-src https:` 代表瀏覽這些圖片時，使用者的 IP 會被圖片主機看到，這是接受使用者自訂圖片網址的取捨；若日後要消除，改由後端代理或轉存圖片，不在前端處理。
+- 網址的搜尋參數是不可信輸入：每個用到搜尋參數的路由以 `validateSearch` 搭配 Valibot schema 驗證，無效值改用預設值，不把未驗證的值傳給 API 或渲染。
 - Markdown 的連結只允許 `http:`、`https:`：react-markdown 的 `urlTransform` 改用只放行這兩種協定的版本（預設會放行 `mailto:` 等其他協定與相對網址）。
 - 開新分頁的外部連結一律加 `rel="noopener noreferrer"`。
 
@@ -54,11 +57,13 @@ none
 
 - `VITE_*` 會被打包進瀏覽器程式，只放公開網址；任何 token、金鑰都不進前端程式或 Vercel 環境變數。
 - 不把 session、PIN、密碼、Discord 授權碼寫進 `localStorage`、`sessionStorage`、網址或 log；Discord 回呼頁讀完 `code`、`state` 後立刻以 `history.replaceState` 清掉網址參數。
+- 跨分頁同步 session 的 `BroadcastChannel` 只傳「session 已變更」的訊號，不傳 token、帳號資料或任何個資；收到的訊息只用來發出 session 的 `changed` 事件（讓 `/me` 失效並重建 WebSocket）。
 - 隊伍密碼、PIN 等輸入欄位使用 `type="password"` 與 `autocomplete` 屬性，不在錯誤訊息或通知中回顯。
 
 **安全標頭**
 
-- F0 在 `vercel.json` 設定 `Content-Security-Policy`、`X-Content-Type-Options: nosniff` 與 `Referrer-Policy`；`frame-ancestors` 由 CSP 負責。HSTS 是否已由 Vercel 的自訂網域提供，F0 部署時核對，沒有才自行設定。
+- F0 在 `vercel.json` 設定 `Content-Security-Policy`、`X-Content-Type-Options: nosniff` 與 `Referrer-Policy: strict-origin-when-cross-origin`；`frame-ancestors` 由 CSP 負責。HSTS 是否已由 Vercel 的自訂網域提供，F0 部署時核對，沒有才自行設定。
+- 非正式網域（Demo 與其他預覽）另加 `X-Robots-Tag: noindex, nofollow`，避免 Demo 被搜尋引擎收錄；同樣以 `missing` 正式網域的 Host 條件套用。
 
 **供應鏈與 CI 檢查**（F0 建立）
 
@@ -72,7 +77,8 @@ none
 
 ## Unverified
 
-- shadcn/ui（Radix）彈出層、Tiptap 編輯器與動態定位元件可能使用 inline `style` 屬性，`style-src` 是否需要放寬 `style-src-attr 'unsafe-inline'`，F0 實測後補上。
+- shadcn/ui 帶入的套件與 Tiptap 是否動態插入 `<style>` 元素，F0.4 以正式建置加上正式 CSP 實測後補上結果。
+- 經 `src/shared/text` 渲染的 `body_html`，以及 Tiptap／ProseMirror 以 `setAttribute` 寫入的 `style` 屬性，在 `style-src 'self'` 下會被擋；若後端 HTML 白名單或編輯器格式含 `style`（例如對齊、顏色），F4.3 實測並決定改用 class 對應或寫決策放寬 `style-src-attr`。
 - F6 引入 Grafana Faro 時，須確認其初始化與 `script-src 'self'` 的相容性。
-- `vercel.json` 依環境區分 `connect-src` 的實作方式（例如建置時產生或依分支配置）於 F0.5 定案核對。
+- `vercel.json` 的 `has`／`missing` Host 條件在 Demo 自訂網域與 `*.vercel.app` 預覽上的實際效果，F0.5 部署後以回應標頭核對。
 - 尚無程式，所有規則從 F0 起套用並核對。

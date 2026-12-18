@@ -17,6 +17,7 @@ doc_type: module
 | `api.ts` | 以 `src/shared/api` 的 client 呼叫後端，一個端點一個函式，型別取自 `src/contract/` | 直接用 `fetch`、轉換成畫面用的資料 |
 | `queries.ts` | 查詢鍵工廠、`useQuery`／`useMutation` hook；mutation 成功後讓相關查詢失效 | 畫面邏輯 |
 | `events.ts` | 註冊即時事件處理：預設依事件類型讓對應查詢鍵失效，例外情況（如聊天訊息）直接更新查詢快取，交給 `src/shared/realtime` 分派 | 自己開 WebSocket |
+| `rules.ts` | `docs/flows/` 標〔共用〕的規則的前端預檢，純函式，輸入為契約型別的資料 | 網路請求、標〔後端〕的規則（排他、排序、配對、名額） |
 | `copy.ts` | 本功能的介面文案（zh-TW） | 錯誤碼文案（放 `src/shared/i18n/`） |
 | `components/` | 本功能的元件 | 直接呼叫 `api.ts` |
 | `hooks/` | 組合 `queries.ts` 的 hook 與畫面狀態 | 直接呼叫 `api.ts` 或任何網路請求；資料一律經 `queries.ts` 的 hook |

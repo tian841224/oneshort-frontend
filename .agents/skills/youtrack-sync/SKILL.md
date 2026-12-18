@@ -1,6 +1,6 @@
 ---
 name: youtrack-sync
-description: "同步本 repo 文件／進度與 YouTrack OS 專案（https://tian.youtrack.cloud/issues/OS）時使用：開工核對商業邏輯與前置卡、商業規則或需求變更雙向同步、收工更新議題進度。"
+description: "同步本 repo 文件／進度與 YouTrack OS 專案（https://tian.youtrack.cloud/issues/OS）時使用：開始 Roadmap 項目時核對業務規則與前置卡、docs/flows/ 業務規則或需求變更時同步、完成項目時更新議題進度。"
 ---
 
 # YouTrack `OS` 同步流程
@@ -22,15 +22,17 @@ description: "同步本 repo 文件／進度與 YouTrack OS 專案（https://tia
 
 ## 權威分工與衝突處理
 
-- **前端商業邏輯、模組定位與互動規格**：以本 repo `docs/`（特別是 `docs/modules/`、`docs/architecture.md`、`docs/roadmap.md`）為單一來源；後端授權與 API 型別以 `src/contract/openapi.json` 為準。
+- **業務規則與互動規格**：以本 repo `docs/flows/` 為單一來源；模組定位以 `docs/modules/` 為準，範圍與順序以 `docs/roadmap.md` 為準；後端授權與 API 型別以 `src/contract/openapi.json` 為準。
 - **前端開發進度**：本地 `docs/roadmap.md`、`docs/progress/log.md` 與 YouTrack 對應 `OS-*` 議題的 `State` 保持同步。
 - **衝突原則**：若本 repo `docs/` 與 YouTrack `OS`（`OS-A-1` 與對應 `OS-*` 議題）在商業邏輯、互動規格或需求範圍上不一致，**以本 repo 為準，並將本 repo 的內容同步更新回 YouTrack**（不以 YouTrack 覆蓋本 repo；寫入前依下方寫入授權規則列清單確認，或依使用者指示直接同步）。若發現 YouTrack 有本 repo 尚未收錄的新需求或後端狀態更新，先整理差異請使用者確認是否納入本 repo。
 
 ## 操作流程
 
-### 1. 開工核對（唯讀，可自動執行）
+### 1. 開始 Roadmap 項目時核對（唯讀，可自動執行）
 
-1. 查詢 `OS-A-1` 與本次 Roadmap 項目對應的 `OS-*` 議題（含關聯的 `[B-*]` 後端前置議題）。
+只在開始一個新的 Roadmap 項目時執行；同一項目的後續工作階段與只改文件的工作略過。
+
+1. 查詢本次 Roadmap 項目對應的 `OS-*` 議題（含關聯的 `[B-*]` 後端前置議題），需要時再查 `OS-A-1`。
 2. 比對商業邏輯、設計稿連結、前置狀態與本地 `docs/` 是否一致；若有差異，依衝突原則回報。
 3. 若確認開工且對應議題仍為 `To Do`，向使用者確認後改為 `Processing`。
 
@@ -38,7 +40,7 @@ description: "同步本 repo 文件／進度與 YouTrack OS 專案（https://tia
 
 討論或開發過程中確認商業邏輯、互動規則或需求範圍異動時：
 
-1. 列出受影響的本地文件（`docs/roadmap.md`、`docs/conventions/`、`docs/decisions/`）與 YouTrack 目標（`OS-A-1` 及對應 `OS-*` 議題）。
+1. 列出受影響的本地文件（`docs/flows/`、`docs/roadmap.md`、`docs/conventions/`、`docs/decisions/`）與 YouTrack 目標（`OS-A-1` 及對應 `OS-*` 議題）。
 2. 同步更新兩邊，確保規則描述、邊界條件與狀態結論一致。
 3. 不將後端內部實作細節寫進前端文件，維持契約層級描述（依 `AGENTS.md` §3）。
 

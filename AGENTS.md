@@ -48,6 +48,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 | 樣式、元件、響應式 | [decisions/ui-stack-mobile-first](docs/decisions/ui-stack-mobile-first.md) |
 | 排工作、找下一個項目 | [roadmap](docs/roadmap.md)、[progress/log](docs/progress/log.md) |
 | 同步 YouTrack `OS` 業務規則、需求與進度 | [youtrack-sync](.agents/skills/youtrack-sync/SKILL.md) |
+| 本機啟動、收工、開 PR | [local](.agents/skills/local/SKILL.md)、[finish-task](.agents/skills/finish-task/SKILL.md)、[open-pr](.agents/skills/open-pr/SKILL.md) |
 
 後端行為以 API 契約為準：`src/contract/`（由後端提供的 `api/openapi.json` 產生）、錯誤碼與即時事件。前端自己的實作規則以本 repo 的文件為準；本 repo 的文件不引用後端的文件、章節或編號，需要的後端行為直接寫成契約事實。
 
@@ -87,12 +88,12 @@ F0.1、F0.6 建立後即可使用，內容與何時要跑見 [conventions/testin
 
 ## 7. 開 PR 前的資安審查（AI agent 必做）
 
-每一個 PR（含草稿 PR）在建立之前都要做一次資安審查，處理完發現後才能開 PR。唯一例外：變更**只有** `docs/` 與 `README.md` 時免跑 `/security-review`，改為自查沒有放入機密、內部網址或個資，並在 `## Security review` 區段註明「純文件，未執行 /security-review」與自查結果。`AGENTS.md`、`CLAUDE.md`、`.agents/`、`.github/`（含 PR 範本）會改變 agent 或 CI 的行為，不適用這個例外。F0.7 建立 CI 後，純文件 PR 另由 gitleaks 掃描；在那之前只有自查。
+每一個 PR（含草稿 PR）在建立之前都要做一次資安審查，處理完發現後才能開 PR。唯一例外：變更**只有** `docs/` 與 `README.md` 時免跑 `/security-review`，改為自查沒有放入機密、內部網址或個資，並在 `## Security review` 區段註明「純文件，未執行 /security-review」與自查結果。`AGENTS.md`、`CLAUDE.md`、`.agents/`、`.github/`（含 PR 範本）會改變 agent 或 CI 的行為，不適用這個例外。純文件 PR 另由 CI 的 gitleaks 掃描。
 
 1. **執行**：在 Claude Code 對目前分支執行 `/security-review`，範圍是本分支相對 PR 目標分支（通常是 `develop`，hotfix 是 `master`）的全部變更，並套用 [conventions/security](docs/conventions/security.md) 的規則。不是 Claude Code 的 agent，依同一份規則做同等審查。
 2. **處理發現**：真正的問題先修正再開 PR；判定為誤判或不適用的寫下理由；牽涉業務規則或安全取捨、無法自行判斷的，停下來問使用者，不開 PR。
 3. **記錄**：PR 的 `## Security review` 區段寫明審查的 commit、發現數量與每項的處理方式；沒有發現寫「無發現」。
-4. **重跑**：開 PR 後再推送程式、設定或 workflow 的變更，推送前再跑一次並更新該區段；只改 `docs/` 與 `README.md` 可以不重跑，但要在區段註明。CI 自動修正（`oneshort-autofix[bot]`）的推送：F0.7 建立決定性掃描（gitleaks、dependency review、`pnpm audit`、actionlint／zizmor）之前，合併前由人在本機對 bot 提交補跑 `/security-review` 並記錄在該區段；建立之後改以 CI 的決定性掃描與 Claude 審查的資安項目取代，不在本機執行。PR 範本的 `Security review` 區段保留這項說明。
+4. **重跑**：開 PR 後再推送程式、設定或 workflow 的變更，推送前再跑一次並更新該區段；只改 `docs/` 與 `README.md` 可以不重跑，但要在區段註明。CI 自動修正（`oneshort-autofix[bot]`）的推送：決定性掃描（gitleaks、dependency review、`pnpm audit`、actionlint／zizmor）全部建立並設為 `develop` 必要檢查之前，合併前由人在本機對 bot 提交補跑 `/security-review` 並記錄在該區段；之後改以 CI 的決定性掃描與 Claude 審查的資安項目取代，不在本機執行。PR 範本的 `Security review` 區段保留這項說明。
 5. **無法執行**時不開 PR，在回報中說明原因，由使用者決定。
 
 ## 8. 與後端的契約

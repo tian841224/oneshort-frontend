@@ -36,12 +36,12 @@ jobs:
       write_dirs: src,e2e,docs,scripts
       # 產生碼禁止手改；工作紀錄只能追加，不交給自動修正改寫。
       protected_paths: src/contract/**,src/routeTree.gen.ts,docs/progress/log.md
-      # 依賴 package.json 的 pnpm check；尚未建立前不得設定 AUTOFIX_ENABLED。
+      # 依賴 pnpm check，且自動合併已開啟；決定性掃描全部設為 develop 必要檢查前不得設定 AUTOFIX_ENABLED（見 docs/conventions/testing.md 分階段表）。
       verify: |
         npm install -g pnpm@latest
         pnpm install --frozen-lockfile
         pnpm check
-      # 開單與自動合併需要 develop 設有必要檢查；共用流程不接受只開自動合併，因此 auto_merge 要兩個變數都為 true。
+      # 開單與自動合併會先等 develop 的必要檢查通過；共用流程不接受只開自動合併，因此 auto_merge 要兩個變數都為 true。
       track_issues: ${{ vars.AI_PR_TRACK_ISSUES == 'true' }}
       auto_merge: ${{ vars.AI_PR_TRACK_ISSUES == 'true' && vars.AI_PR_AUTO_MERGE == 'true' }}
       delete_branch: true

@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-19）**　尚未建立程式，已加入 AI PR 審查 workflow（F0.0）。後端契約快照已放入 `src/contract/openapi.json`（來源見 `src/contract/source.json`），下一步：F0.0 合併並由擁有者完成 GitHub 設定（`ANTHROPIC_API_KEY` 已設定；待安裝 `oneshort-autofix` App、關閉「Automatically delete head branches」）後，再開始 F0.1 專案骨架。
+**目前狀態（2026-12-19）**　尚未建立程式，已加入 AI PR 審查與自動合併、資安掃描（`ci.yml`、`codeql.yml`、`dependabot.yml`）（F0.0）。後端契約快照已放入 `src/contract/openapi.json`（來源見 `src/contract/source.json`），下一步：F0.0 合併並由擁有者完成 GitHub 設定（`ANTHROPIC_API_KEY` 已設定；待安裝 `oneshort-autofix` App 並設定 `AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`（自動合併需要）；已關閉「Automatically delete head branches」並為 `develop` 建立 ruleset）後，再開始 F0.1 專案骨架。
 
 ## 使用規則
 
@@ -25,16 +25,16 @@
 
 **前置**：後端提供 `api/openapi.json`。
 
-- [ ] F0.0 AI PR 流程：加入 `.github/workflows/ai-pr.yml`（呼叫 `tian841224/ai-pr-workflow`，固定完整 SHA），先只審查留言與合併後刪分支；repo 擁有者設定 `ANTHROPIC_API_KEY`、`AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`，安裝 `oneshort-autofix` GitHub App，並關閉 repo 的「Automatically delete head branches」（依 [conventions/testing](conventions/testing.md)）
-- [ ] F0.1 專案骨架：Vite + React + TypeScript strict + TanStack Router（File-based Routing、`autoCodeSplitting`）、pnpm、ESLint + Prettier、`vite.config.ts` 固定本機 port 3000、Node 最新 LTS、pnpm 最新版（不固定）、寫下瀏覽器支援範圍、一條指令跑完全部檢查（`pnpm check`，寫進 `AGENTS.md`），完成後依 testing 的 AI PR 分階段表設定 `AUTOFIX_ENABLED=true`；套件依 [conventions/tech-stack](conventions/tech-stack.md)
+- [ ] F0.0 AI PR 流程：加入 `.github/workflows/ai-pr.yml`（呼叫 `tian841224/ai-pr-workflow`，固定完整 SHA），審查留言、合併後刪分支、逐項開 Issue 與自動合併；資安掃描（`ci.yml` 的 gitleaks、dependency review、actionlint／zizmor，`codeql.yml` 的 actions 分析，`dependabot.yml` 的 github-actions）；關閉 repo 的「Automatically delete head branches」並為 `develop` 建立 ruleset（必要檢查為現有資安掃描）；前端本機 Docker 開發環境（`compose.yaml`）、`vercel.json`（SPA fallback、依 Host 區分的 CSP 與安全標頭）、`.gitattributes`、`.gitignore`、`.env.example`、專案 skill（`local`、`finish-task`、`open-pr`）；repo 擁有者設定 `ANTHROPIC_API_KEY`、`AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`，安裝 `oneshort-autofix` GitHub App，並依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 專案（依 [conventions/testing](conventions/testing.md)）
+- [ ] F0.1 專案骨架：Vite + React + TypeScript strict + TanStack Router（File-based Routing、`autoCodeSplitting`）、pnpm、ESLint + Prettier、`vite.config.ts` 固定本機 port 3000、Node 最新 LTS、pnpm 最新版（不固定）、寫下瀏覽器支援範圍、一條指令跑完全部檢查（`pnpm check`，寫進 `AGENTS.md`）；補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`；套件依 [conventions/tech-stack](conventions/tech-stack.md)
 - [ ] F0.2 契約同步：契約快照已放入（後端 `7cdcf7a`）；待補同步腳本（依 `source.json` 下載並把 SHA-256 寫回 `source.json`，以腳本重新同步現有快照）、openapi-typescript 產生型別、CI 比對快照的 SHA-256 並以快照重新產生型別比對
 - [ ] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案
 - [ ] F0.4 UI 基礎（前置：Penpot 建立設計 token 與手機版版面）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
-- [ ] F0.5 部署：Vercel 靜態 SPA 專案、`master` 為 Production、`demo` 分支指定 Demo 自訂網域與分支專屬環境變數（`VITE_*`）、`vercel.json` 設定 SPA fallback rewrite 與靜態安全標頭／CSP（依 [conventions/deployment](conventions/deployment.md)、[conventions/security](conventions/security.md)）
+- [ ] F0.5 部署：擁有者依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 靜態 SPA 專案（`master` 為 Production、`demo` 分支指定 Demo 自訂網域、分 Production 與 Preview 的 `VITE_*` 環境變數）；`package.json` 進入各分支後，核對實際部署的 SPA fallback、CSP 與安全標頭（`vercel.json` 已於 F0.0 建立）
 - [ ] F0.6 測試基礎：依 [conventions/testing](conventions/testing.md) 建立五層測試——Vitest（含 v8 覆蓋率門檻）、Testing Library、MSW（型別取自 `src/contract/`）、Playwright 三種裝置專案接本機後端（以 `POST /dev/sessions` 取得測試 session）、`@axe-core/playwright`、`vite preview` 固定 port 3000 並套用由 `vercel.json` 產生、只把 `connect-src` 換成本機後端的 CSP 與違規偵測、`vercel.json` 標頭斷言、建置大小檢查腳本、`pnpm test:e2e` 與標籤；第一批端對端測試覆蓋 F0 完成標準
 
-- [ ] F0.7 CI 與資安檢查：依 [conventions/testing](conventions/testing.md) 的 CI 關卡建立 `check` 與 `e2e` job（`e2e` 依 `source.json` 的 commit 起後端），並設為 `develop` 的必要檢查；依 [conventions/security](conventions/security.md) 的供應鏈檢查、CI 規則建立 workflow 與 Dependabot；分支保護依 security 文件由 repo 擁有者在 GitHub 後台設定；完成後依 testing 的 AI PR 分階段表開啟逐項開 Issue 與自動合併
-- [ ] F0.8 專案 skill：補建收工（finish-task）、開 PR（open-pr）、本機啟動（local）三個 skill（`youtrack-sync` 已建立於 `.agents/skills/youtrack-sync/`）
+- [ ] F0.7 CI 與資安檢查：依 [conventions/testing](conventions/testing.md) 的 CI 關卡在 `ci.yml` 加入 `check` 與 `e2e` job（`e2e` 依 `source.json` 的 commit 起後端），補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`（若 F0.1 尚未加入），並全部設為 `develop` 的必要檢查；分支保護依 security 文件由 repo 擁有者在 GitHub 後台設定；完成後依 testing 的 AI PR 分階段表設定 `AUTOFIX_ENABLED=true` 開啟自動修正
+- [x] F0.8 專案 skill：`local`、`finish-task`、`open-pr` 已於 F0.0 建立於 `.agents/skills/`（`youtrack-sync` 先前已建立）
 
 **完成標準**：Demo 前端在自訂網域顯示 catalog；本機以 `/dev/sessions` 的 session 跨主機呼叫 `/me` 成功；CI 全綠。
 

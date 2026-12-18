@@ -82,3 +82,24 @@
 - 未完成／已知限制：指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定待 F0.1、F0.6 實作；後端是否有種子資料指令待核對
 - 做了哪些小型決定（已寫進哪份文件）：CI 每個 PR 跑全部端對端測試，超過 15 分鐘再改為 PR 只跑 `@smoke`；覆蓋率門檻 `rules.ts` 分支 100%、`src/shared/{api,realtime,text,time,i18n}/**` 行數 90%；端對端在三種裝置執行，以 `vite preview`（port 3000）執行並套用只換 `connect-src` 的 CSP，建置時由 `webServer` 設定本機後端網址（`conventions/testing.md`、`conventions/deployment.md`）
 - 下一步：設定 Secrets 讓 PR #2 的 AI 審查通過後合併，再開始 F0.1
+
+## 2026-12-19 — F0.0 追加：提前開啟自動開單與自動合併
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：擁有者決定比照後端提前開啟，repo 變數設定 `AI_PR_TRACK_ISSUES=true`、`AI_PR_AUTO_MERGE=true`；`conventions/testing.md` 分階段表與 Roadmap 改為 F0.0 開啟自動合併、F0.7 再開自動修正並設定必要檢查
+- 未完成／已知限制：自動合併以 `oneshort-autofix` App token 執行，App 安裝並設定 `AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY` 前無法自動合併；`develop` 尚無必要檢查，PR 只要 AI 審查 pass 就會合併；`develop` 沒有 ruleset 時 GitHub 自動合併是否能啟用待 PR #2 實測；repo 的「Automatically delete head branches」仍開啟
+- 做了哪些小型決定（已寫進哪份文件）：自動合併已開啟，自動修正延到 F0.7，避免 bot 提交未經本機資安審查就被合併（`conventions/testing.md`、`docs/roadmap.md`）
+- 下一步：確認 PR #2 自動合併與刪分支是否正常，之後開始 F0.1
+
+## 2026-12-19 — F0.0 追加：提前建立資安掃描
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：擁有者決定資安掃描現在就做，比照後端新增 `.github/workflows/ci.yml`（gitleaks、actionlint／zizmor、dependency review）、`.github/workflows/codeql.yml`（actions，`security-extended`）與 `.github/dependabot.yml`（github-actions）；action SHA 與 gitleaks、actionlint 版本沿用後端；zizmor 版本後端未固定，前端另外固定為 1.33.1（zizmor 官方 release v1.33.1，且固定的 zizmor-action SHA 內含該版本的 lockfile）；`security.md`、`testing.md`、`AGENTS.md` §7、PR 範本與 Roadmap 同步
+- 未完成／已知限制：`pnpm audit`、Dependabot `npm`、CodeQL `javascript-typescript` 需要 `package.json` 與 TypeScript 原始碼，移到 F0.1；`develop` 尚未設定 ruleset，這些檢查還不是必要檢查，自動合併不會等它們
+- 做了哪些小型決定（已寫進哪份文件）：bot 提交的本機資安審查改為持續到「決定性掃描全部建立並設為 `develop` 必要檢查」為止（`AGENTS.md` §7、PR 範本）
+- 下一步：在 `develop` 設定 ruleset 把現有檢查設為必要檢查，之後開始 F0.1
+
+## 2026-12-19 — F0.0 追加：環境類項目
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：依擁有者授權以 `gh` 為 `develop` 建立 ruleset（禁止刪除與強制推送、不設繞過，必要檢查為 `gitleaks`、`Workflow lint`、`Dependency review`、`Analyze (actions)`、`CodeQL`），並關閉 repo 的「Automatically delete head branches」；新增前端 Docker 開發環境 `compose.yaml`、`vercel.json`（SPA fallback 與依 Host 區分的 CSP、安全標頭、非正式網域 `noindex`）、`.gitattributes`（統一 LF）、`.gitignore`、`.env.example`，以及 `local`、`finish-task`、`open-pr` 三個專案 skill（F0.8 完成）；`deployment.md` 寫入 Vercel 後台設定步驟
+- 未完成／已知限制：Vercel 專案與網域需擁有者建立，`package.json` 進入 `master` 前部署會失敗；`vercel.json` 的 Host 條件、CSP 與 Demo 網域是否受 Deployment Protection 影響，部署後核對；Docker 在 Windows bind mount 的熱更新未實測；`vercel.json` 的標頭斷言單元測試延到 F0.6 補上（目前沒有 `package.json`）
+- 做了哪些小型決定（已寫進哪份文件）：本 repo 不放後端設定或腳本，本機後端依後端 repo 啟動（擁有者決定，`local` skill、`deployment.md`）；Docker 只提供前端開發伺服器，Node 使用 `node:lts-slim` 不固定版本（`compose.yaml`）；自動合併會等 `develop` 必要檢查通過（`conventions/testing.md`）
+- 下一步：PR #2 通過必要檢查與 AI 審查後自動合併，擁有者建立 Vercel 專案並安裝 `oneshort-autofix` App，之後開始 F0.1

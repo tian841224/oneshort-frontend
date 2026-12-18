@@ -127,11 +127,11 @@ doc_type: module
 | 完成一小步、commit 前 | 這次改到的單元與元件測試 | `pnpm test <路徑>` |
 | 完成一個任務、推送前 | 靜態檢查、全部單元與元件、建置與大小檢查，加上改動對照表要求的端對端標籤 | `pnpm check`、`pnpm test:e2e --grep <標籤>` |
 | 改到共用底層（`src/shared/api`、`src/shared/ui`、契約、依賴、`vercel.json`、建置設定） | 同上，端對端改跑全部 | `pnpm check`、`pnpm test:e2e` |
-| 每次推送到 PR | CI 的 `check`、`e2e`（三種裝置、axe、CSP 違規偵測）、AI PR 審查；F0.7 後加上資安掃描 | 自動 |
+| 每次推送到 PR | CI 的資安掃描（gitleaks、dependency review、workflow lint、CodeQL）、`check`、`e2e`（三種裝置、axe、CSP 違規偵測）、AI PR 審查 | 自動 |
 | 合併到 `develop` 後 | CI 對合併結果再跑一次 | 自動 |
 | `develop` → `demo` 部署後 | 在 Demo 核對回應標頭，手動走一次主要流程 | 手動 |
 | `develop` → `master` 發版前 | CI 全綠，且已在 Demo 驗證過 | — |
-| 每週 | Dependabot 依賴更新、CodeQL 掃描（F0.7 建立） | 自動 |
+| 每週 | Dependabot 依賴更新、CodeQL 掃描 | 自動 |
 
 端對端測試較慢，開發中不持續執行；功能完成後再跑該功能的 `@<功能>` 標籤。
 
@@ -148,21 +148,21 @@ doc_type: module
 - 覆蓋率門檻（Vitest 的 v8 覆蓋率，屬 Vitest 官方擴充）：`src/features/*/rules.ts` 分支 100%；`src/shared/{api,realtime,text,time,i18n}/**` 行數 90%。`src/shared/ui/`、`src/shared/monitoring/` 與元件不設百分比，以上列必測場景為準。
 - 不穩定的測試：本機不重試；CI 端對端重試 1 次並保留 trace。重試才通過的測試視為不穩定，在同一個 Roadmap 項目內修好；暫時無法修好時標 `test.fixme` 並開 Issue 記錄，不直接刪除。
 
-**CI 關卡**（全部通過才能合併；所有 PR 與 push 到 `develop`、`master` 時執行）
+**CI 關卡**（所有 PR 與 push 到 `develop`、`master` 時執行；`develop` 的 ruleset 列為必要檢查的 job 全部通過才能合併，AI PR 的自動合併也會等它們通過）
 
 1. `check` job：`pnpm check`（靜態檢查、契約一致性、單元與元件測試含覆蓋率、建置與大小檢查）。契約一致性不需要後端 repo 權杖，見 [contract-from-backend-openapi](../decisions/contract-from-backend-openapi.md)。
 2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 後端 repo，以後端的 `deploy/compose.local.yaml` 起資料庫、執行 migrate 後啟動後端，再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）；失敗時上傳 Playwright 報告與 trace。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
-3. 資安檢查見 [security](security.md) 的「供應鏈與 CI 檢查」。
+3. 資安檢查（`ci.yml` 的 `gitleaks`、`Workflow lint`、`Dependency review`，以及 `codeql.yml`）見 [security](security.md) 的「供應鏈與 CI 檢查」；F0.0 已建立，`pnpm audit` 於 F0.1 補上。
 
-另有 AI PR 審查：`.github/workflows/ai-pr.yml` 呼叫共用流程 `tian841224/ai-pr-workflow`（固定完整 SHA），負責 Claude PR 審查、自動修正、逐項開 Issue、自動合併與分支清理。它**不是**必過檢查，不列入分支保護；只以審查 verdict 決定是否啟用 auto-merge，也不取代本機 `/security-review`。自動修正由 `oneshort-autofix[bot]` 推送，例外規則見 `AGENTS.md` §6、§7。
+另有 AI PR 審查：`.github/workflows/ai-pr.yml` 呼叫共用流程 `tian841224/ai-pr-workflow`（固定完整 SHA），負責 Claude PR 審查、自動修正、逐項開 Issue、自動合併與分支清理。它**不是**必過檢查，不列入分支保護；審查 verdict 為 pass 時才啟用 auto-merge，且自動合併前會先等 `develop` 的必要檢查全部通過；它不取代本機 `/security-review`。自動修正由 `oneshort-autofix[bot]` 推送，例外規則見 `AGENTS.md` §6、§7。
 
 AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）：
 
 | 階段 | 啟用 | 前提 |
 |---|---|---|
-| F0.0 | 審查留言、合併後刪除來源分支（`develop`、`demo`、`master` 一律保留） | Secrets `ANTHROPIC_API_KEY`；repo 的「Automatically delete head branches」關閉，只由 AI PR 依保留清單刪分支 |
-| F0.1 之後 | 自動修正：變數 `AUTOFIX_ENABLED=true` | `pnpm check` 已建立；Secrets `AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`，`oneshort-autofix` App 已安裝且具 Contents 寫入權限，可推送 PR 分支。bot 提交在 F0.7 前的資安審查方式依 `AGENTS.md` §7 第 4 點 |
-| F0.7 之後 | 逐項開 Issue 與自動合併：`AI_PR_TRACK_ISSUES=true`、`AI_PR_AUTO_MERGE=true`（自動合併要兩個變數都設定才會開啟） | `develop` 已設定必要檢查（`check`、`e2e`）；repo 啟用 Issues、Allow auto-merge 與 merge commit；`oneshort-autofix` App 具 Pull requests 寫入權限 |
+| F0.0 | 審查留言、合併後刪除來源分支（`develop`、`demo`、`master` 一律保留）；逐項開 Issue 與自動合併：`AI_PR_TRACK_ISSUES=true`、`AI_PR_AUTO_MERGE=true`（2026-12-19 由擁有者決定提前開啟，自動合併要兩個變數都設定才會開啟） | Secrets `ANTHROPIC_API_KEY`；自動合併以 App token 執行，需安裝 `oneshort-autofix` App（Contents、Pull requests 寫入權限）並設定 Secrets `AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`；repo 啟用 Issues、Allow auto-merge 與 merge commit；repo 的「Automatically delete head branches」關閉，只由 AI PR 依保留清單刪分支。自動合併會先等 `develop` 的必要檢查全部通過；`develop` 沒有任何必要檢查時，共用流程不會開單也不會合併 |
+| F0.7 之後 | 自動修正：變數 `AUTOFIX_ENABLED=true`（自動合併已提前開啟，因此自動修正延到決定性掃描全部建立並設為必要檢查後才開，避免 bot 提交未經本機資安審查就被自動合併） | `pnpm check` 已建立；決定性掃描全部設為 `develop` 必要檢查；`oneshort-autofix` App 可推送 PR 分支。bot 提交的資安審查方式依 `AGENTS.md` §7 第 4 點 |
+| 必要檢查 | F0.0 已為 `develop` 建立 ruleset `develop`（禁止刪除與強制推送，不設繞過），必要檢查為 `gitleaks`、`Workflow lint`、`Dependency review`（只在 PR 執行）、`Analyze (actions)`、`CodeQL`；F0.7 加上 `check`、`e2e` | 新增或改名 CI job 時，同步更新 ruleset 的必要檢查名稱 |
 
 自動修正只能改 `src`、`e2e`、`docs`、`scripts`，不能改產生碼（`src/contract/**`、`src/routeTree.gen.ts`）與只能追加的 `docs/progress/log.md`；不要設定 `AI_PR_WRITE_FILES`，設定時 workflow 會停用自動修正。共用流程的驗證工作只跑 `pnpm check`，不跑端對端測試；它不安裝特定 Node 版本，使用 GitHub runner 內建的 Node LTS；本專案 Node 不固定版本，接受這個環境可能落後最新 LTS，驗證結果與本機不同時以本機與必過 CI 為準。
 
@@ -180,6 +180,6 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 
 ## Unverified
 
-- 尚無程式；CI 目前只有 AI PR 審查 workflow，必過檢查（`check`、`e2e`）尚未建立。上列指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定於 F0.1、F0.6 建立後依實作核對。
+- 尚無程式；CI 已有 AI PR 審查與資安掃描（`ci.yml`、`codeql.yml`），`develop` 已設定 ruleset 與現有資安掃描為必要檢查，`check`、`e2e` 尚未建立，也還不是必要檢查。上列指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定於 F0.1、F0.6 建立後依實作核對。
 - 後端是否提供建立種子資料（catalog 與示範資料）的指令，F0.6 依後端 repo 核對；沒有時請後端補上，端對端測試不自行寫入資料庫。
 - 後端 repo 目前公開，CI 取得後端不需權杖；若改為私有，Dependabot 開的 PR 在 GitHub Actions 無法讀取一般 repo Secrets，須一併處理（例如 Dependabot secrets 或調整觸發條件）。

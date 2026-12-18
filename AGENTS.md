@@ -87,7 +87,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 1. **執行**：在 Claude Code 對目前分支執行 `/security-review`，範圍是本分支相對 PR 目標分支（通常是 `develop`，hotfix 是 `master`）的全部變更，並套用 [conventions/security](docs/conventions/security.md) 的規則。不是 Claude Code 的 agent，依同一份規則做同等審查。
 2. **處理發現**：真正的問題先修正再開 PR；判定為誤判或不適用的寫下理由；牽涉業務規則或安全取捨、無法自行判斷的，停下來問使用者，不開 PR。
 3. **記錄**：PR 的 `## Security review` 區段寫明審查的 commit、發現數量與每項的處理方式；沒有發現寫「無發現」。
-4. **重跑**：開 PR 後再推送程式、設定或 workflow 的變更，推送前再跑一次並更新該區段；只改 `docs/` 與 `README.md` 可以不重跑，但要在區段註明。CI 自動修正（`oneshort-autofix[bot]`）的推送不在本機執行，改以 CI 的決定性掃描與 Claude 審查的資安項目取代，PR 範本的 `Security review` 區段保留這項說明。
+4. **重跑**：開 PR 後再推送程式、設定或 workflow 的變更，推送前再跑一次並更新該區段；只改 `docs/` 與 `README.md` 可以不重跑，但要在區段註明。CI 自動修正（`oneshort-autofix[bot]`）的推送：F0.7 建立決定性掃描（gitleaks、dependency review、`pnpm audit`、actionlint／zizmor）之前，合併前由人在本機對 bot 提交補跑 `/security-review` 並記錄在該區段；建立之後改以 CI 的決定性掃描與 Claude 審查的資安項目取代，不在本機執行。PR 範本的 `Security review` 區段保留這項說明。
 5. **無法執行**時不開 PR，在回報中說明原因，由使用者決定。
 
 ## 8. 與後端的契約

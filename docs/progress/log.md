@@ -68,3 +68,10 @@
 - 未完成／已知限制：上一筆紀錄寫「`develop`（尚未提交）」，該內容已提交為 `develop` 的 `e1221e4`；`develop` 與 `master` 沒有共同歷史，需由使用者決定如何對齊；契約標頭、欄位限制值與快速加入端點待後端提供；入席資格預檢的空陣列、邊界與轉職線待後端確認
 - 做了哪些小型決定（已寫進哪份文件）：業務規則單一來源改為 `docs/flows/`（`AGENTS.md`、`docs/flows/README.md`、`youtrack-sync/SKILL.md`）；每個分頁各自連線、以 `BroadcastChannel` 同步 session（`conventions/backend-contract.md`、`decisions/realtime-query-invalidation.md`）；字型預設系統字型（`decisions/ui-stack-mobile-first.md`）；業務規則分〔後端〕〔共用〕〔前端〕三層，〔共用〕規則由各功能 `rules.ts` 預檢、以 flows 例子測試，後端為最終判斷（`AGENTS.md` 鐵則 1、`docs/flows/README.md`、`conventions/feature-module.md`）；Node 用最新 LTS、pnpm 用最新版，不固定（`conventions/tech-stack.md`）
 - 下一步：對齊 `master`／`demo` 與 `develop` 的歷史後開始 F0.1 專案骨架
+
+## 2026-12-19 — F0.0 AI PR 流程
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`
+- 完成：加入 `.github/workflows/ai-pr.yml`，設定沿用後端 repo（固定 `ai-pr-workflow` v1 的完整 SHA、自動化限 `develop` 與 repo 擁有者、保留 `develop,demo,master`），前端調整審查排除、可寫目錄與禁止寫入路徑；Roadmap 新增 F0.0，`conventions/testing.md` 寫明三階段啟用條件
+- 未完成／已知限制：Secrets、GitHub App 安裝與關閉 repo 自動刪除分支需由 repo 擁有者在 GitHub 後台設定，設定前 workflow 無法完成審查；`verify` 依賴 F0.1 建立的 `pnpm check`，自動修正在那之前不啟用；ruleset 是否已重新開啟待擁有者確認
+- 做了哪些小型決定（已寫進哪份文件）：AI PR 排在 F0.1 之前，讓之後每個 PR 都經過審查；依 Actions 變數分階段啟用自動修正、開單與自動合併（`conventions/testing.md`）
+- 下一步：擁有者完成 GitHub 設定後開始 F0.1 專案骨架

@@ -60,7 +60,17 @@ none
 6. Playwright 端對端測試：在 CI 以後端 repo 指定 commit 的 Docker Compose 起本機後端（做法在 F0.6 定案）。
 7. 資安檢查見 [security](security.md) 的「供應鏈與 CI 檢查」。
 
-另有 AI PR 審查：`ai-pr.yml` 呼叫共用流程 `tian841224/ai-pr-workflow`（固定完整 SHA），負責 Claude PR 審查、自動修正、自動合併與分支清理。它**不是**必過檢查，不列入分支保護；只以審查 verdict 決定是否啟用 auto-merge，也不取代本機 `/security-review`。自動修正由 `oneshort-autofix[bot]` 推送，例外規則見 `AGENTS.md` §6、§7。
+另有 AI PR 審查：`.github/workflows/ai-pr.yml` 呼叫共用流程 `tian841224/ai-pr-workflow`（固定完整 SHA），負責 Claude PR 審查、自動修正、逐項開 Issue、自動合併與分支清理。它**不是**必過檢查，不列入分支保護；只以審查 verdict 決定是否啟用 auto-merge，也不取代本機 `/security-review`。自動修正由 `oneshort-autofix[bot]` 推送，例外規則見 `AGENTS.md` §6、§7。
+
+AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）：
+
+| 階段 | 啟用 | 前提 |
+|---|---|---|
+| F0.0 | 審查留言、合併後刪除來源分支（`develop`、`demo`、`master` 一律保留） | Secrets `ANTHROPIC_API_KEY`；repo 的「Automatically delete head branches」關閉，只由 AI PR 依保留清單刪分支 |
+| F0.1 之後 | 自動修正：變數 `AUTOFIX_ENABLED=true` | `pnpm check` 已建立；Secrets `AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`，`oneshort-autofix` App 已安裝且具 Contents 寫入權限，可推送 PR 分支。bot 提交在 F0.7 前的資安審查方式依 `AGENTS.md` §7 第 4 點 |
+| F0.7 之後 | 逐項開 Issue 與自動合併：`AI_PR_TRACK_ISSUES=true`、`AI_PR_AUTO_MERGE=true`（自動合併要兩個變數都設定才會開啟） | `develop` 已設定必要檢查；repo 啟用 Issues、Allow auto-merge 與 merge commit；`oneshort-autofix` App 具 Pull requests 寫入權限 |
+
+自動修正只能改 `src`、`e2e`、`docs`、`scripts`，不能改產生碼（`src/contract/**`、`src/routeTree.gen.ts`）與只能追加的 `docs/progress/log.md`；不要設定 `AI_PR_WRITE_FILES`，設定時 workflow 會停用自動修正。共用流程的驗證工作不安裝特定 Node 版本，使用 GitHub runner 內建的 Node LTS；本專案 Node 不固定版本，接受這個環境可能落後最新 LTS，驗證結果與本機不同時以本機與必過 CI 為準。
 
 **完成的定義（Definition of Done）**
 
@@ -76,4 +86,4 @@ none
 
 ## Unverified
 
-- 尚無程式與 CI；端對端測試在 CI 如何取得後端（後端 repo 的 Docker Compose 或映像）於 F0.6 定案。契約一致性檢查已不需要後端權杖，但若端對端測試要從私有的後端 repo 取得 Compose 或映像，Dependabot 開的 PR 在 GitHub Actions 無法讀取一般 repo Secrets，F0.6／F0.7 建 CI 時須一併處理（例如 Dependabot secrets 或調整觸發條件）。
+- 尚無程式；CI 目前只有 AI PR 審查 workflow，必過檢查尚未建立；端對端測試在 CI 如何取得後端（後端 repo 的 Docker Compose 或映像）於 F0.6 定案。契約一致性檢查已不需要後端權杖，但若端對端測試要從私有的後端 repo 取得 Compose 或映像，Dependabot 開的 PR 在 GitHub Actions 無法讀取一般 repo Secrets，F0.6／F0.7 建 CI 時須一併處理（例如 Dependabot secrets 或調整觸發條件）。

@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-19）**　尚未建立程式，已加入 AI PR 審查 workflow（F0.0）。後端契約快照已放入 `src/contract/openapi.json`（來源見 `src/contract/source.json`），下一步是 F0.1 專案骨架。
+**目前狀態（2026-12-19）**　尚未建立程式，已加入 AI PR 審查 workflow（F0.0）。後端契約快照已放入 `src/contract/openapi.json`（來源見 `src/contract/source.json`），下一步：F0.0 合併並由擁有者完成 GitHub 設定（`ANTHROPIC_API_KEY` 已設定；待安裝 `oneshort-autofix` App、關閉「Automatically delete head branches」）後，再開始 F0.1 專案骨架。
 
 ## 使用規則
 

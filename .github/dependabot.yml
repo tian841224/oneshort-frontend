@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # npm（pnpm）在 repo 有 package.json 後加入；沒有 manifest 時 Dependabot 會回報錯誤。
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope

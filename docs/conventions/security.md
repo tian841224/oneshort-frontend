@@ -65,11 +65,11 @@ none
 - F0 在 `vercel.json` 設定 `Content-Security-Policy`、`X-Content-Type-Options: nosniff` 與 `Referrer-Policy: strict-origin-when-cross-origin`；`frame-ancestors` 由 CSP 負責。HSTS 是否已由 Vercel 的自訂網域提供，F0 部署時核對，沒有才自行設定。
 - 非正式網域（Demo 與其他預覽）另加 `X-Robots-Tag: noindex, nofollow`，避免 Demo 被搜尋引擎收錄；同樣以 `missing` 正式網域的 Host 條件套用。
 
-**供應鏈與 CI 檢查**（F0 建立）
+**供應鏈與 CI 檢查**（F0.0 已建立 `.github/workflows/ci.yml` 的 gitleaks、dependency review、workflow lint，`.github/workflows/codeql.yml` 與 `.github/dependabot.yml`；標「有 `package.json` 後」的項目於 F0.1 補上）
 
-- Dependabot：`npm`（pnpm）與 `github-actions` 每週檢查，各自合成一個 PR，目標分支 `develop`，commit 前綴 `chore`。
-- CodeQL：語言 `javascript-typescript` 與 `actions`，查詢集 `security-extended`；PR、push 到 `develop`、`master` 與每週排程時執行。
-- gitleaks（PR 只掃本次變更的 commit）、dependency review（擋下新增的高風險依賴）、`pnpm audit`（高風險以上失敗）。
+- Dependabot：`github-actions` 與 `npm`（pnpm，有 `package.json` 後）每週檢查，各自合成一個 PR，目標分支 `develop`，commit 前綴 `chore`。
+- CodeQL：語言 `actions` 與 `javascript-typescript`（有 TypeScript 原始碼後；沒有原始碼時分析會失敗），查詢集 `security-extended`；PR、push 到 `develop`、`master` 與每週排程時執行。
+- gitleaks（PR 只掃本次變更的 commit）、dependency review（PR 時擋下新增的高風險依賴）、`pnpm audit`（高風險以上失敗，有 `package.json` 後）。
 - actionlint 與 zizmor（`min-severity: high`）檢查 workflow。
 - CI 本身的規則：第三方 action 固定到完整 commit SHA（註解標版本）；掃描工具以固定版本或驗證 checksum 的方式執行；每個 workflow 明寫 `permissions`，預設 `contents: read`；checkout 使用 `persist-credentials: false`。
 - 分支保護（`develop`、`master`、`demo`，GitHub 後台由 repo 擁有者設定）：合併前必須經 PR、不允許直接 push；必過檢查全部通過且分支保持最新；對話全部解決；管理員也不得繞過；開啟 secret scanning、push protection、Dependabot alerts、private vulnerability reporting；預設 `GITHUB_TOKEN` 權限唯讀。

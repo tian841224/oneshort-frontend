@@ -68,3 +68,38 @@
 - 未完成／已知限制：上一筆紀錄寫「`develop`（尚未提交）」，該內容已提交為 `develop` 的 `e1221e4`；`develop` 與 `master` 沒有共同歷史，需由使用者決定如何對齊；契約標頭、欄位限制值與快速加入端點待後端提供；入席資格預檢的空陣列、邊界與轉職線待後端確認
 - 做了哪些小型決定（已寫進哪份文件）：業務規則單一來源改為 `docs/flows/`（`AGENTS.md`、`docs/flows/README.md`、`youtrack-sync/SKILL.md`）；每個分頁各自連線、以 `BroadcastChannel` 同步 session（`conventions/backend-contract.md`、`decisions/realtime-query-invalidation.md`）；字型預設系統字型（`decisions/ui-stack-mobile-first.md`）；業務規則分〔後端〕〔共用〕〔前端〕三層，〔共用〕規則由各功能 `rules.ts` 預檢、以 flows 例子測試，後端為最終判斷（`AGENTS.md` 鐵則 1、`docs/flows/README.md`、`conventions/feature-module.md`）；Node 用最新 LTS、pnpm 用最新版，不固定（`conventions/tech-stack.md`）
 - 下一步：對齊 `master`／`demo` 與 `develop` 的歷史後開始 F0.1 專案骨架
+
+## 2026-12-19 — F0.0 AI PR 流程
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`
+- 完成：加入 `.github/workflows/ai-pr.yml`，設定沿用後端 repo（固定 `ai-pr-workflow` v1 的完整 SHA、自動化限 `develop` 與 repo 擁有者、保留 `develop,demo,master`），前端調整審查排除、可寫目錄與禁止寫入路徑；Roadmap 新增 F0.0，`conventions/testing.md` 寫明三階段啟用條件
+- 未完成／已知限制：Secrets、GitHub App 安裝與關閉 repo 自動刪除分支需由 repo 擁有者在 GitHub 後台設定，設定前 workflow 無法完成審查；`verify` 依賴 F0.1 建立的 `pnpm check`，自動修正在那之前不啟用；ruleset 是否已重新開啟待擁有者確認
+- 做了哪些小型決定（已寫進哪份文件）：AI PR 排在 F0.1 之前，讓之後每個 PR 都經過審查；依 Actions 變數分階段啟用自動修正、開單與自動合併（`conventions/testing.md`）
+- 下一步：擁有者完成 GitHub 設定後開始 F0.1 專案骨架
+
+## 2026-12-19 — F0.0 追加：五層測試規則
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：`conventions/testing.md` 改寫為五層測試（靜態、單元、元件、端對端、非功能）的必測場景、改動對照表（改到什麼要補什麼測試、本機跑什麼指令）、撰寫規則與 CI 的 `check`、`e2e` job；`AGENTS.md` 新增鐵則「五層測試都要有」並寫入預定的驗證指令；Roadmap F0.6、F0.7 依此展開
+- 未完成／已知限制：指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定待 F0.1、F0.6 實作；後端是否有種子資料指令待核對
+- 做了哪些小型決定（已寫進哪份文件）：CI 每個 PR 跑全部端對端測試，超過 15 分鐘再改為 PR 只跑 `@smoke`；覆蓋率門檻 `rules.ts` 分支 100%、`src/shared/{api,realtime,text,time,i18n}/**` 行數 90%；端對端在三種裝置執行，以 `vite preview`（port 3000）執行並套用只換 `connect-src` 的 CSP，建置時由 `webServer` 設定本機後端網址（`conventions/testing.md`、`conventions/deployment.md`）
+- 下一步：設定 Secrets 讓 PR #2 的 AI 審查通過後合併，再開始 F0.1
+
+## 2026-12-19 — F0.0 追加：提前開啟自動開單與自動合併
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：擁有者決定比照後端提前開啟，repo 變數設定 `AI_PR_TRACK_ISSUES=true`、`AI_PR_AUTO_MERGE=true`；`conventions/testing.md` 分階段表與 Roadmap 改為 F0.0 開啟自動合併、F0.7 再開自動修正並設定必要檢查
+- 未完成／已知限制：自動合併以 `oneshort-autofix` App token 執行，App 安裝並設定 `AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY` 前無法自動合併；`develop` 尚無必要檢查，PR 只要 AI 審查 pass 就會合併；`develop` 沒有 ruleset 時 GitHub 自動合併是否能啟用待 PR #2 實測；repo 的「Automatically delete head branches」仍開啟
+- 做了哪些小型決定（已寫進哪份文件）：自動合併已開啟，自動修正延到 F0.7，避免 bot 提交未經本機資安審查就被合併（`conventions/testing.md`、`docs/roadmap.md`）
+- 下一步：確認 PR #2 自動合併與刪分支是否正常，之後開始 F0.1
+
+## 2026-12-19 — F0.0 追加：提前建立資安掃描
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：擁有者決定資安掃描現在就做，比照後端新增 `.github/workflows/ci.yml`（gitleaks、actionlint／zizmor、dependency review）、`.github/workflows/codeql.yml`（actions，`security-extended`）與 `.github/dependabot.yml`（github-actions）；action SHA 與 gitleaks、actionlint 版本沿用後端；zizmor 版本後端未固定，前端另外固定為 1.33.1（zizmor 官方 release v1.33.1，且固定的 zizmor-action SHA 內含該版本的 lockfile）；`security.md`、`testing.md`、`AGENTS.md` §7、PR 範本與 Roadmap 同步
+- 未完成／已知限制：`pnpm audit`、Dependabot `npm`、CodeQL `javascript-typescript` 需要 `package.json` 與 TypeScript 原始碼，移到 F0.1；`develop` 尚未設定 ruleset，這些檢查還不是必要檢查，自動合併不會等它們
+- 做了哪些小型決定（已寫進哪份文件）：bot 提交的本機資安審查改為持續到「決定性掃描全部建立並設為 `develop` 必要檢查」為止（`AGENTS.md` §7、PR 範本）
+- 下一步：在 `develop` 設定 ruleset 把現有檢查設為必要檢查，之後開始 F0.1
+
+## 2026-12-19 — F0.0 追加：環境類項目
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：依擁有者授權以 `gh` 為 `develop` 建立 ruleset（禁止刪除與強制推送、不設繞過，必要檢查為 `gitleaks`、`Workflow lint`、`Dependency review`、`Analyze (actions)`、`CodeQL`），並關閉 repo 的「Automatically delete head branches」；新增前端 Docker 開發環境 `compose.yaml`、`vercel.json`（SPA fallback 與依 Host 區分的 CSP、安全標頭、非正式網域 `noindex`）、`.gitattributes`（統一 LF）、`.gitignore`、`.env.example`，以及 `local`、`finish-task`、`open-pr` 三個專案 skill（F0.8 完成）；`deployment.md` 寫入 Vercel 後台設定步驟
+- 未完成／已知限制：Vercel 專案與網域需擁有者建立，`package.json` 進入 `master` 前部署會失敗；`vercel.json` 的 Host 條件、CSP 與 Demo 網域是否受 Deployment Protection 影響，部署後核對；Docker 在 Windows bind mount 的熱更新未實測；`vercel.json` 的標頭斷言單元測試延到 F0.6 補上（目前沒有 `package.json`）
+- 做了哪些小型決定（已寫進哪份文件）：本 repo 不放後端設定或腳本，本機後端依後端 repo 啟動（擁有者決定，`local` skill、`deployment.md`）；Docker 只提供前端開發伺服器，Node 使用 `node:lts-slim` 不固定版本（`compose.yaml`）；自動合併會等 `develop` 必要檢查通過（`conventions/testing.md`）
+- 下一步：PR #2 通過必要檢查與 AI 審查後自動合併，擁有者建立 Vercel 專案並安裝 `oneshort-autofix` App，之後開始 F0.1

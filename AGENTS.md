@@ -23,7 +23,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 
 **收工**
 
-1. 依 [conventions/testing](docs/conventions/testing.md) 的本機驗證範圍收工：只改文件免跑檢查；只改測試只需確認改到的測試通過；其他變更跑完整檢查（§5）。
+1. 依 [conventions/testing](docs/conventions/testing.md) 的改動對照表補齊測試並跑完指定指令：只改 `docs/`、`README.md` 免跑；只改測試只需確認改到的測試通過；其他變更至少跑 `pnpm check`，對照表要求時另跑端對端測試（§5）。
 2. 對照 [完成的定義](docs/conventions/testing.md#invariants-and-gotchas)。
 3. 在 Roadmap 勾選完成的項目；在 progress log **追加**一筆紀錄（格式見該檔開頭）。
 4. 完成 Roadmap 項目或變更 `docs/flows/` 的業務規則時，依 [youtrack-sync](.agents/skills/youtrack-sync/SKILL.md) 同步 YouTrack `OS` 的議題進度與業務規則（寫入前先列清單確認，或依使用者指示直接同步）。
@@ -48,6 +48,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 | 樣式、元件、響應式 | [decisions/ui-stack-mobile-first](docs/decisions/ui-stack-mobile-first.md) |
 | 排工作、找下一個項目 | [roadmap](docs/roadmap.md)、[progress/log](docs/progress/log.md) |
 | 同步 YouTrack `OS` 業務規則、需求與進度 | [youtrack-sync](.agents/skills/youtrack-sync/SKILL.md) |
+| 本機啟動、收工、開 PR | [local](.agents/skills/local/SKILL.md)、[finish-task](.agents/skills/finish-task/SKILL.md)、[open-pr](.agents/skills/open-pr/SKILL.md) |
 
 後端行為以 API 契約為準：`src/contract/`（由後端提供的 `api/openapi.json` 產生）、錯誤碼與即時事件。前端自己的實作規則以本 repo 的文件為準；本 repo 的文件不引用後端的文件、章節或編號，需要的後端行為直接寫成契約事實。
 
@@ -62,11 +63,16 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 7. **不放機密**：`VITE_*` 只放公開網址；任何 token、金鑰不進前端程式或設定。
 8. **手機優先**：先寫手機版，再以斷點加桌機樣式。
 9. **只用技術棧表內的套件**：新增或替換依賴先寫決策文件，再更新 [conventions/tech-stack](docs/conventions/tech-stack.md)。
-10. 文案、程式註解與文件使用台灣繁體中文。註解只寫程式本身的原因、契約與限制，不寫開發進度或 roadmap 編號。
+10. **五層測試都要有**：靜態檢查、單元、元件、端對端、非功能（無障礙、版面、效能預算、安全標頭）都必須有測試；改到程式時依 [conventions/testing](docs/conventions/testing.md) 的改動對照表新增測試並執行，受影響的層缺測試就不算完成。
+11. 文案、程式註解與文件使用台灣繁體中文。註解只寫程式本身的原因、契約與限制，不寫開發進度或 roadmap 編號。
 
 ## 5. 驗證指令
 
-尚未建立。F0 以 pnpm script 建立一條指令串起 ESLint、Prettier 檢查、TypeScript 型別檢查、Vitest 單元與元件測試、契約一致性檢查，建立後寫在這裡；Playwright 端對端測試需要本機後端，另列一條指令。
+F0.1、F0.6 建立後即可使用，內容與何時要跑見 [conventions/testing](docs/conventions/testing.md)：
+
+- `pnpm check`：靜態檢查、契約一致性、單元與元件測試（含覆蓋率門檻）、建置與大小檢查。
+- `pnpm test <路徑>`：只跑指定的單元或元件測試。
+- `pnpm test:e2e`：全部端對端測試（需要本機後端，啟動方式見 testing）；`pnpm test:e2e --grep <標籤>` 只跑 `@smoke`、`@realtime` 或 `@<功能>`。
 
 ## 6. Git
 
@@ -82,12 +88,12 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 
 ## 7. 開 PR 前的資安審查（AI agent 必做）
 
-每一個 PR（含草稿 PR）在建立之前都要做一次資安審查，處理完發現後才能開 PR。唯一例外：變更**只有** `docs/` 與 `README.md` 時免跑 `/security-review`，改為自查沒有放入機密、內部網址或個資，並在 `## Security review` 區段註明「純文件，未執行 /security-review」與自查結果。`AGENTS.md`、`CLAUDE.md`、`.agents/`、`.github/`（含 PR 範本）會改變 agent 或 CI 的行為，不適用這個例外。F0.7 建立 CI 後，純文件 PR 另由 gitleaks 掃描；在那之前只有自查。
+每一個 PR（含草稿 PR）在建立之前都要做一次資安審查，處理完發現後才能開 PR。唯一例外：變更**只有** `docs/` 與 `README.md` 時免跑 `/security-review`，改為自查沒有放入機密、內部網址或個資，並在 `## Security review` 區段註明「純文件，未執行 /security-review」與自查結果。`AGENTS.md`、`CLAUDE.md`、`.agents/`、`.github/`（含 PR 範本）會改變 agent 或 CI 的行為，不適用這個例外。純文件 PR 另由 CI 的 gitleaks 掃描。
 
 1. **執行**：在 Claude Code 對目前分支執行 `/security-review`，範圍是本分支相對 PR 目標分支（通常是 `develop`，hotfix 是 `master`）的全部變更，並套用 [conventions/security](docs/conventions/security.md) 的規則。不是 Claude Code 的 agent，依同一份規則做同等審查。
 2. **處理發現**：真正的問題先修正再開 PR；判定為誤判或不適用的寫下理由；牽涉業務規則或安全取捨、無法自行判斷的，停下來問使用者，不開 PR。
 3. **記錄**：PR 的 `## Security review` 區段寫明審查的 commit、發現數量與每項的處理方式；沒有發現寫「無發現」。
-4. **重跑**：開 PR 後再推送程式、設定或 workflow 的變更，推送前再跑一次並更新該區段；只改 `docs/` 與 `README.md` 可以不重跑，但要在區段註明。CI 自動修正（`oneshort-autofix[bot]`）的推送不在本機執行，改以 CI 的決定性掃描與 Claude 審查的資安項目取代，PR 範本的 `Security review` 區段保留這項說明。
+4. **重跑**：開 PR 後再推送程式、設定或 workflow 的變更，推送前再跑一次並更新該區段；只改 `docs/` 與 `README.md` 可以不重跑，但要在區段註明。CI 自動修正（`oneshort-autofix[bot]`）的推送：決定性掃描（gitleaks、dependency review、`pnpm audit`、actionlint／zizmor）全部建立並設為 `develop` 必要檢查之前，合併前由人在本機對 bot 提交補跑 `/security-review` 並記錄在該區段；之後改以 CI 的決定性掃描與 Claude 審查的資安項目取代，不在本機執行。PR 範本的 `Security review` 區段保留這項說明。
 5. **無法執行**時不開 PR，在回報中說明原因，由使用者決定。
 
 ## 8. 與後端的契約

@@ -174,3 +174,10 @@
 - 未完成／已知限制：腳本以 Node 直接執行 TypeScript，本機 Node 22.13 不支援，需用容器或最新 LTS；`Contract check` 尚未設為 `develop` 必要檢查（F0.7）；GitHub API 未帶權杖時每小時 60 次請求的上限只影響 `contract:sync`。
 - 做了哪些小型決定（已寫進哪份文件）：產生的型別命名為 `src/contract/openapi.gen.ts`（`architecture.md`、`decisions/contract-from-backend-openapi.md`）；`source.json` 的 repository、commit、path 先驗證格式再組下載網址（`scripts/contract-lib.ts`）；openapi-typescript 的 TypeScript 5 peer 警告可忽略、路由樹比對用 `@tanstack/router-generator`（`conventions/tech-stack.md`）；Roadmap「待後端定案」移除 `OS-32`、`OS-34`、`OS-38`，`backend-contract.md` 改寫成契約已宣告的標頭；Dependabot 把 TanStack Router 的套件放同一組升級，讓 router-generator 與 router-plugin 版本一致（`.github/dependabot.yml`、`conventions/tech-stack.md`）。YouTrack 沒有對應 F0.2 的議題，未寫入。
 - 下一步：F0.2 合併後做 F0.3 `src/shared/api`。
+
+## 2026-12-19 — F0.2 依 CodeQL 提醒固定下載來源
+- 分支／PR：`fix/contract-download-source` → `develop`（PR #15 合併後提出的 CodeQL 修正）
+- 完成：CodeQL 對 `scripts/contract-lib.ts` 提醒「檔案資料用在對外請求」兩則（下載網址用到 `source.json` 的 `repository`、`path`、`ref`）。後端 repo 與契約路徑改為程式內的常數，`source.json` 的 `repository`、`path` 與常數不同時拒絕；`pnpm contract:sync` 預設追後端 `develop`，`--commit` 指定版本，`source.json` 的 `ref` 改為只記錄這次用的值，決定 ref 與寫回紀錄抽成 `syncedSource`。來源限制與 `syncedSource` 的單元測試先紅後綠；`rawContractUrl` 拒絕非完整 commit 的測試是回歸保護。
+- 未完成／已知限制：CodeQL 另一則「網路資料寫進檔案」（`scripts/contract.ts` 寫入快照）是同步腳本的本意，程式無法在保留功能下消除，待擁有者決定處理方式。後端 `develop` 已前進到 `7af5486`（`OS-39` 欄位限制已合併），本 PR 維持同步到 `7db6073`，之後另外同步。
+- 做了哪些小型決定（已寫進哪份文件）：下載來源固定在腳本內（`conventions/testing.md`、`decisions/contract-from-backend-openapi.md`）。
+- 下一步：PR #15 合併後同步後端 `7af5486`（`OS-39`），再開始 F0.3。

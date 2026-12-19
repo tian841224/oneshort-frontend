@@ -9,9 +9,13 @@ export interface ContractSource {
   sha256: string;
 }
 
+// 下載位置固定在程式內：source.json 只記錄來源，內容不同就拒絕，不能用它改變下載的 repo 或檔案。
+export const BACKEND_REPOSITORY = 'tian841224/oneshort-backend';
+export const CONTRACT_PATH = 'api/openapi.json';
+// 沒有指定版本時追後端 develop 的最新 commit；source.json 的 ref 只記錄上次用的值，不決定這次下載什麼。
+export const DEFAULT_REF = 'develop';
+
 const FULL_COMMIT = /^[0-9a-f]{40}$/;
-// owner 與 name 都不能以 `.` 開頭，排除 `..` 這類會改變網址路徑的片段。
-const REPOSITORY = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 export function normalizeLf(text: string): string {
@@ -47,15 +51,14 @@ export function parseSource(
     path: field('path'),
     sha256: requireSha256 || record.sha256 !== undefined ? field('sha256') : '',
   };
-  // repository、commit、path 會組進下載網址，格式不符就拒絕，避免網址被改寫到其他位置。
-  if (!REPOSITORY.test(source.repository)) {
-    throw new Error(`source.json 的 repository 必須是 owner/name：${source.repository}`);
+  if (source.repository !== BACKEND_REPOSITORY) {
+    throw new Error(`source.json 的 repository 必須是 ${BACKEND_REPOSITORY}：${source.repository}`);
+  }
+  if (source.path !== CONTRACT_PATH) {
+    throw new Error(`source.json 的 path 必須是 ${CONTRACT_PATH}：${source.path}`);
   }
   if (!FULL_COMMIT.test(source.commit)) {
     throw new Error(`source.json 的 commit 必須是 40 碼十六進位：${source.commit}`);
-  }
-  if (source.path.split('/').some((part) => part === '' || part === '.' || part === '..')) {
-    throw new Error(`source.json 的 path 不合法：${source.path}`);
   }
   if ((requireSha256 || source.sha256 !== '') && !SHA256.test(source.sha256)) {
     throw new Error(`source.json 的 sha256 必須是 64 碼十六進位：${source.sha256}`);
@@ -67,23 +70,16 @@ export function formatSource(source: ContractSource): string {
   return `${JSON.stringify(source, null, 2)}\n`;
 }
 
-export function rawContractUrl(
-  source: Pick<ContractSource, 'repository' | 'path'>,
-  commit: string,
-) {
+export function rawContractUrl(commit: string) {
   if (!FULL_COMMIT.test(commit)) {
     throw new Error(`commit 必須是 40 碼十六進位：${commit}`);
   }
-  return `https://raw.githubusercontent.com/${source.repository}/${commit}/${source.path}`;
+  return `https://raw.githubusercontent.com/${BACKEND_REPOSITORY}/${commit}/${CONTRACT_PATH}`;
 }
 
 /** 以 GitHub API 把分支、tag 或縮寫 commit 解析成完整 commit；後端 repo 公開，不需要權杖。 */
-export async function resolveCommit(
-  repository: string,
-  ref: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<string> {
-  const url = `https://api.github.com/repos/${repository}/commits/${encodeURIComponent(ref)}`;
+export async function resolveCommit(ref: string, fetchFn: typeof fetch = fetch): Promise<string> {
+  const url = `https://api.github.com/repos/${BACKEND_REPOSITORY}/commits/${encodeURIComponent(ref)}`;
   const response = await fetchFn(url, { headers: { Accept: 'application/vnd.github+json' } });
   if (!response.ok) {
     throw new Error(`無法解析後端 ${ref}：GitHub 回應 ${String(response.status)}`);
@@ -159,4 +155,18 @@ export function collectContractErrors(input: ContractCheckInput): string[] {
       'pnpm build',
     ),
   ].filter((error) => error !== null);
+}
+
+/** 決定這次同步要解析的 ref，並產生同步後要寫回的來源紀錄。 */
+export function syncedSource(source: ContractSource, requestedRef: string | undefined) {
+  const ref = requestedRef ?? DEFAULT_REF;
+  return {
+    ref,
+    record: (commit: string, sha256: string): ContractSource => ({
+      ...source,
+      ref,
+      commit,
+      sha256,
+    }),
+  };
 }

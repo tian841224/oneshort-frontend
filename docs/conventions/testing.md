@@ -32,7 +32,7 @@ doc_type: module
 |---|---|---|
 | `pnpm check` | ESLint、Prettier 檢查、`tsc --noEmit`、契約一致性、產生碼一致、Vitest（單元＋元件，含覆蓋率門檻）、`vite build`、建置大小檢查 | 每次推送前；AI PR 自動修正的驗證 |
 | `pnpm test <路徑或名稱>` | 只跑一次指定的 Vitest 測試；開發中持續跑用 `pnpm test:watch` | 開發中 |
-| `pnpm contract:sync`（`--commit <sha>`） | 依 `source.json` 的 `ref` 或指定的後端版本下載契約、寫回 `commit` 與 `sha256`、產生型別 | 後端契約變更後 |
+| `pnpm contract:sync`（`--commit <sha>`） | 預設下載後端 `develop` 的最新 commit，或 `--commit` 指定的版本；寫回 `ref`、`commit` 與 `sha256`，產生型別。後端 repo 與契約路徑固定在 `scripts/contract-lib.ts`，`source.json` 的 `repository`、`path` 不同時拒絕 | 後端契約變更後 |
 | `pnpm contract:check` | 不連網：快照 SHA-256 與 `source.json` 相同、重新產生的型別與 `src/routeTree.gen.ts` 與提交的相同 | 含在 `pnpm check`；CI 的 `Contract check` job |
 | `pnpm test:e2e` | 全部 Playwright 測試，三種裝置 | 依下方改動對照表；CI 每個 PR |
 | `pnpm test:e2e --grep <標籤>` | 只跑某標籤（`@smoke`、`@realtime`、`@<功能>`）的端對端測試 | 依下方改動對照表 |

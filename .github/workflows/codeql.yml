@@ -5,7 +5,7 @@ on:
   push:
     branches: [develop, master]
   schedule:
-    - cron: "23 3 * * 1" # 每週一 03:23 UTC（台灣時間 11:23）
+    - cron: '23 3 * * 1' # 每週一 03:23 UTC（台灣時間 11:23）
 
 permissions:
   contents: read
@@ -21,9 +21,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # javascript-typescript 在 repo 有 TypeScript 原始碼後才加入；沒有原始碼時 CodeQL 會分析失敗。
         include:
           - language: actions
+            build-mode: none
+          - language: javascript-typescript
             build-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

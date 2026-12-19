@@ -8,7 +8,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 
 - 業務規則、授權與 API 契約由後端 API 最終決定；前端可以預檢簡單、穩定的規則來改善體驗，但不取代後端驗證。
 - 業務規則與功能流程記在 [docs/flows/](docs/flows/README.md)（單一來源，每條標明〔後端〕、〔共用〕或〔前端〕）；模組文件（`docs/modules/`）不寫業務規則。
-- 目前只有文件，程式從 [Roadmap](docs/roadmap.md) 的 F0 開始。
+- 專案骨架已建立（F0.1），之後依 [Roadmap](docs/roadmap.md) 的順序開發。
 
 ## 2. 工作階段流程（每次開工、收工都照做）
 
@@ -70,11 +70,11 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 
 ## 5. 驗證指令
 
-F0.1、F0.6 建立後即可使用，內容與何時要跑見 [conventions/testing](docs/conventions/testing.md)：
+內容與何時要跑見 [conventions/testing](docs/conventions/testing.md)；本機 Node 低於最新 LTS 時改用 Docker 執行，見 [local](.agents/skills/local/SKILL.md)：
 
-- `pnpm check`：靜態檢查、契約一致性、單元與元件測試（含覆蓋率門檻）、建置與大小檢查。
-- `pnpm test <路徑>`：只跑指定的單元或元件測試。
-- `pnpm test:e2e`：全部端對端測試（需要本機後端，啟動方式見 testing）；`pnpm test:e2e --grep <標籤>` 只跑 `@smoke`、`@realtime` 或 `@<功能>`。
+- `pnpm check`：靜態檢查、契約一致性、單元與元件測試（含覆蓋率門檻）、建置與大小檢查（F0.1 已建立，契約一致性於 F0.2 加入，覆蓋率門檻與大小檢查於 F0.6 加入）。
+- `pnpm test <路徑>`：只跑指定的單元或元件測試；`pnpm test:watch` 持續跑。
+- `pnpm test:e2e`（F0.6 建立）：全部端對端測試（需要本機後端，啟動方式見 testing）；`pnpm test:e2e --grep <標籤>` 只跑 `@smoke`、`@realtime` 或 `@<功能>`。
 
 ## 6. Git
 

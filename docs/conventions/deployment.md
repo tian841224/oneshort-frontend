@@ -60,5 +60,5 @@ doc_type: module
 
 ## Unverified
 
-- 尚未建立 Vercel 專案與 `vite.config.ts`；`vercel.json` 已建立，但 Host 條件、CSP 與安全標頭的實際效果，以及 Deployment Protection 是否擋住掛在 Preview 的 Demo 網域，須在 F0.5 部署後以回應標頭核對，必要時調整設定讓 Demo 公開可看。`vercel.json` 的標頭斷言單元測試於 F0.6 補上。
+- 尚未建立 Vercel 專案；`vite.config.ts`（F0.1）與 `vercel.json` 已建立，但 Host 條件、CSP 與安全標頭的實際效果，以及 Deployment Protection 是否擋住掛在 Preview 的 Demo 網域，須在 F0.5 部署後以回應標頭核對，必要時調整設定讓 Demo 公開可看。`vercel.json` 的標頭斷言單元測試於 F0.6 補上。
 - `docker compose up web` 在 Windows bind mount 上的熱更新尚未實測。

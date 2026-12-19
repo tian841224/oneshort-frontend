@@ -61,7 +61,8 @@ none
 - **表單驗證以後端為準**：React Hook Form 只管表單狀態與即時的格式提示（使用內建驗證規則，不接 Valibot；限制值取自契約，〔共用〕規則呼叫該功能的 `rules.ts`；契約的 `maxLength` 以 Unicode code point 計數，`rules.ts` 以 `[...value].length` 計算，不直接用以 UTF-16 計數的內建 `maxLength` 規則，輸入框也不設 HTML `maxlength` 屬性）；送出後依後端錯誤碼與 `errors` 欄位標示欄位錯誤，不在前端另寫一套業務驗證規則。
 - **程式分割**：`@tanstack/router-plugin` 開啟 `autoCodeSplitting`，且在 `vite.config.ts` 的外掛順序中放在 `@vitejs/plugin-react` 之前；Tiptap、DOMPurify、react-markdown 只在需要的路由或元件以動態載入引用，不進入首頁的 bundle。
 - **執行環境版本**：Node 與 pnpm 一律使用最新版本，不在 `package.json`（`packageManager`、`engines`）或 `.nvmrc` 固定。Node 用最新的 LTS（Vercel 只提供 LTS 版本），CI 以 `lts/*` 安裝；pnpm 用最新版。套件依賴的版本仍由 `pnpm-lock.yaml` 鎖定。
-- **瀏覽器支援**：以 Vite 預設的 `build.target` 為準，手機優先，必測 iOS Safari 與 Android Chrome 的最新兩個大版本；實際的最低版本於 F0.1 寫進本檔。
+- **瀏覽器支援**：以 Vite 預設的 `build.target` 為準，手機優先，必測 iOS Safari 與 Android Chrome 的最新兩個大版本。Vite 8 的預設值是 Baseline Widely Available，最低版本為 Chrome 111、Edge 111、Firefox 114、Safari 16.4、iOS Safari 16.4；升級 Vite 大版本時重新核對。
+- **TypeScript 版本**：鎖在 6.0.x（`~6.0.3`）。TypeScript 7 已發布，但 typescript-eslint 只支援 TypeScript < 6.1；Dependabot 已設定忽略 6.1 以上的版本，typescript-eslint 支援新版後再升級並移除該設定。
 - **時間**：`Asia/Taipei` 固定 UTC+8、沒有夏令時間；輸入的遊戲時間換算成 ISO 8601 時一律帶 `+08:00`，不依瀏覽器時區。
 - **Markdown**：react-markdown 預設把 Markdown 中的原始 HTML 轉成純文字顯示；不加 `rehype-raw`。連結只允許 `http:`、`https:`，`urlTransform` 依 [security](security.md) 改用只放行這兩種協定的版本。
 - **HTML**：公會 `body_html` 只經 `src/shared/text` 的元件以 DOMPurify 清洗後顯示，允許的標籤不超過後端白名單。
@@ -74,4 +75,5 @@ none
 
 ## Unverified
 
-- 尚未建立 `package.json`，各套件的版本、相容性與設定在 F0 安裝時核對。
+- F0.1 只安裝骨架需要的套件（Vite、React、TypeScript、TanStack Router、ESLint、Prettier、Vitest、Testing Library）。表內其他 F0 套件在使用的項目安裝時再核對版本與相容性。
+- ESLint 使用 typescript-eslint 與 `eslint-plugin-react-hooks`。這兩個是 TypeScript 與 React 規則的必要擴充，視為「ESLint」一項。元件測試以 jsdom 作為 Vitest 的 DOM 環境，視為 Vitest 的官方擴充。

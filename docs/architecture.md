@@ -42,6 +42,7 @@ src/
 │  ├─ time/             Asia/Taipei 的格式化與輸入
 │  ├─ monitoring/       Faro 初始化模組（F6）
 │  └─ i18n/             錯誤碼對照的文案（zh-TW）
+├─ test-setup.ts        Vitest 的共用設定（每個測試後清除 Testing Library 渲染的 DOM），正式程式不引用
 ├─ mocks/               MSW 的共用 handler 與 server／browser 設定，只供測試與本機開發
 └─ contract/            後端契約快照、來源紀錄與產生的型別，禁止手改
 e2e/                    Playwright 端對端測試，接本機後端
@@ -140,5 +141,5 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 ## Unverified
 
-- 全部分層、目錄與路由都是 2026-12-18 定案的規劃，`src/` 尚未建立；F0 建立骨架後依實際程式核對本文件。
-- 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），預定的檢查指令寫在 `AGENTS.md` §5 與 [conventions/testing](conventions/testing.md)，F0.1、F0.6 建立 `package.json` 後依實作核對。
+- 全部分層、目錄與路由都是 2026-12-18 定案的規劃。F0.1 只建立了 `src/main.tsx`、`src/routes/`、`src/routeTree.gen.ts` 與 `src/test-setup.ts`；`src/shared`、`src/features` 等其他目錄在後續項目建立時依實際程式核對本文件。
+- 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），預定的檢查指令寫在 `AGENTS.md` §5 與 [conventions/testing](conventions/testing.md)，F0.1 已建立 `pnpm check`，F0.2、F0.6 補齊的項目依實作核對。

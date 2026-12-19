@@ -117,3 +117,11 @@
 - 未完成／已知限制：無
 - 做了哪些小型決定（已寫進哪份文件）：部署狀態一律以 Vercel 顯示的 Ignored 描述（`conventions/deployment.md`）
 - 下一步：PR #3 合併；擁有者安裝 `oneshort-autofix` App、建立 Vercel 正式與 Demo 網域，之後開始 F0.1
+
+## 2026-12-19 — 名詞表與設計稿索引
+- 分支／PR：`docs/glossary-and-design-gaps`（以 `develop` 為基底）
+- 完成：新增 `docs/glossary.md`，定義身分、隊伍、公會、溝通四類名詞，並對照畫面用語與契約值（例如房間＝隊伍、房主＝隊長、空位與缺額的差別）；新增 `docs/conventions/design.md`，記錄 Penpot 設計檔的位置、版本 A.4、畫板命名，並依 YouTrack `OS-A-1` 的需求索引整理 Roadmap、需求與畫板對照、核准狀態與設計缺口；設計缺口整理成表格，並寫進 Roadmap F0.4、F1、F2、F5 的設計前置；`testing.md` 更新後端種子資料子指令現況、契約快照的 SHA-256 註明以 LF 計算（`roadmap.md`、`decisions/contract-from-backend-openapi.md`、`deployment.md`）；`AGENTS.md` 路由表、`README.md`、`architecture.md` 與 `testing.md` 補上連結並重建文件索引
+- 未完成／已知限制：已改用 Penpot 雲端 MCP 端點並核對畫板（與 2026-12-17 快照相同）；`UI-001` 只有在線人數，跑馬燈與最新公告彈窗仍沒有畫板；各畫板的核准狀態待擁有者確認；登入、404／離線、跑馬燈與公告、管理後台沒有畫板
+- 做了哪些小型決定（已寫進哪份文件）：公開 repo 不記錄 Penpot 工作區連結，改指向 `OS-A-1`；Penpot MCP 改用雲端代管端點，權杖只存在個人設定（`docs/conventions/design.md`）；隊伍類型畫面文字依 `UI-001` 篩選列（`docs/glossary.md`）；`A.3 · ` 前綴的 30 個編號不在 A.4 需求索引內，視為舊版畫面不實作；`UI-032 通知偏好`被 `OS-34` 取代不實作（`docs/conventions/design.md`）；規則與程式用「隊伍」，「房間」只用於畫面空間說法（`docs/glossary.md`）
+- YouTrack 同步：`OS-30` 的第一則留言誤以為進房端點只適用快速隊伍，已再留言更正（後端 `ea9b3ef` 的進房條件是公開範圍，一般與快速隊伍都適用；operationId 沿用舊名、後端種類規則表仍寫只有快速隊伍有看房者，請後端修正）；新增後端議題 `OS-38`（契約標頭）、`OS-39`（欄位限制）、`OS-40`（席位條件語意），皆已讀回確認，並寫回 Roadmap「待後端定案」
+- 下一步：擁有者確認核准狀態與設計缺口的排程；合併 PR #3 後開始 F0.1

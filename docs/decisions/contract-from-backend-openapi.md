@@ -20,7 +20,7 @@ doc_type: decision
 - 以 openapi-fetch 建立唯一的 API client（`src/shared/api`），依路徑與方法自動帶入請求、回應型別；`credentials: 'include'` 設在 client。
 - 即時事件型別使用 `RealtimeEvent`，依 `type` 縮小為單一事件；WebSocket 操作與回覆使用契約中的協定 schema；錯誤碼使用 `ErrorCode` 列舉。
 - 契約中標 `x-oneshort-dev: true` 的開發用路由只在端對端測試中呼叫。
-- 同步腳本把下載檔的 SHA-256 寫進 `source.json`。CI 不下載後端檔案、不需要後端 repo 的權杖，只做兩件事：確認 `openapi.json` 的 SHA-256 與 `source.json` 相同（快照沒有被手改），以及以它重新產生的型別與提交的型別相同（型別沒有被手改或漏產生）。
+- 同步腳本把下載檔的 SHA-256 寫進 `source.json`。SHA-256 一律以 LF 換行的內容計算：`.gitattributes` 把文字檔固定為 LF，但 Windows 本機的工作副本可能是 CRLF，直接對檔案算雜湊會和 CI 不同。CI 不下載後端檔案、不需要後端 repo 的權杖，只做兩件事：確認 `openapi.json` 的 SHA-256 與 `source.json` 相同（快照沒有被手改），以及以它重新產生的型別與提交的型別相同（型別沒有被手改或漏產生）。
 
 ## Alternatives
 

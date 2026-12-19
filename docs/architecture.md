@@ -76,7 +76,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 存取等級對應後端路由的 `Access`：`public` 不擋；`session` 在第一次需要身分的操作時才建立訪客或登入；`member` 對訪客顯示升級提示；`admin` 對非管理員顯示 404。
 
-路由與互動模型以 Penpot A.4 為準：
+路由與互動模型以 Penpot 設計 A.4 為準（[conventions/design](conventions/design.md)）：
 
 - **原畫面彈窗（不新增路由）**：建立與編輯房間、單席與批次空位條件調整、房間篩選、房間密碼驗證、我的角色管理、建立公會、公會配對偏好、設定 → 偏好 → 主題切換，一律在原畫面開啟視窗（桌機 Dialog／手機 Drawer），完成時原地更新、不切成功頁。
 - **桌機右欄持久面板**：大廳聊天、隊聊、公會聊天、一對一私訊與房間卡即時預覽統一掛載於 `src/routes/__root.tsx` 的右側持久面板；在房內切換空位開關、調整條件或切換視圖時保留目前對話、草稿與捲動位置。手機版透過抽屜或對應視圖切換並共用同一份草稿狀態。
@@ -103,6 +103,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 <!-- agent-workflow:doc-index:start -->
 - [後端契約的前端處理慣例](conventions/backend-contract.md)：前端必須照後端行為處理的跨功能規則：session、錯誤碼、冪等、限流、文字渲染、時間、分頁與 WebSocket；呼叫 API 或處理即時事件前先讀（covers: src/shared/api/, src/shared/realtime/, src/shared/text/, src/shared/time/, src/features/）
 - [部署、設定與本機開發](conventions/deployment.md)：前端的環境、分支與部署對應、Vercel 設定、環境變數與本機啟動步驟；改部署設定、環境變數或要在本機跑前端前先讀（covers: vite.config.ts, vercel.json, package.json, compose.yaml, .env.example, .github/workflows/）
+- [設計稿索引](conventions/design.md)：Penpot 設計稿的位置、版本與畫板命名、各 Roadmap 項目對應的需求與畫板、核准狀態與設計缺口；實作或驗收畫面前先讀（covers: src/routes/, src/features/, src/shared/ui/, public/theme-init.js）
 - [功能模組的寫法](conventions/feature-module.md)：功能目錄（src/features/&lt;功能&gt;）內部的檔案分工、命名與相依規則；新增或修改功能程式前先讀（covers: src/features/）
 - [前端資安規則](conventions/security.md)：前端的安全規則：CSP、網址與連結、登入後導向、機密、安全標頭與供應鏈檢查；改頁面設定、處理網址或開 PR 前先讀（covers: src/, vercel.json, vite.config.ts, .github/）
 - [技術棧](conventions/tech-stack.md)：前端允許使用的框架、函式庫與工具（2026-12-18 定案、2026-12-19 補充），以及各自的使用限制；新增依賴或選用套件前先讀（covers: package.json, src/, e2e/）
@@ -126,6 +127,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [個人行事曆（`OS-35`）](flows/personal-calendar.md)：個人行事曆彙整本人已入隊的公會與一般預約隊伍的流程與業務規則；改 /calendar 或共用週曆前先讀（covers: src/features/party/）
 - [系統公告、跑馬燈、問題回報與管理後台](flows/system-announcements.md)：系統公告、最新公告彈窗、跑馬燈、問題回報與管理後台存取的流程與業務規則；改公告、回報或 /admin 前先讀（covers: src/features/moderation/）
 - [主題偏好（`OS-36`）](flows/theme-preference.md)：全站五款主題的預覽、儲存、取消與防閃爍初始化的流程與規則；改主題或 public/theme-init.js 前先讀（covers: src/shared/ui/, public/theme-init.js）
+- [名詞表](glossary.md)：前端文件、畫面文案與程式共用的名詞定義，以及畫面用語與契約值的對照；看到同一概念有不同叫法，或命名、寫文案前先讀
 - [功能模組總覽](modules/README.md)：前端 7 個功能模組（src/features/*）與 src/shared/ 的定位、分類邊界、跨模組依賴，以及 Roadmap、YouTrack 與業務規則文件的總對照；規劃功能或判斷程式歸屬前先讀（covers: src/features/, src/shared/）
 - [`features/catalog` — 遊戲主檔](modules/catalog.md)：catalog 模組的定位、契約範圍、查詢快取與顯示 fallback；查詢或顯示職業、地圖、副本／BOSS 主檔前先讀（covers: src/features/catalog/）
 - [`features/guild` — 公會與自動配對](modules/guild.md)：guild 模組的定位、契約範圍、共用狀態與技術限制；實作公會、入會、公告、行事曆或 BOSS 配對前先讀（業務規則見 docs/flows/guild.md、guild-matching.md）（covers: src/features/guild/）

@@ -5,7 +5,7 @@
 ## 使用規則
 
 1. 依序做：F0 → F1 → F2 → F3，F4 與 F5 可並行，最後 F6。
-2. 每個里程碑先在 Penpot 定手機版主要畫面與狀態，再實作，最後以本機真實後端做端對端驗收。
+2. 每個里程碑先在 Penpot 定手機版主要畫面與狀態，再實作，最後以本機真實後端做端對端驗收。各項目對應的畫板與尚未設計的畫面見 [conventions/design](conventions/design.md)；列在「設計缺口」的畫面，補好畫板並核准後才開工。
 3. 一個項目 = 一個分支、一個 PR；完成時把 `[ ]` 改成 `[x]`。
 4. 依賴後端尚未開放路由的項目（契約標 `x-oneshort-mounted: false`），要等後端開放路由後才算完成。
 
@@ -27,9 +27,9 @@
 
 - [ ] F0.0 AI PR 流程：加入 `.github/workflows/ai-pr.yml`（呼叫 `tian841224/ai-pr-workflow`，固定完整 SHA），審查留言、合併後刪分支、逐項開 Issue 與自動合併；資安掃描（`ci.yml` 的 gitleaks、dependency review、actionlint／zizmor，`codeql.yml` 的 actions 分析，`dependabot.yml` 的 github-actions）；關閉 repo 的「Automatically delete head branches」並為 `develop` 建立 ruleset（必要檢查為現有資安掃描）；前端本機 Docker 開發環境（`compose.yaml`）、`vercel.json`（SPA fallback、依 Host 區分的 CSP 與安全標頭）、`.gitattributes`、`.gitignore`、`.env.example`、專案 skill（`local`、`finish-task`、`open-pr`）；repo 擁有者設定 `ANTHROPIC_API_KEY`、`AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`，安裝 `oneshort-autofix` GitHub App，並依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 專案（依 [conventions/testing](conventions/testing.md)）
 - [ ] F0.1 專案骨架：Vite + React + TypeScript strict + TanStack Router（File-based Routing、`autoCodeSplitting`）、pnpm、ESLint + Prettier、`vite.config.ts` 固定本機 port 3000、Node 最新 LTS、pnpm 最新版（不固定）、寫下瀏覽器支援範圍、一條指令跑完全部檢查（`pnpm check`，寫進 `AGENTS.md`）；補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`；套件依 [conventions/tech-stack](conventions/tech-stack.md)
-- [ ] F0.2 契約同步：契約快照已放入（後端 `7cdcf7a`）；待補同步腳本（依 `source.json` 下載並把 SHA-256 寫回 `source.json`，以腳本重新同步現有快照）、openapi-typescript 產生型別、CI 比對快照的 SHA-256 並以快照重新產生型別比對
+- [ ] F0.2 契約同步：契約快照已放入（後端 `7cdcf7a`）；待補同步腳本（依 `source.json` 下載並把 SHA-256 寫回 `source.json`，以腳本重新同步現有快照）、openapi-typescript 產生型別、CI 比對快照的 SHA-256 並以快照重新產生型別比對；SHA-256 一律以 LF 換行的內容計算（`.gitattributes` 固定 LF，Windows 本機的工作副本可能是 CRLF）
 - [ ] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案
-- [ ] F0.4 UI 基礎（前置：Penpot 建立設計 token 與手機版版面）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
+- [ ] F0.4 UI 基礎（前置：Penpot 建立設計 token 與手機版版面，並補上 404 頁、離線提示與全站錯誤畫面）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
 - [ ] F0.5 部署：擁有者依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 靜態 SPA 專案（`master` 為 Production、`demo` 分支指定 Demo 自訂網域、分 Production 與 Preview 的 `VITE_*` 環境變數）；`package.json` 進入各分支後，核對實際部署的 SPA fallback、CSP 與安全標頭（`vercel.json` 已於 F0.0 建立）；`package.json` 進入 `develop`、`demo`、`master` 三個分支後，移除 `vercel.json` 的 `ignoreCommand`（F0 過渡期設定，會覆蓋後台的 Ignored Build Step）
 - [ ] F0.6 測試基礎：依 [conventions/testing](conventions/testing.md) 建立五層測試——Vitest（含 v8 覆蓋率門檻）、Testing Library、MSW（型別取自 `src/contract/`）、Playwright 三種裝置專案接本機後端（以 `POST /dev/sessions` 取得測試 session）、`@axe-core/playwright`、`vite preview` 固定 port 3000 並套用由 `vercel.json` 產生、只把 `connect-src` 換成本機後端的 CSP 與違規偵測、`vercel.json` 標頭斷言、建置大小檢查腳本、`pnpm test:e2e` 與標籤；第一批端對端測試覆蓋 F0 完成標準
 
@@ -39,6 +39,8 @@
 **完成標準**：Demo 前端在自訂網域顯示 catalog；本機以 `/dev/sessions` 的 session 跨主機呼叫 `/me` 成功；CI 全綠。
 
 ## F1 — 身分
+
+**設計前置**：Penpot 補上建立訪客、代碼＋PIN 登入與註冊、PIN 錯誤倒數、Discord 回呼與 `guest_ended` 提示、PIN 更新、Discord 綁定與解除、帳號合併、401／403 的畫面並核准（目前都沒有畫板，見 [conventions/design](conventions/design.md#設計缺口)）。
 
 - [ ] F1.1 `/me` 與身分狀態、建立訪客流程（暱稱、職業、等級），第一次需要身分時才建立
 - [ ] F1.2 代碼 + PIN 登入與註冊、PIN 錯誤節流的倒數提示
@@ -50,6 +52,8 @@
 **完成標準**：端對端走完「建立訪客 → 升級 → 登出 → 登入 → 合併」。
 
 ## F2 — 即時與通知
+
+**設計前置**：Penpot 補上跑馬燈與最新公告彈窗的畫面並核准（F2.2；在線人數已畫在 `UI-001`）。
 
 - [ ] F2.1 `RealtimeClient`：訂閱、ack、退避重連、關閉碼、resync、`subscription.revoked`（`room`、`rooms`、`room_prefixes`）、事件分派、多分頁超過連線上限的處理
 - [ ] F2.2 在線人數、跑馬燈、最新公告彈窗
@@ -87,6 +91,8 @@
 
 **前置**：後端開放回報、統計摘要、私訊、線上角色與管理路由（契約中目前標 `x-oneshort-mounted: false`）。
 
+**設計前置**：Penpot 補上系統公告列表、問題回報表單（F5.1）與管理後台（F5.3）的畫面並核准（目前都沒有畫板）。
+
 - [ ] F5.1 系統公告列表、問題回報（送出前提醒勿在標題或描述填個資）
 - [ ] F5.2 私訊、線上角色名單
 - [ ] F5.3 管理後台：公告、跑馬燈、封禁、全站隊伍與公會、回報、統計
@@ -116,7 +122,7 @@ FQ6（只做 zh-TW）、FQ7（Grafana Faro）、FQ9（Tiptap）已於 2026-12-17
 - OS-32 公開頻道與跨房快速加入（由後端提供端點並決定選房順序，前端不自行排序）、OS-33 席位開關與指定席位加入（F3）
 - OS-34 站內通知全部接收（F2；定案前不做通知偏好頁）
 - OS-37 角色頭像與圖片驗證（F1、F4；圖片大小與格式由後端驗證）
-- 契約宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 標頭（F0.3 前提出，宣告前由 `src/shared/api` 統一處理）
-- 向後端確認席位職業條件是否依轉職線比對（F3.4 開工前置；決定入席資格預檢是否維持〔共用〕，見 [flows/party-join](flows/party-join.md)）
-- 契約補齊欄位限制（`maxLength`、`minimum`、`maximum` 等，目前只有少數欄位有；例如角色欄位、建房與新增空位的席位上限），讓前端〔共用〕的格式預檢沿用契約值（F1 前提出）
+- OS-38 契約宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 標頭（F0.3 前，宣告前由 `src/shared/api` 統一處理）
+- OS-40 席位條件語意寫進契約：空陣列、等級邊界、是否依轉職線比對（轉職線是 F3.4 開工前置；決定入席資格預檢是否維持〔共用〕，見 [flows/party-join](flows/party-join.md)）
+- OS-39 契約補齊欄位限制（`maxLength`、`minimum`、`maximum` 等，目前只有少數欄位有；例如角色欄位、建房與新增空位的席位上限），讓前端〔共用〕的格式預檢沿用契約值（F1 前）
 - 攻略（guide）不在本 Roadmap

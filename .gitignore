@@ -10,3 +10,5 @@ blob-report/
 .env.*.local
 *.log
 .DS_Store
+# pnpm contract:check 比對路由樹時的暫存檔
+src/routeTree.check.gen.ts

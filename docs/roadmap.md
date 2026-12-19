@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-19）**　F0.1 專案骨架已建立（Vite、React、TypeScript、TanStack Router、`pnpm check`）。F0.0 的 GitHub 設定中，`ANTHROPIC_API_KEY`、`AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY` 與 `develop`、`protected-branches` 兩個 ruleset 已設定；`oneshort-autofix` App 的安裝與 Vercel 正式、Demo 網域待擁有者確認後勾選 F0.0。後端契約快照仍是後端 `7cdcf7a`（`src/contract/source.json`），下一步：F0.2 契約同步。
+**目前狀態（2026-12-19）**　F0.1 專案骨架已建立（Vite、React、TypeScript、TanStack Router、`pnpm check`），F0.2 契約同步與一致性檢查已建立。F0.0 的 GitHub 設定中，`ANTHROPIC_API_KEY`、`AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY` 與 `develop`、`protected-branches` 兩個 ruleset 已設定；`oneshort-autofix` App 的安裝與 Vercel 正式、Demo 網域待擁有者確認後勾選 F0.0。契約已同步到後端 `7db6073`（F0.2，`src/contract/source.json`），下一步：F0.3 `src/shared/api`。
 
 ## 使用規則
 
@@ -27,7 +27,7 @@
 
 - [ ] F0.0 AI PR 流程：加入 `.github/workflows/ai-pr.yml`（呼叫 `tian841224/ai-pr-workflow`，固定完整 SHA），審查留言、合併後刪分支、逐項開 Issue 與自動合併；資安掃描（`ci.yml` 的 gitleaks、dependency review、actionlint／zizmor，`codeql.yml` 的 actions 分析，`dependabot.yml` 的 github-actions）；關閉 repo 的「Automatically delete head branches」並為 `develop` 建立 ruleset（必要檢查為現有資安掃描）；前端本機 Docker 開發環境（`compose.yaml`）、`vercel.json`（SPA fallback、依 Host 區分的 CSP 與安全標頭）、`.gitattributes`、`.gitignore`、`.env.example`、專案 skill（`local`、`finish-task`、`open-pr`）；repo 擁有者設定 `ANTHROPIC_API_KEY`、`AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`，安裝 `oneshort-autofix` GitHub App，並依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 專案（依 [conventions/testing](conventions/testing.md)）
 - [x] F0.1 專案骨架：Vite + React + TypeScript strict + TanStack Router（File-based Routing、`autoCodeSplitting`）、pnpm、ESLint + Prettier、`vite.config.ts` 固定本機 port 3000、Node 最新 LTS、pnpm 最新版（不固定）、寫下瀏覽器支援範圍、一條指令跑完全部檢查（`pnpm check`，寫進 `AGENTS.md`）；補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`；套件依 [conventions/tech-stack](conventions/tech-stack.md)
-- [ ] F0.2 契約同步：契約快照已放入（後端 `7cdcf7a`）；待補同步腳本（依 `source.json` 下載並把 SHA-256 寫回 `source.json`，以腳本重新同步現有快照）、openapi-typescript 產生型別、CI 比對快照的 SHA-256 並以快照重新產生型別比對；SHA-256 一律以 LF 換行的內容計算（`.gitattributes` 固定 LF，Windows 本機的工作副本可能是 CRLF）
+- [x] F0.2 契約同步：同步腳本（依 `source.json` 下載並把 SHA-256 寫回 `source.json`，已同步到後端 `7db6073`）、openapi-typescript 產生型別、CI 比對快照的 SHA-256 並以快照重新產生型別比對；SHA-256 一律以 LF 換行的內容計算（`.gitattributes` 固定 LF，Windows 本機的工作副本可能是 CRLF）
 - [ ] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案
 - [ ] F0.4 UI 基礎（前置：Penpot 建立設計 token 與手機版版面，並補上 404 頁、離線提示與全站錯誤畫面）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
 - [ ] F0.5 部署：擁有者依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 靜態 SPA 專案（`master` 為 Production、`demo` 分支指定 Demo 自訂網域、分 Production 與 Preview 的 `VITE_*` 環境變數）；`package.json` 進入各分支後，核對實際部署的 SPA fallback、CSP 與安全標頭（`vercel.json` 已於 F0.0 建立）；`package.json` 進入 `develop`、`demo`、`master` 三個分支後，移除 `vercel.json` 的 `ignoreCommand`（F0 過渡期設定，會覆蓋後台的 Ignored Build Step）
@@ -57,7 +57,7 @@
 
 - [ ] F2.1 `RealtimeClient`：訂閱、ack、退避重連、關閉碼、resync、`subscription.revoked`（`room`、`rooms`、`room_prefixes`）、事件分派、多分頁超過連線上限的處理
 - [ ] F2.2 在線人數、跑馬燈、最新公告彈窗
-- [ ] F2.3 通知列表、已讀、刪除、未讀徽章（`notification.created`）。[站內通知全部接收](flows/notifications.md)已定案，`OS-34` 後端已合併，待前端同步契約後驗收
+- [ ] F2.3 通知列表、已讀、刪除、未讀徽章（`notification.created`）。[站內通知全部接收](flows/notifications.md)已定案，`OS-34` 已同步契約
 - [ ] F2.4 大廳聊天：`chat.send`、`client_msg_id` 重送、歷史讀取、訪客發言規則
 - [ ] F2.5 `character.updated` 更新角色顯示
 
@@ -65,7 +65,7 @@
 
 ## F3 — 隊伍
 
-- [ ] F3.1 大廳列表、篩選彈窗、`preview` 缺額與桌機右欄即時預覽、`parties.changed` 節流失效。公開頻道與沿用篩選的[跨房快速加入](flows/party-join.md)已定案，`OS-32` 後端已合併，待前端同步契約
+- [ ] F3.1 大廳列表、篩選彈窗、`preview` 缺額與桌機右欄即時預覽、`parties.changed` 節流失效。公開頻道與沿用篩選的[跨房快速加入](flows/party-join.md)已定案，`OS-32` 已同步契約
 - [ ] F3.2 詳情與 viewer 遮罩、密碼驗證、公開一般與快速隊伍的進房與離房（`OS-30`）
 - [ ] F3.3 建房、加入方式三選一、設定席位條件與放入自己的其他角色（`OS-29`、`OS-31`）
 - [ ] F3.4 申請、審核、取消、指定席位直接加入（`OS-33`）、離隊與踢人（開工前先向後端確認席位職業是否依轉職線比對，見 [flows/party-join](flows/party-join.md)）
@@ -119,10 +119,7 @@ FQ6（只做 zh-TW）、FQ7（Grafana Faro）、FQ9（Tiptap）已於 2026-12-17
 
 ## 待後端定案才排入
 
-- OS-32 跨房快速加入與移除 `show_channel_on_card`（F3.1；規則已定案，後端已合併，待前端同步契約）
-- OS-34 站內通知全部接收與移除通知偏好端點（F2.3；規則已定案，後端已合併，待前端同步契約；不做通知偏好頁）
 - OS-37 角色頭像與圖片驗證（F1、F4；圖片大小與格式由後端驗證）
-- OS-38 契約宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 標頭（F0.3 前；後端已合併，待前端同步契約）
 - OS-40 席位條件語意寫進契約：空陣列、等級邊界、是否依轉職線比對（轉職線是 F3.4 開工前置；決定入席資格預檢是否維持〔共用〕，見 [flows/party-join](flows/party-join.md)）
 - OS-39 契約補齊欄位限制（`maxLength`、`minimum`、`maximum` 等，目前只有少數欄位有；例如角色欄位、建房與新增空位的席位上限），讓前端〔共用〕的格式預檢沿用契約值（F1 前）
 - 攻略（guide）不在本 Roadmap

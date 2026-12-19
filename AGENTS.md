@@ -72,8 +72,9 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 
 內容與何時要跑見 [conventions/testing](docs/conventions/testing.md)；本機 Node 低於最新 LTS 時改用 Docker 執行，見 [local](.agents/skills/local/SKILL.md)：
 
-- `pnpm check`：靜態檢查、契約一致性、單元與元件測試（含覆蓋率門檻）、建置與大小檢查（F0.1 已建立，契約一致性於 F0.2 加入，覆蓋率門檻與大小檢查於 F0.6 加入）。
+- `pnpm check`：靜態檢查、契約一致性、單元與元件測試（含覆蓋率門檻）、建置與大小檢查（覆蓋率門檻與大小檢查於 F0.6 加入）。
 - `pnpm test <路徑>`：只跑指定的單元或元件測試；`pnpm test:watch` 持續跑。
+- `pnpm contract:sync`：同步後端契約並產生型別（`--commit <sha>` 指定後端版本）；`pnpm contract:check` 不連網檢查契約與產生碼一致（已含在 `pnpm check`）。
 - `pnpm test:e2e`（F0.6 建立）：全部端對端測試（需要本機後端，啟動方式見 testing）；`pnpm test:e2e --grep <標籤>` 只跑 `@smoke`、`@realtime` 或 `@<功能>`。
 
 ## 6. Git
@@ -100,7 +101,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 
 ## 8. 與後端的契約
 
-- 後端契約變更後，依後端指定的版本重新同步 `src/contract/`，同一個 PR 內修正受影響的呼叫端。
+- 後端契約變更後，依後端指定的版本以 `pnpm contract:sync --commit <sha>` 重新同步 `src/contract/`，同一個 PR 內修正受影響的呼叫端。
 - 發現契約缺口或後端行為與契約不符時，回報後端處理，不在前端繞過。
 - 契約中標 `x-oneshort-mounted: false` 的路由在後端尚未開放，要等後端開放後才能上線。
 - 〔後端〕規則依賴的後端能力（例如快速加入的選房、權限能力欄位）由後端提供；契約缺少時列入 [Roadmap](docs/roadmap.md)「待後端定案」，不在前端補做判斷。契約的欄位限制（`maxLength`、`minimum` 等）不足時，同樣請後端補上，前端格式預檢沿用契約值。

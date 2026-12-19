@@ -8,20 +8,13 @@ const port = 3000;
 
 export default defineConfig({
   // 路由外掛必須在 react 外掛之前，autoCodeSplitting 才能拆出各路由的程式。
-  // 測試檔與被測的路由檔放同目錄，不能被當成路由。
-  plugins: [
-    tanstackRouter({
-      target: 'react',
-      autoCodeSplitting: true,
-      routeFileIgnorePattern: '\\.test\\.tsx?$',
-    }),
-    react(),
-  ],
+  // 路由產生設定放在 tsr.config.json，讓 pnpm contract:check 用同一份設定比對路由樹。
+  plugins: [tanstackRouter(), react()],
   server: { port, strictPort: true },
   preview: { port, strictPort: true },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
     setupFiles: ['src/test-setup.ts'],
   },
 });

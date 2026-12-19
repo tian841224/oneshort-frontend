@@ -26,16 +26,18 @@ doc_type: module
 
 ## Entrypoints
 
-`pnpm check`、`pnpm test`、`pnpm test:watch` 已於 F0.1 建立，端對端指令於 F0.6 建立，名稱以此為準：
+`pnpm check`、`pnpm test`、`pnpm test:watch` 已於 F0.1 建立，`pnpm contract:*` 於 F0.2 建立，端對端指令於 F0.6 建立，名稱以此為準：
 
 | 指令 | 內容 | 何時跑 |
 |---|---|---|
 | `pnpm check` | ESLint、Prettier 檢查、`tsc --noEmit`、契約一致性、產生碼一致、Vitest（單元＋元件，含覆蓋率門檻）、`vite build`、建置大小檢查 | 每次推送前；AI PR 自動修正的驗證 |
 | `pnpm test <路徑或名稱>` | 只跑一次指定的 Vitest 測試；開發中持續跑用 `pnpm test:watch` | 開發中 |
+| `pnpm contract:sync`（`--commit <sha>`） | 依 `source.json` 的 `ref` 或指定的後端版本下載契約、寫回 `commit` 與 `sha256`、產生型別 | 後端契約變更後 |
+| `pnpm contract:check` | 不連網：快照 SHA-256 與 `source.json` 相同、重新產生的型別與 `src/routeTree.gen.ts` 與提交的相同 | 含在 `pnpm check`；CI 的 `Contract check` job |
 | `pnpm test:e2e` | 全部 Playwright 測試，三種裝置 | 依下方改動對照表；CI 每個 PR |
 | `pnpm test:e2e --grep <標籤>` | 只跑某標籤（`@smoke`、`@realtime`、`@<功能>`）的端對端測試 | 依下方改動對照表 |
 
-`pnpm check` 目前依序跑 Prettier 檢查、`vite build`、ESLint、`tsc --noEmit`、Vitest。`vite build` 排在 ESLint 與型別檢查之前，因為兩者都依賴路由樹的型別，路由外掛建置時會先重新產生 `src/routeTree.gen.ts`。契約一致性與產生碼一致在 F0.2 加入，覆蓋率門檻與建置大小檢查在 F0.6 加入。
+`pnpm check` 目前依序跑 `pnpm contract:check`、Prettier 檢查、`vite build`、ESLint、`tsc --noEmit`、Vitest。`pnpm contract:check` 排在最前面，比對的是提交的 `src/routeTree.gen.ts`；`vite build` 排在 ESLint 與型別檢查之前，因為兩者都依賴路由樹的型別，路由外掛建置時會先重新產生它。覆蓋率門檻與建置大小檢查在 F0.6 加入。
 
 端對端測試需要本機後端：在後端 repo 依序執行 `make db-start`、`make migrate`、`make run`（`http://localhost:8080`）。前端由 Playwright 的 `webServer` 建置後以 `vite preview` 啟動在 `http://localhost:3000`（後端本機唯一允許的來源）；建置時由 `webServer` 的 `env` 設定 `VITE_API_BASE_URL=http://localhost:8080/api/v3`、`VITE_WS_URL=ws://localhost:8080/ws`，本機與 CI 相同，不依賴 `.env.local`。
 
@@ -166,7 +168,7 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 | F0.7 之後 | 自動修正：變數 `AUTOFIX_ENABLED=true`（自動合併已提前開啟，因此自動修正延到決定性掃描全部建立並設為必要檢查後才開，避免 bot 提交未經本機資安審查就被自動合併） | `pnpm check` 已建立；決定性掃描全部設為 `develop` 必要檢查；`oneshort-autofix` App 可推送 PR 分支。bot 提交的資安審查方式依 `AGENTS.md` §7 第 4 點 |
 | 必要檢查 | F0.0 已為 `develop` 建立 ruleset `develop`（禁止刪除與強制推送，不設繞過），必要檢查為 `gitleaks`、`Workflow lint`、`Dependency review`（只在 PR 執行）、`Analyze (actions)`、`CodeQL`；F0.7 加上 `check`、`e2e` | 新增或改名 CI job 時，同步更新 ruleset 的必要檢查名稱 |
 
-自動修正只能改 `src`、`e2e`、`docs`、`scripts`，不能改產生碼（`src/contract/**`、`src/routeTree.gen.ts`）與只能追加的 `docs/progress/log.md`；不要設定 `AI_PR_WRITE_FILES`，設定時 workflow 會停用自動修正。共用流程的驗證工作只跑 `pnpm check`，不跑端對端測試；它不安裝特定 Node 版本，使用 GitHub runner 內建的 Node LTS；本專案 Node 不固定版本，接受這個環境可能落後最新 LTS，驗證結果與本機不同時以本機與必過 CI 為準。
+自動修正只能改 `src`、`e2e`、`docs`、`scripts`，不能改產生碼（`src/contract/**`、`src/routeTree.gen.ts`）與只能追加的 `docs/progress/log.md`；不要設定 `AI_PR_WRITE_FILES`，設定時 workflow 會停用自動修正。共用流程的驗證工作只跑 `pnpm check`，不跑端對端測試；它不安裝特定 Node 版本，使用 GitHub runner 內建的 Node LTS；本專案 Node 不固定版本，接受這個環境可能落後最新 LTS；`pnpm check` 第一步的 `pnpm contract:check` 以 Node 直接執行 TypeScript，runner 內建的 Node 低於 22.18 時驗證會在這一步失敗，驗證結果與本機不同時以本機與必過 CI 為準。
 
 **完成的定義（Definition of Done）**
 

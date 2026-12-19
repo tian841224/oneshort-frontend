@@ -44,9 +44,10 @@ src/
 │  └─ i18n/             錯誤碼對照的文案（zh-TW）
 ├─ test-setup.ts        Vitest 的共用設定（每個測試後清除 Testing Library 渲染的 DOM），正式程式不引用
 ├─ mocks/               MSW 的共用 handler 與 server／browser 設定，只供測試與本機開發
-└─ contract/            後端契約快照、來源紀錄與產生的型別，禁止手改
+└─ contract/            後端契約快照（openapi.json）、來源紀錄（source.json）與產生的型別（openapi.gen.ts），禁止手改
 e2e/                    Playwright 端對端測試，接本機後端
-scripts/                同步契約等開發腳本
+scripts/                同步契約等開發腳本（contract.ts：pnpm contract:sync／gen／check）
+tsr.config.json         TanStack Router 路由產生設定，Vite 外掛與 pnpm contract:check 共用
 vite.config.ts          Vite 設定（固定本機 port 3000、TanStack Router 與 Tailwind 外掛）
 vercel.json             Vercel SPA fallback rewrite 與靜態安全標頭
 .agents/skills/         專案共用 skill（如 youtrack-sync）
@@ -142,4 +143,4 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 ## Unverified
 
 - 全部分層、目錄與路由都是 2026-12-18 定案的規劃。F0.1 只建立了 `src/main.tsx`、`src/routes/`、`src/routeTree.gen.ts` 與 `src/test-setup.ts`；`src/shared`、`src/features` 等其他目錄在後續項目建立時依實際程式核對本文件。
-- 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），預定的檢查指令寫在 `AGENTS.md` §5 與 [conventions/testing](conventions/testing.md)，F0.1 已建立 `pnpm check`，F0.2、F0.6 補齊的項目依實作核對。
+- 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），預定的檢查指令寫在 `AGENTS.md` §5 與 [conventions/testing](conventions/testing.md)，F0.1、F0.2 已建立 `pnpm check` 與契約一致性檢查，F0.6 補齊的項目依實作核對。

@@ -15,7 +15,7 @@ doc_type: flow
 ## Steps
 
 - 找房：大廳 > `GET /parties`（篩選參數）> 房間卡 > 預覽（桌機右欄／手機點選）；`parties.changed` > 節流讓列表失效
-- 大廳「快速加入」> `POST /parties/quick-join`（`OS-32` 後端已合併，待前端同步契約）> 顯示實際房間與席位，或留在大廳提示
+- 大廳「快速加入」> `POST /parties/quick-join`（`OS-32`）> 顯示實際房間與席位，或留在大廳提示
 - 「進入房間」> 需要身分時先走 [訪客或登入流程](identity-session.md) > `PUT /parties/{partyId}/visitors/me`（`character_id`，密碼房首次進房一併帶 `password`）> 重讀詳情並依[隊聊權限](chat.md)訂閱
 - 在開放房或已通過驗證的密碼房點選空位 > 選角 > `POST /parties/{partyId}/members`（`character_id`、`slot_id`）> 成功回 204，重讀詳情
 - 審核房：`POST /parties/{partyId}/applications` > 房主收到 `party.application_created` > `PATCH /parties/{partyId}/applications/{applicationId}`
@@ -66,4 +66,4 @@ doc_type: flow
 ## Unverified
 
 - 席位條件的上述例子依契約欄位推定，F3.4 前向後端確認三件事（後端議題 `OS-40`）：`job_class_ids` 為空陣列是否代表不限職業、等級上下限是否含邊界、是否依轉職線比對職業。空陣列與邊界這兩項在確認前依 [README](README.md) 的原則採較寬的假設（上方例子即是）。轉職線無法以放寬處理，因此「是否依轉職線比對」是 F3.4 開工的前置條件：確認不依轉職線時，上方職業完全相符的例子生效；若依轉職線比對，這條改回〔後端〕並請後端提供能力欄位。
-- 前端快照尚未包含 `OS-32`，後端契約已有。同步契約、產生型別後驗收跨頁篩選、搶位與兩種 409 回應。不可改用指定房間的 `/members` 逐間嘗試。
+- 前端契約已包含 `OS-32`（後端 `7db6073`）。F3.1 實作時驗收跨頁篩選、搶位與兩種 409 回應。不可改用指定房間的 `/members` 逐間嘗試。

@@ -48,7 +48,7 @@ none
 - 429 → 依 `Retry-After`（WebSocket 錯誤為 `retry_after`）倒數後才可重試，不自動連續重送。
 - 404 `PARTY_IDLE_ACTION_EXPIRED` → 靜默關閉閒置提醒。
 - 有 session 的寫入帶 `Idempotency-Key`（UUID）：每次使用者意圖產生一把，網路失敗重送時沿用同一把；回 409 `REQUEST_IN_PROGRESS` 時改為重讀資源現況。
-- 契約缺口：`Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 目前沒有宣告在 `openapi.json`，型別檢查擋不住漏帶或讀錯。已請後端在契約中宣告為 header parameter 與回應 headers；宣告前由 `src/shared/api` 的 middleware 統一處理，各功能不自己讀寫這些標頭。
+- 契約宣告（`OS-38`）：寫入操作有選填的 header parameter `Idempotency-Key`（UUID）；冪等重放的回應帶 `Idempotent-Replayed: true`；登入、登出、建立訪客、Discord 回呼、帳號合併的回應宣告 `X-Oneshort-Session: changed`，冪等重放的回應不帶；429 與 503 回應宣告 `Retry-After`（秒數，伺服器能估計時才附上）。這些標頭仍由 `src/shared/api` 的 middleware 統一處理，各功能不自己讀寫。
 - 4xx 不重試：讀取遇到 4xx（含 401、403、404、409、429）不自動重試，依各錯誤碼的規則處理；429 依 `Retry-After` 倒數。
 - 5xx 與網路失敗：讀取由 TanStack Query 重試（只對 5xx 與網路錯誤），最後顯示可重試的錯誤狀態；寫入不自動重試，顯示錯誤並保留使用者輸入，讓使用者手動重送（沿用同一把 `Idempotency-Key`）。畫面呈現方式見 [ui-quality](ui-quality.md)。
 - 離線：瀏覽器 `offline` 時顯示全站離線提示並暫停寫入按鈕；恢復連線後讓查詢失效並重建 WebSocket。

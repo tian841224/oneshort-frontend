@@ -19,6 +19,9 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # contract:check 用 router-generator 重新產生路由樹，版本要和 router-plugin 內建的一致，所以一起升級。
+      tanstack-router:
+        patterns: ['@tanstack/react-router', '@tanstack/router-*']
       npm-minor-and-patch:
         update-types: [minor, patch]
     ignore:

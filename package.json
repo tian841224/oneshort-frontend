@@ -13,7 +13,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "pnpm format:check && pnpm build && pnpm lint && pnpm typecheck && pnpm test"
+    "contract:sync": "node scripts/contract.ts sync",
+    "contract:gen": "node scripts/contract.ts gen",
+    "contract:check": "node scripts/contract.ts check",
+    "check": "pnpm contract:check && pnpm format:check && pnpm build && pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {
     "@tanstack/react-router": "^1.171.0",
@@ -22,6 +25,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@tanstack/router-generator": "^1.169.1",
     "@tanstack/router-plugin": "^1.170.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -32,6 +36,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^31.3.0",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",

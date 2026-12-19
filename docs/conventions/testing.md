@@ -170,7 +170,7 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 
 - [ ] 行為符合後端 API 的契約與錯誤碼；前端只預檢 flows 標〔共用〕的規則，沒有自行實作〔後端〕規則
 - [ ] 依改動對照表新增或更新測試，五層中受影響的每一層都有對應測試；本機已跑完對照表要求的指令
-- [ ] 手機與桌機版面都核對過，畫面符合 Penpot 核准的設計（[design](design.md)）
+- [ ] 依 [penpot-design](../../.agents/skills/penpot-design/SKILL.md) 核對手機與桌機截圖，符合[已核准的畫板](design.md)
 - [ ] 載入、空、錯誤狀態齊全，axe 檢查沒有 serious、critical 違規（[ui-quality](ui-quality.md)）
 - [ ] 符合 [docs/flows/](../flows/README.md) 對應文件的業務規則；規則有變更時已更新該文件
 - [ ] 即時事件的訂閱、失效對照與 `subscription.revoked` 後的畫面處理已實作

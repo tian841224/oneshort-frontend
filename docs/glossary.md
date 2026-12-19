@@ -29,7 +29,7 @@ doc_type: glossary
 - **快速隊伍**（`kind=QUICK`）：席位沒有職業與等級條件，只有招募開關與是否已佔用。與「快速加入」無關。
 - **即時隊伍**（`timing=IMMEDIATE`）：現在就要開打的隊伍，受活動排他限制。
 - **預約隊伍**（`timing=SCHEDULED`，`scheduled_at` 必填）：約定時間開打的隊伍。
-- **公開隊伍**（`scope=PUBLIC`）：所有人都看得到的隊伍。
+- **公開隊伍**（`scope=PUBLIC`）：不限定公會成員的隊伍。能否列出、查看詳情或加入見[加入流程](flows/party-join.md)。
 - **公會隊伍**（`scope=GUILD`，`guild_id` 必填）：只有該公會成員看得到的隊伍，可以手動建立，也可以由公會配對產生。
 - **隊伍類型**（`type`：`BOSS`、`GROUP`、`TRAINING`）：決定目標要選什麼。`BOSS`、`GROUP` 的目標是 catalog 的副本／BOSS 或自訂名稱；`TRAINING` 的目標是 catalog 的地圖。畫面文字依設計：`BOSS` 為「BOSS」、`GROUP` 為「組隊任務」、`TRAINING` 為「練功」，放在 `features/party/copy.ts`，以契約值為鍵。
 - **加入方式**：三種擇一，由 `requires_password` 與 `requires_approval` 組合而成，兩者不能同時為 `true`。
@@ -45,11 +45,11 @@ doc_type: glossary
 - **招募開關**（`is_open`）：席位是否開放招募。關閉的席位仍然存在，只是不算缺額；誰能切換見[房內管理](flows/party-room.md)。
 - **席位條件**（`job_class_ids`、`min_level`、`max_level`、`note`）：角色入席要符合的職業與等級；比對方式見[加入流程](flows/party-join.md)。快速隊伍沒有席位條件。
 - **必要職業**（`is_required`）：只用在公會配對建立的隊伍。一般隊伍與快速隊伍都不使用這個欄位。
-- **看房者**（visitor，`viewer.is_visitor`）；動作：看房、進房、離房：已經進入隊伍房間、但還沒入隊的角色。公開的一般與快速隊伍都可以看房，契約的進房端點 operationId `partyEnterQuickParty` 只是沿用舊名。能否收發隊聊見[聊天](flows/chat.md)。
+- **看房者**（visitor，`viewer.is_visitor`）；動作：看房、進房、離房：已經進入隊伍房間、但還沒入隊的身分，不佔席。公開的一般與快速隊伍都可以看房，契約的進房端點 operationId `partyEnterQuickParty` 只是沿用舊名。能否收發隊聊見[聊天](flows/chat.md)。
 - **預覽**：在大廳把游標移到房間卡上（手機為點選）時，右欄顯示該房的條件與成員。預覽不佔位、不算進房，也不開隊聊；和看房是不同的概念。
 - **入隊**；別名：入席、加入：角色佔用一個席位、成為成員（`viewer.is_member`）；各加入方式的步驟見[加入流程](flows/party-join.md)。
 - **申請**（application）：對審核房送出的入隊請求，狀態由後端決定。
-- **快速加入**：大廳的跨房加入功能，由後端挑選房間（待 `OS-32`，見[加入流程](flows/party-join.md)）。與「快速隊伍」無關。
+- **快速加入**：大廳的跨房加入功能，由後端依目前角色與已套用的篩選條件挑選房間並入席（待 `OS-32`，見[加入流程](flows/party-join.md)）。與「快速隊伍」無關。
 - **活動排他**：同一帳號同時佔用即時隊伍的限制，只由後端判斷；見[加入流程](flows/party-join.md)。
 - **閒置提醒**（`party.idle_warning`）與**確認仍在**（liveness）：隊伍太久沒有活動時，後端送出提醒，由成員確認隊伍還在；誰能確認見[房內管理](flows/party-room.md)。
 

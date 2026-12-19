@@ -6,6 +6,8 @@ OneShort 遊戲組隊平台的前端（Vite + React + TypeScript + TanStack Rout
 
 - 架構：[docs/architecture.md](docs/architecture.md)
 - 業務規則與功能流程：[docs/flows/](docs/flows/README.md)
+- 名詞表：[docs/glossary.md](docs/glossary.md)
+- 設計稿索引：[docs/conventions/design.md](docs/conventions/design.md)
 - 開發順序：[docs/roadmap.md](docs/roadmap.md)
 - AI agent 規則：[AGENTS.md](AGENTS.md)
 

@@ -170,7 +170,7 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 
 - [ ] 行為符合後端 API 的契約與錯誤碼；前端只預檢 flows 標〔共用〕的規則，沒有自行實作〔後端〕規則
 - [ ] 依改動對照表新增或更新測試，五層中受影響的每一層都有對應測試；本機已跑完對照表要求的指令
-- [ ] 手機與桌機版面都核對過，畫面符合 Penpot 核准的設計
+- [ ] 手機與桌機版面都核對過，畫面符合 Penpot 核准的設計（[design](design.md)）
 - [ ] 載入、空、錯誤狀態齊全，axe 檢查沒有 serious、critical 違規（[ui-quality](ui-quality.md)）
 - [ ] 符合 [docs/flows/](../flows/README.md) 對應文件的業務規則；規則有變更時已更新該文件
 - [ ] 即時事件的訂閱、失效對照與 `subscription.revoked` 後的畫面處理已實作
@@ -181,5 +181,5 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 ## Unverified
 
 - 尚無程式；CI 已有 AI PR 審查與資安掃描（`ci.yml`、`codeql.yml`），`develop` 已設定 ruleset 與現有資安掃描為必要檢查，`check`、`e2e` 尚未建立，也還不是必要檢查。上列指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定於 F0.1、F0.6 建立後依實作核對。
-- 後端是否提供建立種子資料（catalog 與示範資料）的指令，F0.6 依後端 repo 核對；沒有時請後端補上，端對端測試不自行寫入資料庫。
+- 種子資料：後端已提供建立 catalog 的 `seed-catalog` 與建立示範資料的 `seed` 子指令（`seed` 只允許在 local 與 demo 環境執行；2026-12-19 依後端 `develop` 的 `ea9b3ef` 核對）。F0.6 依後端 repo 的說明確認端對端測試環境的初始化步驟，並寫進 [local](../../.agents/skills/local/SKILL.md)；端對端測試不自行寫入資料庫。
 - 後端 repo 目前公開，CI 取得後端不需權杖；若改為私有，Dependabot 開的 PR 在 GitHub Actions 無法讀取一般 repo Secrets，須一併處理（例如 Dependabot secrets 或調整觸發條件）。

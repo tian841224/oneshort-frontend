@@ -119,6 +119,8 @@ FQ6（只做 zh-TW）、FQ7（Grafana Faro）、FQ9（Tiptap）已於 2026-12-17
 
 ## 待後端定案才排入
 
+- OS-32 跨房快速加入與移除 `show_channel_on_card`（F3.1；規則已定案，後端本機已實作，待合併後同步契約）
+- OS-34 站內通知全部接收與移除通知偏好端點（F2.3；規則已定案，後端本機已實作，待合併後同步契約；同步前不做通知偏好頁）
 - OS-37 角色頭像與圖片驗證（F1、F4；圖片大小與格式由後端驗證）
 - OS-38 契約宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 標頭（F0.3 前，宣告前由 `src/shared/api` 統一處理）
 - OS-40 席位條件語意寫進契約：空陣列、等級邊界、是否依轉職線比對（轉職線是 F3.4 開工前置；決定入席資格預檢是否維持〔共用〕，見 [flows/party-join](flows/party-join.md)）

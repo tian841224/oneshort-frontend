@@ -12,29 +12,22 @@ doc_type: module
 
 ## Responsibility
 
-記錄 Penpot 設計稿在哪裡、目前是哪一版、畫板怎麼命名，以及每個 Roadmap 項目要對照哪些畫板。[testing](testing.md) 的完成定義要求畫面「符合 Penpot 核准的設計」，判斷依據就是這裡的核准狀態。設計 token 與樣式的對應方式見 [decisions/ui-stack-mobile-first](../decisions/ui-stack-mobile-first.md)。
+本索引記錄設計版本、需求對應的畫板與核准狀態。設計 token 與樣式的對應見 [ui-stack-mobile-first](../decisions/ui-stack-mobile-first.md)。
 
 ## Entrypoints
 
-- 設計檔：Penpot 雲端（`design.penpot.app`）的 `OneShort` 檔案。本 repo 是公開 repo，不記錄工作區連結；連結、各畫板捷徑與驗收步驟見 YouTrack 知識庫文章 `OS-A-1`（`https://tian.youtrack.cloud/articles/OS-A-1`）。
-- 頁面：
+設計檔為 Penpot 雲端的 `OneShort`。工作區連結、畫板捷徑與驗收步驟見 [OS-A-1](https://tian.youtrack.cloud/articles/OS-A-1)，不在公開 repo 記錄工作區連結。
 
 | 頁面 | 畫板尺寸 | 畫板名稱後綴 |
 |---|---|---|
 | `01  桌機  /  1440` | 1440×960 | `-D` |
 | `02  手機  /  390` | 390×844 | `-M` |
 
-- agent 讀取設計稿的方式：使用 Penpot 雲端代管的 MCP 端點，不在本機架設 MCP 伺服器。
-  - Claude Code 的 `penpot` MCP 設定在使用者層級（`claude mcp add --transport http -s user penpot "<網址>"`），網址是 `https://design.penpot.app/mcp/stream?userToken=<個人權杖>`。權杖等同帳號存取權限，只存在個人設定，不寫進 repo、文件或 commit。
-  - 使用前在 Penpot 開啟 `OneShort` 檔案，打開 MCP 外掛並連線；外掛視窗要保持開著，關掉就斷線。改過設定後要在 Claude Code 以 `/mcp` 重新連線，或開新的工作階段才會生效。
-  - 同一檔案開在多個分頁時會出現多個工作階段，呼叫時要指定其中一個；分頁在背景太久會被瀏覽器暫停，點回該分頁即可恢復。
-
 ## Flow
 
-- 開工：在下方對照表找到該項目的需求與畫板 > 確認核准狀態 > 依手機版（`-M`）實作，再依桌機版（`-D`）加斷點樣式。
-- 核准狀態不是「已核准」（例如「A.4 待討論」「待確認」）時，開工前先向擁有者確認該畫板能否據以實作；確認結果寫回本文件的核准欄。
-- 驗收：手機與桌機各自和對應畫板比對，並照 `OS-A-1` 與各議題的驗收步驟操作。
-- 對照表沒有畫板的畫面：先補設計並核准，再實作。
+先查下方對照表與設計缺口，再依 [penpot-design](../../.agents/skills/penpot-design/SKILL.md) 讀取畫板與驗收。實作時先完成手機版，再以斷點加入桌機樣式。
+
+核准狀態不是「已核准」（例如「A.4 待討論」「待確認」）時，開工前先向擁有者確認該畫板能否據以實作；確認結果寫回本文件的核准欄。
 
 ## Shared state
 

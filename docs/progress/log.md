@@ -125,3 +125,24 @@
 - 做了哪些小型決定（已寫進哪份文件）：公開 repo 不記錄 Penpot 工作區連結，改指向 `OS-A-1`；Penpot MCP 改用雲端代管端點，權杖只存在個人設定（`docs/conventions/design.md`）；隊伍類型畫面文字依 `UI-001` 篩選列（`docs/glossary.md`）；`A.3 · ` 前綴的 30 個編號不在 A.4 需求索引內，視為舊版畫面不實作；`UI-032 通知偏好`被 `OS-34` 取代不實作（`docs/conventions/design.md`）；規則與程式用「隊伍」，「房間」只用於畫面空間說法（`docs/glossary.md`）
 - YouTrack 同步：`OS-30` 的第一則留言誤以為進房端點只適用快速隊伍，已再留言更正（後端 `ea9b3ef` 的進房條件是公開範圍，一般與快速隊伍都適用；operationId 沿用舊名、後端種類規則表仍寫只有快速隊伍有看房者，請後端修正）；新增後端議題 `OS-38`（契約標頭）、`OS-39`（欄位限制）、`OS-40`（席位條件語意），皆已讀回確認，並寫回 Roadmap「待後端定案」
 - 下一步：擁有者確認核准狀態與設計缺口的排程；合併 PR #3 後開始 F0.1
+
+## 2026-12-19 — Penpot MCP 雲端連線規範
+- 分支／PR：`docs/party-chat-notification-specs`
+- 完成：在 `AGENTS.md` 與 `docs/conventions/design.md` 明定 Penpot MCP 一律使用雲端。Codex 只用 `penpot-cloud`，已移除本機連線設定並驗證雲端工具清單。
+- 未完成／已知限制：操作畫板前仍須連線到目標檔案的 MCP 外掛。
+- 做了哪些小型決定（已寫進哪份文件）：連線失敗時檢查外掛與雲端設定，不切換到本機伺服器（`docs/conventions/design.md`）。
+- 下一步：沿用前一筆的設計核准與排程安排。
+
+## 2026-12-19 — OneShort 設計稿讀取與驗收
+- 分支／PR：`docs/party-chat-notification-specs`
+- 完成：移除兩份本機 Penpot MCP 副本，新增專案 `penpot-design` skill。用 `penpot-cloud` 讀取「所有房間」手機與桌機畫板的尺寸、圖層和文字樣式，並匯出手機版 PNG。
+- 未完成／已知限制：目前停在手機頁，桌機版匯出回傳空資料。專案尚無 `package.json`，無法執行 `pnpm check` 或實際前端截圖比對。
+- 做了哪些小型決定（已寫進哪份文件）：`AGENTS.md` 與測試規範指向 skill，設計稿索引保留需求對照與核准狀態。缺少對照圖時不判定外觀驗收通過。
+- 下一步：在 Penpot 桌機頁重試桌機版 PNG 匯出。
+
+## 2026-12-19 — 大廳、入席、隊聊與通知的前端規格
+- 分支／PR：`docs/party-chat-notification-specs`（PR #8）
+- 完成：更新 flows 的加入流程、房內管理、聊天與通知，以及名詞表、模組相依與 Roadmap F2.3、F3。後端 `OS-30`、`OS-31`、`OS-33` 已實作，前端待開發；更正先前的看房說明，契約進房端點 `partyEnterQuickParty` 同時適用公開的一般與快速隊伍。前端契約快照與後端匯出檔統一換行後一致，未更新契約。
+- 未完成／已知限制：`OS-32`（沿用大廳篩選的跨房快速加入）與 `OS-34`（站內通知全部接收）規則已定案，後端本機已實作、待合併，合併後須同步契約並驗收，Roadmap「待後端定案」保留這兩項。YouTrack 未寫入，待同步 `OS-30`、`OS-31`、`OS-33` 的後端進度與 `OS-A-1`、`OS-1`、`OS-13`、`OS-32`、`OS-34` 的規則。
+- 做了哪些小型決定（已寫進哪份文件）：閒置確認資格由後端判斷，前端只依收到的提醒顯示（`docs/flows/party-room.md`）；本次只改文件，依規範免跑程式測試。
+- 下一步：`OS-32`、`OS-34` 合併後同步契約；同步 YouTrack。

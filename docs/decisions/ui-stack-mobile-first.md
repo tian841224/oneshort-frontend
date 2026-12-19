@@ -29,5 +29,5 @@ doc_type: decision
 
 - shadcn/ui 的元件複製進 repo 後由本 repo 維護，上游更新不會自動套用。
 - Penpot token 與 CSS 變數的對應需要固定命名，F0 建立設計 token 時一併定下。
-- 字型預設使用系統字型；設計若指定網頁字型，須自架同源字型檔並另寫決策說明中文字型的子集化與載入方式（[security](../conventions/security.md) 的 `font-src 'self'`）。
+- 全站字型使用自架的 Noto Sans TC，載入方式與設計稿字型不同時的處理見 [web-font-noto-sans-tc](web-font-noto-sans-tc.md)。
 - 畫面狀態、無障礙與效能預算見 [ui-quality](../conventions/ui-quality.md)。

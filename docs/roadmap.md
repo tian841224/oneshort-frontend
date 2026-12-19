@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-19）**　F0.1 專案骨架已建立（Vite、React、TypeScript、TanStack Router、`pnpm check`），F0.2 契約同步與一致性檢查、F0.3 `src/shared/api`（client、`ApiError`、session 事件、冪等鍵、查詢預設值、錯誤碼文案）已建立。F0.0 的 GitHub 設定中，`ANTHROPIC_API_KEY`、`AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY` 與 `develop`、`protected-branches` 兩個 ruleset 已設定；`oneshort-autofix` App 的安裝與 Vercel 正式、Demo 網域待擁有者確認後勾選 F0.0。契約已同步到後端 `7af5486`（含 `OS-39` 欄位限制，`src/contract/source.json`），下一步：F0.4 UI 基礎（前置：Penpot 設計 token、手機版版面與 404／離線／全站錯誤畫面）。
+**目前狀態（2026-12-20）**　F0.1 專案骨架已建立（Vite、React、TypeScript、TanStack Router、`pnpm check`），F0.2 契約同步與一致性檢查、F0.3 `src/shared/api`（client、`ApiError`、session 事件、冪等鍵、查詢預設值、錯誤碼文案）已建立。F0.0 已完成（擁有者確認 `oneshort-autofix` App 已安裝、Vercel 正式與 Demo 網域已設定）。契約已同步到後端 `7af5486`（含 `OS-39` 欄位限制，`src/contract/source.json`），下一步：F0.4 UI 基礎（前置：Penpot 設計 token、手機版版面與 404／離線／全站錯誤畫面）。
 
 ## 使用規則
 
@@ -25,7 +25,7 @@
 
 **前置**：後端提供 `api/openapi.json`。
 
-- [ ] F0.0 AI PR 流程：加入 `.github/workflows/ai-pr.yml`（呼叫 `tian841224/ai-pr-workflow`，固定完整 SHA），審查留言、合併後刪分支、逐項開 Issue 與自動合併；資安掃描（`ci.yml` 的 gitleaks、dependency review、actionlint／zizmor，`codeql.yml` 的 actions 分析，`dependabot.yml` 的 github-actions）；關閉 repo 的「Automatically delete head branches」並為 `develop` 建立 ruleset（必要檢查為現有資安掃描）；前端本機 Docker 開發環境（`compose.yaml`）、`vercel.json`（SPA fallback、依 Host 區分的 CSP 與安全標頭）、`.gitattributes`、`.gitignore`、`.env.example`、專案 skill（`local`、`finish-task`、`open-pr`）；repo 擁有者設定 `ANTHROPIC_API_KEY`、`AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`，安裝 `oneshort-autofix` GitHub App，並依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 專案（依 [conventions/testing](conventions/testing.md)）
+- [x] F0.0 AI PR 流程：加入 `.github/workflows/ai-pr.yml`（呼叫 `tian841224/ai-pr-workflow`，固定完整 SHA），審查留言、合併後刪分支、逐項開 Issue 與自動合併；資安掃描（`ci.yml` 的 gitleaks、dependency review、actionlint／zizmor，`codeql.yml` 的 actions 分析，`dependabot.yml` 的 github-actions）；關閉 repo 的「Automatically delete head branches」並為 `develop` 建立 ruleset（必要檢查為現有資安掃描）；前端本機 Docker 開發環境（`compose.yaml`）、`vercel.json`（SPA fallback、依 Host 區分的 CSP 與安全標頭）、`.gitattributes`、`.gitignore`、`.env.example`、專案 skill（`local`、`finish-task`、`open-pr`）；repo 擁有者設定 `ANTHROPIC_API_KEY`、`AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`，安裝 `oneshort-autofix` GitHub App，並依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 專案（依 [conventions/testing](conventions/testing.md)）
 - [x] F0.1 專案骨架：Vite + React + TypeScript strict + TanStack Router（File-based Routing、`autoCodeSplitting`）、pnpm、ESLint + Prettier、`vite.config.ts` 固定本機 port 3000、Node 最新 LTS、pnpm 最新版（不固定）、寫下瀏覽器支援範圍、一條指令跑完全部檢查（`pnpm check`，寫進 `AGENTS.md`）；補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`；套件依 [conventions/tech-stack](conventions/tech-stack.md)
 - [x] F0.2 契約同步：同步腳本（下載後端 `develop` 或指定 commit 的契約，把 `ref`、`commit`、SHA-256 寫回 `source.json`，已同步到後端 `7db6073`）、openapi-typescript 產生型別、CI 比對快照的 SHA-256 並以快照重新產生型別比對；SHA-256 一律以 LF 換行的內容計算（`.gitattributes` 固定 LF，Windows 本機的工作副本可能是 CRLF）
 - [x] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案

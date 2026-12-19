@@ -209,3 +209,10 @@
 - 未完成／已知限制：無。
 - 做了哪些小型決定（已寫進哪份文件）：gitleaks 白名單的寫法（限定規則、路徑與整行，每筆寫理由）寫進 `conventions/security.md`。
 - 下一步：PR #21 合併後做 F0.4 UI 基礎。
+
+## 2026-12-20 — F0.0 勾選與 F0.4 設計前置草稿
+- 分支／PR：`docs/roadmap-f0.0-done` → `develop`
+- 完成：擁有者確認 `oneshort-autofix` App 與 Vercel 網域已設定，Roadmap 勾選 F0.0。Penpot 起草 F0.4 設計前置：設計 token（基礎 31 個，五款主題各 17 個色彩，Penpot 主題「主題／預設」等五款）、新頁「03  設計系統（草稿）」的 token 一覽、手機與桌機版面外框、彈出層規格，以及 `UI-514`～`UI-516` 找不到頁面、離線提示、全站錯誤的手機與桌機畫板，皆待核准。擁有者決定全站字型用 Noto Sans TC，寫成決策文件 `decisions/web-font-noto-sans-tc.md`，同步 `ui-stack-mobile-first.md`、`conventions/security.md`、`conventions/tech-stack.md`、`conventions/design.md`。
+- 未完成／已知限制：Penpot 畫板字型並存（手機頁、草稿頁與桌機頁前 95 張已改 Noto Sans TC，其餘為 Source Sans Pro），擁有者決定不再逐張修改；修改前的版本快照為「換字型 Noto Sans TC 前」。四款主題的導覽列與即時底色為推定值；手機篩選改抽屜、平板斷點、恢復連線提示、錯誤代碼、圓角收斂待擁有者確認；`UI-514`～`UI-516` 待登記到 `OS-A-1`。
+- 做了哪些小型決定（已寫進哪份文件）：字型以 `@fontsource/noto-sans-tc` 自架、只載 400 與 700、`font-display: swap`（`decisions/web-font-noto-sans-tc.md`）。
+- 下一步：擁有者核准設計草稿與待決事項後，把畫板登記到 `conventions/design.md` 並開始 F0.4。

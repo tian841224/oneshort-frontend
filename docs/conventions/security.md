@@ -34,7 +34,7 @@ none
 - 2026-12-18 定案為純靜態 SPA（[decisions/spa-vite-tanstack-router](../decisions/spa-vite-tanstack-router.md)）：建置產物不含框架 inline script，不需動態 nonce，直接於 `vercel.json` 設定靜態 `Content-Security-Policy` 標頭。主題偏好防閃爍初始化改用同源外部靜態腳本（如 `public/theme-init.js`），不寫 inline `<script>`，並以 `try/catch` 與白名單驗證 `localStorage` 值。
 - 政策：`default-src 'self'`；`script-src 'self'`；`style-src 'self'`；`font-src 'self'`；`connect-src 'self'`、後端的 `https://` 與 `wss://` 網域，F6 起加上 Faro 收集端；`img-src 'self' https: data: blob:`；`object-src 'none'`；`base-uri 'self'`；`form-action 'self'`；`frame-ancestors 'none'`。
 - `style-src` 不加 `'unsafe-inline'`。React 以 `style` 屬性設定的樣式走 CSSOM，不受 CSP 限制；會動態插入 `<style>` 元素的套件（例如 shadcn/ui 帶入的 toast、Drawer 元件）在 F0.4 實測，被擋時改用該套件不插入樣式的設定並把樣式移進建置產生的 CSS，仍不行才寫決策文件評估放寬範圍。
-- 字型只用系統字型或自架的同源字型檔（`font-src 'self'`），不從第三方字型 CDN 載入；中文字型體積大，要用網頁字型時先寫決策文件說明子集化與載入方式。
+- 字型只用系統字型或自架的同源字型檔（`font-src 'self'`），不從第三方字型 CDN 載入；目前全站使用自架的 Noto Sans TC（[web-font-noto-sans-tc](../decisions/web-font-noto-sans-tc.md)），新增其他網頁字型前先寫決策文件。
 - 每個環境的 `connect-src` 只列自己的後端網域，與後端「每個環境只列自己的前端網域」對稱。`vercel.json` 的 `headers` 以 Host 條件區分：`has` 正式網域的規則列正式後端；`missing` 正式網域的規則（Demo 與其他預覽）列 Demo 後端。兩條規則互斥，不依套用順序決定。
 
 **HTML 與 Markdown**

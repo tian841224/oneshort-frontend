@@ -22,6 +22,7 @@ doc_type: module
 | Lint／格式化 | ESLint + Prettier | F0 |
 | 樣式與元件 | Tailwind CSS v4 + shadcn/ui | F0 |
 | 圖示 | lucide-react | F0 |
+| 字型 | Noto Sans TC，以 `@fontsource/noto-sans-tc` 自架（[web-font-noto-sans-tc](../decisions/web-font-noto-sans-tc.md)） | F0 |
 | 設計稿 | Penpot | F0 |
 | API 型別 | openapi-typescript（從後端 `api/openapi.json` 產生） | F0 |
 | API 呼叫 | openapi-fetch | F0 |

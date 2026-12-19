@@ -110,3 +110,10 @@
 - 未完成／已知限制：`Vercel` 不是必要檢查，失敗不擋合併；跳過的行為待下一次推送後的部署狀態核對
 - 做了哪些小型決定（已寫進哪份文件）：以 `ignoreCommand` 取代「部署失敗屬預期」（`conventions/deployment.md`）
 - 下一步：合併後確認 Vercel 部署顯示為取消而非失敗；擁有者安裝 `oneshort-autofix` App、建立 Vercel 正式與 Demo 網域，之後開始 F0.1
+
+## 2026-12-19 — Vercel 跳過建置的實測結果
+- 分支／PR：`fix/vercel-ignore-build` → `develop`（PR #3）
+- 完成：PR #3 的部署實測顯示為 Ignored（Skipped Deployment），不是失敗，上一筆列的「待核對」已完成；`deployment.md` 已寫入實測結果；移除 `ignoreCommand` 排在 F0.5（`package.json` 進入 `develop`、`demo`、`master` 後）
+- 未完成／已知限制：無
+- 做了哪些小型決定（已寫進哪份文件）：部署狀態一律以 Vercel 顯示的 Ignored 描述（`conventions/deployment.md`）
+- 下一步：PR #3 合併；擁有者安裝 `oneshort-autofix` App、建立 Vercel 正式與 Demo 網域，之後開始 F0.1

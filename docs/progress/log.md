@@ -181,3 +181,31 @@
 - 未完成／已知限制：CodeQL 另一則「網路資料寫進檔案」（`scripts/contract.ts` 寫入快照）是同步腳本的本意，程式無法在保留功能下消除，待擁有者決定處理方式。後端 `develop` 已前進到 `7af5486`（`OS-39` 欄位限制已合併），本 PR 維持同步到 `7db6073`，之後另外同步。
 - 做了哪些小型決定（已寫進哪份文件）：下載來源固定在腳本內（`conventions/testing.md`、`decisions/contract-from-backend-openapi.md`）。
 - 下一步：PR #15 合併後同步後端 `7af5486`（`OS-39`），再開始 F0.3。
+
+## 2026-12-19 — 同步 OS-39 契約與 F0.3 `src/shared/api`
+- 分支／PR：`feat/F0.3-shared-api` → `develop`
+- 完成：契約同步到後端 `7af5486`（`OS-39`：請求欄位補上 68 個 `maxLength`、27 個 `minLength`、50 個 `minimum`、44 個 `maximum`、4 組 `minItems`／`maxItems`，建房席位陣列為 1～6 席；`ModerationPutContentRequest` 拆成公告與跑馬燈兩個請求型別），Roadmap「待後端定案」移除 `OS-39`，`flows/party-room.md` 與決策文件同步。新增 openapi-fetch 與 TanStack Query；`src/shared/api` 建立唯一的 client（`credentials: 'include'`，`VITE_API_BASE_URL` 沒設定時啟動即報錯）、problem+json 轉 `ApiError`（含 `Retry-After` 秒數）與 `NetworkError`、session 事件（標頭 `changed` 廣播到 `BroadcastChannel('oneshort-session')`，其他分頁收到不轉送；讀取 401 `ACCESS_SESSION_REQUIRED` 發 `changed`，使用者寫入發 `expired`，`asBackgroundWrite` 改發 `changed`，`withoutSessionEvents` 不發；同一種原因 100 毫秒內只通知一次；`notifySessionChanged()` 給 WebSocket 4401 用）、`useIdempotencyKey()`、查詢預設值（5xx 與網路錯誤最多重試 3 次、4xx 與寫入不重試）、`errorMessage()`。`src/shared/i18n` 為 16 個跨功能錯誤碼寫文案，其餘 86 個列為顯示 `detail`，測試直接讀契約確認每個錯誤碼都歸到一邊。`main.tsx` 掛上 `QueryClientProvider`。各模組單元測試先紅後綠，容器內 `pnpm check` 全部通過（75 個測試）。
+- 未完成／已知限制：沒有接真實後端驗證（端對端在 F0.6），跨來源讀取 `X-Oneshort-Session`、`Retry-After` 仍依賴後端 CORS 暴露標頭；`api` 尚未被任何功能引用，Vercel 的 `VITE_API_BASE_URL` 在第一個功能（F1）引用前要設定好，否則頁面載入就會報錯；首頁 JavaScript 經 gzip 約 103 KB（預算 200 KB）。
+- 做了哪些小型決定（已寫進哪份文件）：單一請求的 session 處理用 openapi-fetch 的單一請求 middleware（`withoutSessionEvents`、`asBackgroundWrite`），寫進 `architecture.md`；client 的錯誤丟出方式與 `useIdempotencyKey()` 寫進 `conventions/backend-contract.md`；`errorMessage()` 放 `src/shared/api`，`src/shared/i18n` 只放對照表。YouTrack 沒有對應 F0.3 的議題，未寫入。
+- 下一步：F0.3 合併後做 F0.4 UI 基礎（需先有 Penpot 設計 token 與 404／離線／全站錯誤畫面）。
+
+## 2026-12-19 — F0.3 依 code review 修正
+- 分支／PR：`feat/F0.3-shared-api` → `develop`
+- 完成：冪等鍵改由 `settle()` 依結果決定沿用或換新（擁有者確認的新規則：網路失敗、5xx、429、401 `ACCESS_SESSION_REQUIRED`、409 `REQUEST_IN_PROGRESS` 沿用，成功與其他 4xx 換新），原本「成功後才換新」會讓業務錯誤後的重送只拿到重放的錯誤。session 事件改成第一個事件開始計 100 毫秒、時間到才通知一次，期間有 `expired` 就通知 `expired`，晚到的登入標頭不會被丟掉。`toApiError` 只把 `application/problem+json` 當成後端錯誤（契約 231 個錯誤回應都是這個格式）。`main.tsx` 改從 `shared/api` 入口匯入，啟動時就建立 client；測試環境以 `test.env` 提供假網址。通用錯誤文案（網路、5xx、未預期）移到 `src/shared/i18n`，i18n 的範圍改為錯誤碼文案加上沒有錯誤碼時的通用文案。TanStack Query 改用已過 pnpm 發布冷卻期的 5.108.8，移除自動產生的 `pnpm-workspace.yaml` 例外。補上 client 與 session 事件串接、503 HTML 到文案、401 其他錯誤碼不發事件、`notifySessionChanged()` 的測試；冪等鍵規則與 session 合併的測試先紅後綠。
+- 未完成／已知限制：Vercel Preview 沒設定 `VITE_API_BASE_URL` 時，部署的頁面會在啟動時報錯；client 在啟動時載入後，首頁 JavaScript 經 gzip 約 106 KB（預算 200 KB）。
+- 做了哪些小型決定（已寫進哪份文件）：冪等鍵規則與例子寫進 `conventions/backend-contract.md` 與 `conventions/testing.md`；session 合併方式寫進 `architecture.md`；`Idempotency-Key` 由功能放進 `params.header`、middleware 只讀 `X-Oneshort-Session` 與 `Retry-After`（`conventions/backend-contract.md`）。
+- 下一步：F0.3 合併後做 F0.4 UI 基礎。
+
+## 2026-12-19 — F0.3 依 security review 修正
+- 分支／PR：`feat/F0.3-shared-api` → `develop`
+- 完成：`ApiError` 讀出 `Idempotent-Replayed`；冪等鍵遇到重放的 429／503 換新（契約宣告這兩種回應也可能是已記錄結果的重放），請求被取消（`AbortError`）視同沒收到回應而沿用。`errorMessage()` 只查對照表自己的鍵，異常的 `code`（例如 `__proto__`）不會查到原型屬性。對應的測試先紅後綠。
+- 未完成／已知限制：前端要讀到 `Idempotent-Replayed`，後端 CORS 須暴露這個標頭，F0.6 端對端時核對。
+- 做了哪些小型決定（已寫進哪份文件）：擁有者確認在冪等鍵規則加上兩條例外：帶 `Idempotent-Replayed: true` 的錯誤一律換新、請求被取消時沿用（`conventions/backend-contract.md`、`conventions/testing.md`）。
+- 下一步：F0.3 合併後做 F0.4 UI 基礎。
+
+## 2026-12-19 — F0.3 PR 的 gitleaks 誤判
+- 分支／PR：`feat/F0.3-shared-api` → `develop`（PR #21）
+- 完成：gitleaks 把 `src/shared/api/client.test.ts` 的測試用冪等 UUID 判為 `generic-api-key`。測試改用低熵 UUID 後，PR 範圍內的舊 commit `3690bcc` 仍含原字串，CI 繼續失敗；不改寫已推送的歷史，改照後端 repo 的做法新增 `.gitleaks.toml`，只核准該測試檔中這一行。本機以 gitleaks v8.30.1 重掃 PR 的兩個 commit 無發現；同一行放到其他檔案仍會被擋下。
+- 未完成／已知限制：無。
+- 做了哪些小型決定（已寫進哪份文件）：gitleaks 白名單的寫法（限定規則、路徑與整行，每筆寫理由）寫進 `conventions/security.md`。
+- 下一步：PR #21 合併後做 F0.4 UI 基礎。

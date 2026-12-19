@@ -41,7 +41,7 @@ src/
 │  ├─ text/             純文字、HTML 白名單、Markdown 的安全渲染
 │  ├─ time/             Asia/Taipei 的格式化與輸入
 │  ├─ monitoring/       Faro 初始化模組（F6）
-│  └─ i18n/             錯誤碼對照的文案（zh-TW）
+│  └─ i18n/             錯誤碼對照的文案與沒有錯誤碼時的通用文案（zh-TW）
 ├─ test-setup.ts        Vitest 的共用設定（每個測試後清除 Testing Library 渲染的 DOM），正式程式不引用
 ├─ mocks/               MSW 的共用 handler 與 server／browser 設定，只供測試與本機開發
 └─ contract/            後端契約快照（openapi.json）、來源紀錄（source.json）與產生的型別（openapi.gen.ts），禁止手改
@@ -61,15 +61,15 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - 新頁面放 `src/routes/` 對應的檔案路由，頁面元件只引用 features 的公開項目；全站共用外框、Provider、跨頁訂閱、監控、全站錯誤邊界（`errorComponent`）與 404 頁（`notFoundComponent`）掛在 `src/routes/__root.tsx`。
 - 用到搜尋參數的路由在路由檔以 `validateSearch` 驗證（[security](conventions/security.md)）。
 - session 事件由 `src/shared/api` 統一發出，帶原因、不認得任何查詢鍵：
-  - `changed`：回應標頭 `X-Oneshort-Session: changed`、其他分頁經 `BroadcastChannel` 的通知、`src/shared/realtime` 收到關閉碼 4401 後呼叫 `src/shared/api` 匯出的通知函式，或 `GET /me` 以外的讀取（GET）回 401 `ACCESS_SESSION_REQUIRED`。只有標頭觸發的 `changed` 會再廣播給其他分頁。短時間內的多次 `changed` 合併成一次處理（只讓 `/me` 失效一次、只重建一次 WebSocket）。
-  - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`。只有這個原因會開登入對話框。不是使用者直接觸發的背景寫入，呼叫時以 client 選項改發 `changed`。
-  - `GET /me` 沒有 session 時本身就回 401：`src/shared/api` 的 client 提供讓單一請求不發出 session 事件的選項，`identity` 呼叫 `GET /me` 時使用，並把 401 轉成「未登入」的查詢結果（`null`）。
+  - `changed`：回應標頭 `X-Oneshort-Session: changed`、其他分頁經 `BroadcastChannel` 的通知、`src/shared/realtime` 收到關閉碼 4401 後呼叫 `src/shared/api` 匯出的通知函式，或 `GET /me` 以外的讀取（GET）回 401 `ACCESS_SESSION_REQUIRED`。只有標頭觸發的 `changed` 會再廣播給其他分頁。短時間內的多次事件合併成一次處理（只讓 `/me` 失效一次、只重建一次 WebSocket）：第一個事件開始計 100 毫秒，時間到才通知，期間有 `expired` 就通知 `expired`，否則通知 `changed`。
+  - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`。只有這個原因會開登入對話框。不是使用者直接觸發的背景寫入，呼叫時加上單一請求的 middleware `asBackgroundWrite`，改發 `changed`。
+  - `GET /me` 沒有 session 時本身就回 401：`src/shared/api` 提供單一請求的 middleware `withoutSessionEvents`，讓這個請求不發出 session 事件；`identity` 呼叫 `GET /me` 時使用，並把 401 轉成「未登入」的查詢結果（`null`）。
   - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）以 `/me` 不為 `null` 作為查詢的 `enabled` 條件；`/me` 變成 `null` 後這些查詢停止，不再回 401，也不會反覆發出事件。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。
   - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：兩種原因都讓 `/me` 查詢失效並重建 WebSocket；只有 `expired` 開啟登入對話框。
 - 業務規則與功能流程寫在 `docs/flows/`；`docs/modules/` 只寫模組定位、契約範圍與技術限制。
 - 某功能專用的 API 呼叫、查詢 hook、事件處理、元件放 `src/features/<功能>/`，檔名慣例：`api.ts`（呼叫）、`queries.ts`（查詢鍵與 hook）、`events.ts`（即時事件處理：預設讓查詢鍵失效，例外情況直接更新快取）、`components/`、`hooks/`。
 - 功能目錄名稱與後端模組一致；跨兩個以上功能都要用、且與業務無關的程式才放 `src/shared/`。
-- 錯誤碼的使用者文案放 `src/shared/i18n/`，以後端錯誤碼為鍵；功能專屬的處理流程（例如 409 重讀）留在該功能。
+- 錯誤碼的使用者文案放 `src/shared/i18n/`，以後端錯誤碼為鍵；沒有錯誤碼可查時（網路失敗、閘道錯誤）的通用文案也放這裡；功能專屬的處理流程（例如 409 重讀）留在該功能。
 - 測試檔與被測檔放同目錄，命名 `*.test.ts(x)`；端對端測試放 `e2e/`；多個測試共用的 MSW handler 放 `src/mocks/`，正式程式不引用它。
 - 跨頁持續訂閱（例如帳號在隊期間持續訂閱 `party:{id}:chat`）由對應功能匯出無畫面元件或 hook，掛在 `src/routes/__root.tsx` 內，不放進 `src/shared/realtime`。
 - 監控（Faro）由 `src/shared/monitoring/` 初始化，於 `src/routes/__root.tsx`（或 `src/main.tsx`）啟動一次。
@@ -142,5 +142,5 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 ## Unverified
 
-- 全部分層、目錄與路由都是 2026-12-18 定案的規劃。F0.1 只建立了 `src/main.tsx`、`src/routes/`、`src/routeTree.gen.ts` 與 `src/test-setup.ts`；`src/shared`、`src/features` 等其他目錄在後續項目建立時依實際程式核對本文件。
+- 全部分層、目錄與路由都是 2026-12-18 定案的規劃。目前已建立 `src/main.tsx`、`src/routes/`、`src/routeTree.gen.ts`、`src/test-setup.ts`（F0.1）與 `src/shared/api`、`src/shared/i18n`（F0.3）；`src/features` 與其他 `src/shared` 目錄在後續項目建立時依實際程式核對本文件。
 - 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），預定的檢查指令寫在 `AGENTS.md` §5 與 [conventions/testing](conventions/testing.md)，F0.1、F0.2 已建立 `pnpm check` 與契約一致性檢查，F0.6 補齊的項目依實作核對。

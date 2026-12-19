@@ -1641,7 +1641,10 @@ export interface components {
             job_slots?: components["schemas"]["GuildJobSlotInputRequest"][];
             /** Format: int32 */
             min_level?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 不能超過該 BOSS 的 max_members。
+             */
             min_members?: number;
         };
         GuildChangeGuildRoleRequest: {
@@ -1664,19 +1667,31 @@ export interface components {
             updated_at: string;
         };
         GuildCreateAnnouncementRequest: {
+            /** @description 伺服器以清理後的 HTML 計算長度，可見文字 1–10000 字、HTML 最多 20000 字。 */
             body_html: string;
             pinned?: boolean;
+            /** @description 去掉前後空白後不能是空的，也不能有零字元。 */
             title: string;
         };
         GuildCreateGuildRequest: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 0 或 null 代表不限；更新時不能小於目前人數。
+             */
             capacity?: number | null;
+            /** @description 伺服器以清理後的 HTML 計算長度，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。 */
             description_html?: string;
+            /** @description 非空白時必須是 https 網址，且不能含空白、控制字元與帳密；去掉前後空白後是空的視為未填。 */
             icon_url?: string;
             join_mode: components["schemas"]["GuildJoinMode"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 0 代表不限。
+             */
             min_level?: number;
+            /** @description 以原始輸入計算字數；去掉前後空白後不能是空的，也不能有控制字元。 */
             name: string;
+            /** @description 只在 join_mode 為 PASSWORD 時使用，另有 72 位元組上限；空字串視為未設定。 */
             password?: string;
         };
         GuildCreatedEvent: {
@@ -1731,10 +1746,17 @@ export interface components {
             revision: number;
         };
         GuildJobSlotInputRequest: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 最少人數，不能超過該 BOSS 的 max_members；同一 BOSS 所有 job_slots 的 count 總和不能超過 max_members。
+             */
             count: number;
+            /** @description 不能重複，每個職業必須存在。 */
             job_class_ids: number[];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 最多人數，不能小於 count、不能超過該 BOSS 的 max_members；省略時等於 count。
+             */
             max_count?: number | null;
         };
         GuildJobSlotRule: {
@@ -1745,6 +1767,7 @@ export interface components {
             max_count: number;
         };
         GuildJoinGuildRequest: {
+            /** @description 另有 72 位元組上限；只有公會是密碼加入時才用來驗證。 */
             password?: string;
         };
         GuildJoinGuildResponse: {
@@ -1975,10 +1998,17 @@ export interface components {
             next_cursor: string | null;
         };
         GuildPartyOverrideRequest: {
+            /** @description 數量必須等於該草稿隊伍的席位數；手動指派不受角色偏好限制。 */
             character_ids: (string | null)[];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description 必須是該隊伍的成員。
+             */
             leader_character_id: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 必須小於草稿的隊伍數，且不能重複。
+             */
             party_index: number;
         };
         GuildPendingRequestItem: {
@@ -1992,10 +2022,12 @@ export interface components {
         };
         GuildPreferenceItemRequest: {
             auto_schedule?: boolean;
+            /** @description 必須是公會已啟用的 BOSS。 */
             boss_ids: string[];
             /** Format: uuid */
             character_id: string;
             confirmed_this_week?: boolean;
+            /** @description 每個值必須介於 0 到 335；重複的值會合併。 */
             time_slots: number[];
         };
         GuildReplaceBossConfigsRequest: {
@@ -2009,6 +2041,7 @@ export interface components {
         GuildReviewAction: "accept" | "reject";
         GuildReviewJoinRequest: {
             action: components["schemas"]["GuildReviewAction"];
+            /** @description 只在 action 為 reject 時可填，不能有零字元。 */
             reason?: string | null;
         };
         /** @enum {string} */
@@ -2042,19 +2075,31 @@ export interface components {
             account_id: string;
         };
         GuildUpdateAnnouncementRequest: {
+            /** @description 伺服器以清理後的 HTML 計算長度，可見文字 1–10000 字、HTML 最多 20000 字。 */
             body_html?: string;
             pinned?: boolean;
+            /** @description 去掉前後空白後不能是空的，也不能有零字元。 */
             title?: string;
         };
         GuildUpdateGuildRequest: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 0 或 null 代表不限；更新時不能小於目前人數。
+             */
             capacity?: number | null;
+            /** @description 伺服器以清理後的 HTML 計算長度，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。 */
             description_html?: string | null;
+            /** @description 非空白時必須是 https 網址，且不能含空白、控制字元與帳密；去掉前後空白後是空的視為未填。 */
             icon_url?: string | null;
             join_mode?: components["schemas"]["GuildJoinMode"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 0 代表不限。
+             */
             min_level?: number | null;
+            /** @description 以原始輸入計算字數；去掉前後空白後不能是空的，也不能有控制字元。 */
             name?: string;
+            /** @description 只在 join_mode 為 PASSWORD 時使用，另有 72 位元組上限；空字串視為未設定。 */
             password?: string | null;
         };
         GuildUpdatedEvent: {
@@ -2138,27 +2183,44 @@ export interface components {
             login_methods: components["schemas"]["IdentityLoginMethods"];
         };
         IdentityCreateCharacterRequest: {
+            /** @description 伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
             code: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 必須是存在的職業。
+             */
             job_class_id: number;
             /** Format: int64 */
             level: number;
+            /** @description 名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
             name: string;
         };
         IdentityCreateGuestRequest: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 必須是存在的職業。
+             */
             job_class_id: number;
             /** Format: int64 */
             level: number;
+            /** @description 名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
             name: string;
         };
         IdentityDevSessionRequest: {
+            /** @description 伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
             code: string;
             is_admin?: boolean | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 省略時用預設值，有給時依訪客規則檢查。必須是存在的職業。
+             */
             job_class_id?: number | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 省略時用預設值，有給時依訪客規則檢查。
+             */
             level?: number | null;
+            /** @description 省略時用預設值，有給時依訪客規則檢查。名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
             name?: string | null;
         };
         IdentityDevSessionResponse: {
@@ -2279,12 +2341,21 @@ export interface components {
             name: string;
         };
         IdentityQuickLoginRequest: {
+            /** @description 伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
             code: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 只在代碼尚未註冊（新註冊）時檢查。必須是存在的職業。
+             */
             job_class_id?: number | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 只在代碼尚未註冊（新註冊）時檢查。
+             */
             level?: number | null;
+            /** @description 只在代碼尚未註冊（新註冊）時檢查。名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
             name?: string | null;
+            /** @description 4 到 6 位半形數字，不去除空白。 */
             pin: string;
         };
         IdentityQuickLoginResponse: {
@@ -2305,15 +2376,21 @@ export interface components {
             expires_at: string;
         };
         IdentityUpdateCharacterRequest: {
+            /** @description 有傳時才檢查。伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
             code?: string;
             is_active?: boolean;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 有傳時才檢查。必須是存在的職業。
+             */
             job_class_id?: number;
             /** Format: int64 */
             level?: number;
+            /** @description 有傳時才檢查。名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
             name?: string;
         };
         IdentityUpdatePINRequest: {
+            /** @description 4 到 6 位半形數字，不去除空白。 */
             pin: string;
         };
         IdentityUpdateSessionRequest: {
@@ -2394,10 +2471,13 @@ export interface components {
             character_id: string;
         };
         MessagingReadDirectRequest: {
+            /** @description 正整數，不能有前導零。 */
             message_id: string;
         };
         MessagingSendChatRequest: {
+            /** @description 只用在大廳、隊伍與私訊房，公會房不能帶。伺服器去掉前後空白後計算長度，不能含 NUL；只有空白的訊息會被直接丟棄，不回 ack 也不回錯誤。 */
             body?: string;
+            /** @description 只用在公會房。伺服器以清理後的 HTML 計算長度，可見文字 1–10000 字。 */
             body_html?: string;
             /** Format: uuid */
             client_msg_id: string;
@@ -2458,9 +2538,14 @@ export interface components {
             pinned: boolean;
         };
         ModerationBanRequest: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description 必須晚於目前時間；未填代表永久封禁。
+             */
             banned_until?: string | null;
+            /** @description 1 到 64 位半形數字，不能有前導零。 */
             discord_id: string;
+            /** @description 原因長度以原始輸入的字元數計算，上限 500 字；只有空白時視為未填。 */
             reason?: string | null;
         };
         ModerationBugReport: {
@@ -2479,6 +2564,7 @@ export interface components {
         ModerationBugReportStatus: "OPEN" | "IN_PROGRESS" | "COMPLETED";
         ModerationCreateAnnouncementRequest: {
             active?: boolean;
+            /** @description 內容長度以原始輸入的字元數計算，上限 4000 字；不能只有空白，也不能含 NUL 字元。 */
             content: string;
             pinned?: boolean;
         };
@@ -2489,20 +2575,30 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
-        ModerationPutContentRequest: {
+        ModerationPutAnnouncementRequest: {
+            /** @description 內容長度以原始輸入的字元數計算，上限 4000 字；不能只有空白，也不能含 NUL 字元。 */
+            content: string;
+        };
+        ModerationPutNoticeRequest: {
+            /** @description 內容長度以原始輸入的字元數計算，上限 240 字；不能只有空白，也不能含 NUL 字元。 */
             content: string;
         };
         ModerationSubmitBugReportRequest: {
+            /** @description 聯絡方式長度以原始輸入的字元數計算，上限 128 字；只有空白時視為未填。 */
             contact?: string | null;
+            /** @description 描述長度以原始輸入的字元數計算，上限 2000 字；不能只有空白，也不能含 NUL 字元。 */
             description: string;
+            /** @description 標題長度以原始輸入的字元數計算，上限 128 字；不能只有空白，也不能含 NUL 字元。 */
             title: string;
         };
         ModerationUpdateAnnouncementRequest: {
             active?: boolean;
+            /** @description 有傳時才檢查：長度以原始輸入的字元數計算，上限 4000 字；不能只有空白，也不能含 NUL 字元。 */
             content?: string;
             pinned?: boolean;
         };
         ModerationUpdateBugReportRequest: {
+            /** @description 回覆長度以原始輸入的字元數計算，上限 2000 字；不能只有空白，也不能含 NUL 字元；傳 null 代表清除回覆。 */
             developer_reply?: string | null;
             status?: components["schemas"]["ModerationBugReportStatus"];
         };
@@ -2706,6 +2802,7 @@ export interface components {
             /** Format: uuid */
             leader_character_id: string;
             note?: string;
+            /** @description requires_password 為 true 時必須為 1 至 20 字，否則必須是空字串。 */
             password?: string;
             requires_approval?: boolean;
             requires_password?: boolean;
@@ -2713,11 +2810,13 @@ export interface components {
             scheduled_at?: string | null;
             scope: components["schemas"]["PartyScope"];
             slots?: components["schemas"]["PartySlotRequest"][];
+            /** @description 自訂目標名稱，以原始輸入計算字數，去掉前後空白後不能是空的；只在類型為 BOSS 或 GROUP 時使用，並與 target_raid_id 二擇一，TRAINING 必須為 null。 */
             target_custom_name?: string | null;
             /** Format: int32 */
             target_map_id?: number | null;
             /** Format: uuid */
             target_raid_id?: string | null;
+            /** @description 標題，以原始輸入計算字數，去掉前後空白後不能是空的。 */
             title?: string;
             type: components["schemas"]["PartyType"];
         };
@@ -2940,12 +3039,21 @@ export interface components {
             character_id?: string;
             is_open?: boolean;
             is_required?: boolean | null;
+            /** @description 職業條件，去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。 */
             job_class_ids?: number[] | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 最高等級；只有一般隊伍會檢查，有給值時才檢查，且不能低於最低等級。
+             */
             max_level?: number | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 最低等級；只有一般隊伍會檢查，有給值時才檢查，且不能高於最高等級。
+             */
             min_level?: number | null;
+            /** @description 席位備註，所有隊伍種類都檢查字數。 */
             note?: string | null;
+            /** @description 手動佔位名稱，不去掉空白；不能與 character_id 同時給。 */
             placeholder_label?: string | null;
         };
         PartySlotMemberResponse: {
@@ -2964,14 +3072,23 @@ export interface components {
             id?: string | null;
             is_open?: boolean;
             is_required?: boolean | null;
+            /** @description 職業條件，去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。 */
             job_class_ids?: number[] | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 最高等級；只有一般隊伍會檢查，有給值時才檢查，且不能低於最低等級。
+             */
             max_level?: number | null;
             /** Format: uuid */
             member_id?: string | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 最低等級；只有一般隊伍會檢查，有給值時才檢查，且不能高於最高等級。
+             */
             min_level?: number | null;
+            /** @description 席位備註，所有隊伍種類都檢查字數。 */
             note?: string | null;
+            /** @description 手動佔位名稱，不去掉空白；不能與 character_id 同時給。 */
             placeholder_label?: string | null;
         };
         PartySlotRequest: {
@@ -2979,11 +3096,19 @@ export interface components {
             character_id?: string | null;
             is_open?: boolean | null;
             is_required?: boolean;
+            /** @description 職業條件，去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。 */
             job_class_ids?: number[];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 最高等級；只有一般隊伍會檢查，有給值時才檢查，且不能低於最低等級。
+             */
             max_level?: number | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 最低等級；只有一般隊伍會檢查，有給值時才檢查，且不能高於最高等級。
+             */
             min_level?: number | null;
+            /** @description 席位備註，所有隊伍種類都檢查字數。 */
             note?: string;
         };
         PartySlotResponse: {
@@ -3084,16 +3209,19 @@ export interface components {
             channel?: string | null;
             hidden?: boolean;
             note?: string | null;
+            /** @description requires_password 為 true 時必須為 1 至 20 字，否則必須是空字串。 */
             password?: string | null;
             requires_approval?: boolean;
             requires_password?: boolean;
             /** Format: date-time */
             scheduled_at?: string | null;
+            /** @description 自訂目標名稱，以原始輸入計算字數，去掉前後空白後不能是空的；只在類型為 BOSS 或 GROUP 時使用，並與 target_raid_id 二擇一，TRAINING 必須為 null。 */
             target_custom_name?: string | null;
             /** Format: int32 */
             target_map_id?: number | null;
             /** Format: uuid */
             target_raid_id?: string | null;
+            /** @description 標題，以原始輸入計算字數，去掉前後空白後不能是空的。 */
             title?: string;
             type?: components["schemas"]["PartyType"];
         };
@@ -3525,7 +3653,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ModerationPutContentRequest"];
+                "application/json": components["schemas"]["ModerationPutAnnouncementRequest"];
             };
         };
         responses: {
@@ -3978,7 +4106,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ModerationPutContentRequest"];
+                "application/json": components["schemas"]["ModerationPutNoticeRequest"];
             };
         };
         responses: {

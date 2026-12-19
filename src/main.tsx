@@ -1,8 +1,12 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { routeTree } from './routeTree.gen';
+// 從 shared/api 的入口匯入，啟動時就建立 API client；缺少 VITE_API_BASE_URL 會在這裡直接報錯。
+import { createQueryClient } from './shared/api';
 
+const queryClient = createQueryClient();
 const router = createRouter({ routeTree });
 
 declare module '@tanstack/react-router' {
@@ -18,6 +22,8 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   </StrictMode>,
 );

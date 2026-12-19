@@ -103,3 +103,10 @@
 - 未完成／已知限制：Vercel 專案與網域需擁有者建立，`package.json` 進入 `master` 前部署會失敗；`vercel.json` 的 Host 條件、CSP 與 Demo 網域是否受 Deployment Protection 影響，部署後核對；Docker 在 Windows bind mount 的熱更新未實測；`vercel.json` 的標頭斷言單元測試延到 F0.6 補上（目前沒有 `package.json`）
 - 做了哪些小型決定（已寫進哪份文件）：本 repo 不放後端設定或腳本，本機後端依後端 repo 啟動（擁有者決定，`local` skill、`deployment.md`）；Docker 只提供前端開發伺服器，Node 使用 `node:lts-slim` 不固定版本（`compose.yaml`）；自動合併會等 `develop` 必要檢查通過（`conventions/testing.md`）
 - 下一步：PR #2 通過必要檢查與 AI 審查後自動合併，擁有者建立 Vercel 專案並安裝 `oneshort-autofix` App，之後開始 F0.1
+
+## 2026-12-19 — Vercel 跳過無 package.json 的建置
+- 分支／PR：`fix/vercel-ignore-build` → `develop`
+- 完成：PR #2 的 Vercel Preview 與合併後 `develop` 的部署都因 repo 尚無 `package.json` 而建置失敗；`vercel.json` 加上 `ignoreCommand`（`test ! -f package.json`），沒有 `package.json` 的分支跳過建置，F0.1 後自動恢復建置；`deployment.md` 同步
+- 未完成／已知限制：`Vercel` 不是必要檢查，失敗不擋合併；跳過的行為待下一次推送後的部署狀態核對
+- 做了哪些小型決定（已寫進哪份文件）：以 `ignoreCommand` 取代「部署失敗屬預期」（`conventions/deployment.md`）
+- 下一步：合併後確認 Vercel 部署顯示為取消而非失敗；擁有者安裝 `oneshort-autofix` App、建立 Vercel 正式與 Demo 網域，之後開始 F0.1

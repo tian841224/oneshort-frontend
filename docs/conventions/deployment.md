@@ -53,7 +53,7 @@ doc_type: module
 - 本機前端必須跑在 `http://localhost:3000`（`vite.config.ts` 固定 `server.port = 3000`、`server.strictPort = true`，端對端測試用的 `vite preview` 同樣固定 `preview.port = 3000`、`preview.strictPort = true`），這是後端本機設定唯一允許的來源。
 - 本機需要一個帶種子資料（catalog 與示範資料）的後端，位址 `http://localhost:8080`；測試身分以 `POST /dev/sessions` 取得，這條路由只在後端的本機環境提供。
 - 環境變數只放公開網址，不放任何 token（[security](security.md)）。
-- Vercel 專案設定（擁有者在 Vercel 後台操作）：匯入本 repo，Application Preset 選 Vite，Root Directory `./`，建置設定沿用自動偵測（`pnpm build`、輸出 `dist`）；建立時不填環境變數，建立後於 Settings → Environment Variables 依上表分 Production 與 Preview 設定；Git → Production Branch 設 `master`；Domains 加入正式網域（Production）與 Demo 網域（Preview，Git Branch 填 `demo`），並在 DNS 新增 Vercel 指定的記錄；General → Node.js Version 選最新 LTS；Automatic code and security reviews 不開（已有 AI PR 審查）。`package.json` 進入 `master` 之前的部署會因無法建置而失敗，屬預期。
+- Vercel 專案設定（擁有者在 Vercel 後台操作）：匯入本 repo，Application Preset 選 Vite，Root Directory `./`，建置設定沿用自動偵測（`pnpm build`、輸出 `dist`）；建立時不填環境變數，建立後於 Settings → Environment Variables 依上表分 Production 與 Preview 設定；Git → Production Branch 設 `master`；Domains 加入正式網域（Production）與 Demo 網域（Preview，Git Branch 填 `demo`），並在 DNS 新增 Vercel 指定的記錄；General → Node.js Version 選最新 LTS；Automatic code and security reviews 不開（已有 AI PR 審查）。`vercel.json` 的 `ignoreCommand`（`test ! -f package.json`）在分支沒有 `package.json` 時以結束碼 0 讓 Vercel 不建置、取消該次部署，不算建置失敗；有 `package.json` 後結束碼 1、照常建置。這是 F0 過渡期設定，會覆蓋 Vercel 後台的 Ignored Build Step；`package.json` 進入所有部署分支（`develop`、`demo`、`master`）後移除。
 - Vercel 透過 `vercel.json` 設定 SPA fallback rewrite（找不到靜態檔的路徑重寫至 `/index.html`）與靜態安全標頭；CSP 的 `connect-src` 與 `X-Robots-Tag` 以 Host 條件區分正式與非正式網域（[security](security.md)）。
 - Node 用最新 LTS、pnpm 用最新版，不固定（[tech-stack](tech-stack.md)）；Vercel 專案的 Node 版本選可用的最新 LTS，新的 LTS 推出時一併更新。
 
@@ -61,3 +61,4 @@ doc_type: module
 
 - 尚未建立 Vercel 專案與 `vite.config.ts`；`vercel.json` 已建立，但 Host 條件、CSP 與安全標頭的實際效果，以及 Deployment Protection 是否擋住掛在 Preview 的 Demo 網域，須在 F0.5 部署後以回應標頭核對，必要時調整設定讓 Demo 公開可看。`vercel.json` 的標頭斷言單元測試於 F0.6 補上。
 - `docker compose up web` 在 Windows bind mount 上的熱更新尚未實測。
+- `ignoreCommand` 結束碼 0 時 Vercel 與 GitHub 上顯示的實際部署狀態，待本修正合併後的下一次部署核對。

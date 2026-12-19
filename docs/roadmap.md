@@ -40,7 +40,7 @@
 
 ## F1 — 身分
 
-**設計前置**：Penpot 補上建立訪客、代碼＋PIN 登入與註冊、PIN 錯誤倒數、Discord 回呼與 `guest_ended` 提示、PIN 更新、Discord 綁定與解除、帳號合併、401／403 的畫面並核准（目前都沒有畫板，見 [conventions/design](conventions/design.md#設計缺口)）。
+**設計前置**：建立訪客、代碼＋PIN 登入、結束訪客與角色切換已有畫板（`OS-3`），待核准。Penpot 另須補上代碼＋PIN 註冊、PIN 錯誤倒數、Discord 回呼、登出、`guest_ended` 列出離開的隊伍與取消的申請、PIN 更新、Discord 綁定與解除、帳號合併、401／403 的畫面並核准（見 [conventions/design](conventions/design.md#設計缺口)）。
 
 - [ ] F1.1 `/me` 與身分狀態、建立訪客流程（暱稱、職業、等級），第一次需要身分時才建立
 - [ ] F1.2 代碼 + PIN 登入與註冊、PIN 錯誤節流的倒數提示

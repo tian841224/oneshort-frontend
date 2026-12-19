@@ -202,3 +202,10 @@
 - 未完成／已知限制：前端要讀到 `Idempotent-Replayed`，後端 CORS 須暴露這個標頭，F0.6 端對端時核對。
 - 做了哪些小型決定（已寫進哪份文件）：擁有者確認在冪等鍵規則加上兩條例外：帶 `Idempotent-Replayed: true` 的錯誤一律換新、請求被取消時沿用（`conventions/backend-contract.md`、`conventions/testing.md`）。
 - 下一步：F0.3 合併後做 F0.4 UI 基礎。
+
+## 2026-12-19 — F0.3 PR 的 gitleaks 誤判
+- 分支／PR：`feat/F0.3-shared-api` → `develop`（PR #21）
+- 完成：gitleaks 把 `src/shared/api/client.test.ts` 的測試用冪等 UUID 判為 `generic-api-key`。測試改用低熵 UUID 後，PR 範圍內的舊 commit `3690bcc` 仍含原字串，CI 繼續失敗；不改寫已推送的歷史，改照後端 repo 的做法新增 `.gitleaks.toml`，只核准該測試檔中這一行。本機以 gitleaks v8.30.1 重掃 PR 的兩個 commit 無發現；同一行放到其他檔案仍會被擋下。
+- 未完成／已知限制：無。
+- 做了哪些小型決定（已寫進哪份文件）：gitleaks 白名單的寫法（限定規則、路徑與整行，每筆寫理由）寫進 `conventions/security.md`。
+- 下一步：PR #21 合併後做 F0.4 UI 基礎。

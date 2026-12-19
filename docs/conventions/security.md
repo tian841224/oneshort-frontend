@@ -69,7 +69,7 @@ none
 
 - Dependabot：`github-actions` 與 `npm`（讀 `pnpm-lock.yaml`）每週檢查，目標分支 `develop`，commit 前綴 `chore`。`github-actions` 全部合成一個 PR；`npm` 的小版與修補合成一個 PR，大版各自開 PR，並暫時忽略 TypeScript 6.1 以上（原因見 [tech-stack](tech-stack.md)）。
 - CodeQL：語言 `actions` 與 `javascript-typescript`，查詢集 `security-extended`；PR、push 到 `develop`、`master` 與每週排程時執行。
-- gitleaks（PR 只掃本次變更的 commit）、dependency review（PR 時擋下新增的高風險依賴）、`pnpm audit`（高風險以上失敗）。
+- gitleaks（PR 只掃本次變更的 commit；誤判的白名單放 `.gitleaks.toml`，每筆寫理由，並限定規則、檔案路徑與整行內容，不整檔或整條規則放行）、dependency review（PR 時擋下新增的高風險依賴）、`pnpm audit`（高風險以上失敗）。
 - actionlint 與 zizmor（`min-severity: high`）檢查 workflow。
 - CI 本身的規則：第三方 action 固定到完整 commit SHA（註解標版本）；掃描工具以固定版本或驗證 checksum 的方式執行；例外是 `pnpm audit`：pnpm 是套件管理工具，依 [tech-stack](tech-stack.md) 使用最新版、不固定版本，Node 以 `actions/setup-node` 安裝 `lts/*`；每個 workflow 明寫 `permissions`，預設 `contents: read`；checkout 使用 `persist-credentials: false`。
 - 分支保護（`develop`、`master`、`demo`，GitHub 後台由 repo 擁有者設定）：合併前必須經 PR、不允許直接 push；必過檢查全部通過且分支保持最新；對話全部解決；管理員也不得繞過；開啟 secret scanning、push protection、Dependabot alerts、private vulnerability reporting；預設 `GITHUB_TOKEN` 權限唯讀。

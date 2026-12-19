@@ -57,7 +57,7 @@
 
 - [ ] F2.1 `RealtimeClient`：訂閱、ack、退避重連、關閉碼、resync、`subscription.revoked`（`room`、`rooms`、`room_prefixes`）、事件分派、多分頁超過連線上限的處理
 - [ ] F2.2 在線人數、跑馬燈、最新公告彈窗
-- [ ] F2.3 通知列表、已讀、刪除、未讀徽章（`notification.created`）。[站內通知全部接收](flows/notifications.md)已定案，待 `OS-34` 停用偏好篩選與偏好 API 後驗收
+- [ ] F2.3 通知列表、已讀、刪除、未讀徽章（`notification.created`）。[站內通知全部接收](flows/notifications.md)已定案，`OS-34` 後端已合併，待前端同步契約後驗收
 - [ ] F2.4 大廳聊天：`chat.send`、`client_msg_id` 重送、歷史讀取、訪客發言規則
 - [ ] F2.5 `character.updated` 更新角色顯示
 
@@ -65,7 +65,7 @@
 
 ## F3 — 隊伍
 
-- [ ] F3.1 大廳列表、篩選彈窗、`preview` 缺額與桌機右欄即時預覽、`parties.changed` 節流失效。公開頻道與沿用篩選的[跨房快速加入](flows/party-join.md)已定案，待 `OS-32` 實作並匯出契約
+- [ ] F3.1 大廳列表、篩選彈窗、`preview` 缺額與桌機右欄即時預覽、`parties.changed` 節流失效。公開頻道與沿用篩選的[跨房快速加入](flows/party-join.md)已定案，`OS-32` 後端已合併，待前端同步契約
 - [ ] F3.2 詳情與 viewer 遮罩、密碼驗證、公開一般與快速隊伍的進房與離房（`OS-30`）
 - [ ] F3.3 建房、加入方式三選一、設定席位條件與放入自己的其他角色（`OS-29`、`OS-31`）
 - [ ] F3.4 申請、審核、取消、指定席位直接加入（`OS-33`）、離隊與踢人（開工前先向後端確認席位職業是否依轉職線比對，見 [flows/party-join](flows/party-join.md)）
@@ -119,8 +119,8 @@ FQ6（只做 zh-TW）、FQ7（Grafana Faro）、FQ9（Tiptap）已於 2026-12-17
 
 ## 待後端定案才排入
 
-- OS-32 跨房快速加入與移除 `show_channel_on_card`（F3.1；規則已定案，後端本機已實作，待合併後同步契約）
-- OS-34 站內通知全部接收與移除通知偏好端點（F2.3；規則已定案，後端本機已實作，待合併後同步契約；同步前不做通知偏好頁）
+- OS-32 跨房快速加入與移除 `show_channel_on_card`（F3.1；規則已定案，後端已合併，待前端同步契約）
+- OS-34 站內通知全部接收與移除通知偏好端點（F2.3；規則已定案，後端已合併，待前端同步契約；不做通知偏好頁）
 - OS-37 角色頭像與圖片驗證（F1、F4；圖片大小與格式由後端驗證）
 - OS-38 契約宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 標頭（F0.3 前，宣告前由 `src/shared/api` 統一處理）
 - OS-40 席位條件語意寫進契約：空陣列、等級邊界、是否依轉職線比對（轉職線是 F3.4 開工前置；決定入席資格預檢是否維持〔共用〕，見 [flows/party-join](flows/party-join.md)）

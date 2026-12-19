@@ -19,7 +19,7 @@ doc_type: module
 |---|---|---|
 | 路由 | `/`、`/parties/$partyId`、`/me/applications`、`/me/parties`、`/calendar` | — |
 | 列表與詳情 | `GET`／`POST /parties`、`GET`／`PATCH`／`PUT`／`DELETE /parties/{partyId}`、`GET /activity/recent` | `GET /parties` 支援 `mine`、`status`、`time_scope` 等參數 |
-| 跨房快速加入 | `POST /parties/quick-join`（`partyQuickJoin`） | `PartyLobbyFilters` → `PartyQuickJoinResult`，待後端合併後同步型別 |
+| 跨房快速加入 | `POST /parties/quick-join`（`partyQuickJoin`） | `PartyLobbyFilters` → `PartyQuickJoinResult`，後端已合併，待前端同步契約與型別 |
 | 席位 | `POST /parties/{partyId}/slots`、`PATCH`／`DELETE /parties/{partyId}/slots/{slotId}` | — |
 | 密碼與看房 | `POST /parties/{partyId}/password-checks`、`PUT`／`DELETE /parties/{partyId}/visitors/me` | 進房的 operationId 仍為 `partyEnterQuickParty`，適用範圍見 [party-join](../flows/party-join.md) |
 | 申請與成員 | `GET`／`POST /parties/{partyId}/applications`、`PATCH`／`DELETE /parties/{partyId}/applications/{applicationId}`、`POST /parties/{partyId}/members`、`DELETE /parties/{partyId}/members/me`、`DELETE /parties/{partyId}/members/{memberId}` | — |
@@ -46,7 +46,7 @@ doc_type: module
 
 | Roadmap | 內容 | YouTrack | 後端相依 |
 |---|---|---|---|
-| F3.1 | 大廳列表、篩選、預覽、`parties.changed` 節流、跨房快速加入 | `OS-1`、`OS-2`、`OS-22` | `OS-25`（已完成）、`OS-32`（後端本機已實作，待合併及同步契約） |
+| F3.1 | 大廳列表、篩選、預覽、`parties.changed` 節流、跨房快速加入 | `OS-1`、`OS-2`、`OS-22` | `OS-25`（已完成）、`OS-32`（後端已合併，待前端同步契約） |
 | F3.2 | 詳情與 viewer 遮罩、密碼驗證、看房進房與離房 | `OS-5`、`OS-6` | `OS-30`（已實作）、`OS-31`（已實作） |
 | F3.3 | 建房視窗（含設定空位、放入分身） | `OS-4` | `OS-29`（已完成）、`OS-31`（已實作） |
 | F3.4 | 選角入席、申請、審核、取消、直接加入、離隊與踢人 | `OS-5`～`OS-9` | `OS-33`（已實作）、`OS-40`（待補席位條件語意） |

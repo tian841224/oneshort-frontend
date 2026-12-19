@@ -109,6 +109,7 @@ doc_type: module
 
 - 畫面以核准的畫板為準；畫板和 `docs/flows/` 的規則衝突時以 flows 為準，並回報使用者修正設計。
 - `UI-032 通知偏好`已被 `OS-34` 取代（站內通知全部接收，見 [notifications](../flows/notifications.md)），不實作。`UI-014 我的角色・管理視窗`裡的「通知偏好」入口同樣不實作。
+- 畫板字型與實作不同：多數畫板以 Source Sans Pro 繪製，部分已改成 Noto Sans TC；實作一律用 Noto Sans TC，字形差異不算驗收不符（[web-font-noto-sans-tc](../decisions/web-font-noto-sans-tc.md)）。
 - 核准狀態由 repo 擁有者決定；agent 不自行把「待討論」或「待確認」改成「已核准」。
 - 需求與畫板的對應有異動時，先改本文件，再依 [youtrack-sync](../../.agents/skills/youtrack-sync/SKILL.md) 同步 `OS-A-1`。
 

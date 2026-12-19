@@ -117,6 +117,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP](decisions/spa-vite-tanstack-router.md)：為什麼選 Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP；改建置工具、路由架構或 CSP 策略前先讀（covers: src/routes/, src/routeTree.gen.ts, vite.config.ts, vercel.json, src/features/catalog/）
 - [補充依賴：Valibot、TanStack Virtual、@axe-core/playwright](decisions/supplementary-dependencies.md)：為什麼在技術棧補上 Valibot（只驗證網址搜尋參數）、TanStack Virtual 與 @axe-core/playwright；改搜尋參數驗證、長列表或無障礙檢查方式前先讀（covers: src/routes/, src/features/messaging/, src/features/party/, src/features/stats/, e2e/）
 - [Tailwind CSS v4 + shadcn/ui，手機優先](decisions/ui-stack-mobile-first.md)：為什麼選 Tailwind CSS v4 + shadcn/ui、手機優先，以及 Penpot 設計 token 的對應方式；加元件、改樣式或主題前先讀（covers: src/shared/ui/, src/routes/）
+- [全站字型使用自架的 Noto Sans TC](decisions/web-font-noto-sans-tc.md)：為什麼全站字型用自架的 Noto Sans TC、怎麼載入，以及 Penpot 設計稿字型與實作不同時以哪個為準；加字型、改字重或調整字型載入前先讀（covers: src/main.tsx, src/shared/ui/, package.json）
 - [角色管理與頭像](flows/characters.md)：角色新增、編輯、刪除、切換目前角色與角色頭像的流程與業務規則；改角色管理或頭像前先讀（covers: src/features/identity/）
 - [大廳、隊伍與公會聊天](flows/chat.md)：大廳、隊伍與公會聊天的發送、去重、歷史補齊、看房隊聊權限、在隊跨頁訂閱與右欄狀態保留的流程與業務規則；改聊天功能前先讀（covers: src/features/messaging/, src/shared/realtime/）
 - [私訊與線上成員](flows/direct-messages.md)：一對一私訊的發起、右欄切換、離開狀態，以及線上成員搜尋與私訊入口的流程與業務規則；改私訊或線上成員功能前先讀（covers: src/features/messaging/, src/features/stats/）

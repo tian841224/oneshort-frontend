@@ -33,5 +33,5 @@ doc_type: decision
 - F0 的前置條件是後端提供 `api/openapi.json`；在那之前前端不能開始串接 API。
 - 契約中標 `x-oneshort-mounted: false` 的路由在後端尚未開放，前端可以先開發，但要等後端開放後才能上線。
 - 前端 CI 不需要後端 repo 的權杖；本機執行同步腳本時才需要能讀取後端 repo。
-- 契約已宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 等標頭（`OS-38`）；欄位限制（`OS-39`）與席位條件語意（`OS-40`）仍列在 Roadmap「待後端定案」，補上後重新同步。
+- 契約已宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 等標頭（`OS-38`）；欄位限制（`OS-39`）也已宣告；席位條件語意（`OS-40`）仍列在 Roadmap「待後端定案」，補上後重新同步。
 - 後端宣告的回應型別與實際回應不一致時，型別檢查擋不住，要靠端對端測試發現；發現時回後端修正。

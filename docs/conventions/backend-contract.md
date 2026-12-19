@@ -36,21 +36,21 @@ none
 - 訪客做會員操作：403 `ACCESS_MEMBER_REQUIRED` → 顯示升級提示（代碼 + PIN 註冊或 Discord），不顯示一般錯誤。
 - token 換發或清除：回應帶 `X-Oneshort-Session: changed`（登入、建立訪客、升級、合併、登出）→ 重抓 `/me` 並重建 WebSocket。滑動延展不帶這個標頭。
 - 多分頁：cookie 由所有分頁共用，但每個分頁各有自己的 `/me` 快取與 WebSocket。任一分頁偵測到 `X-Oneshort-Session: changed` 時，經 `BroadcastChannel`（頻道名固定，例如 `oneshort-session`）通知其他分頁；收到通知的分頁讓 `/me` 失效並重建 WebSocket。訊息只帶「已變更」，不帶任何資料。
-- 跨來源標頭與 cookie 前提：前後端為同站跨來源（含本機 `localhost:3000` ↔ `localhost:8080`），後端 CORS 須於 `Access-Control-Expose-Headers` 暴露 `X-Oneshort-Session` 與 `Retry-After`，前端才讀得到這兩個標頭；cookie 的 `SameSite` 須容許跨子網域與本機跨埠攜帶。
+- 跨來源標頭與 cookie 前提：前後端為同站跨來源（含本機 `localhost:3000` ↔ `localhost:8080`），後端 CORS 須於 `Access-Control-Expose-Headers` 暴露 `X-Oneshort-Session`、`Retry-After` 與 `Idempotent-Replayed`，前端才讀得到這些標頭；cookie 的 `SameSite` 須容許跨子網域與本機跨埠攜帶。
 - 訪客身分結束：登入回應的 `guest_ended` 不為 `null` 時，只提示一次離開的隊伍與取消的申請。
 - 不在進站時就建立訪客；第一次需要身分的操作才走「建立訪客或登入」流程。
 - Discord 回呼頁接收 `code`、`state` 後，以 `credentials: 'include'` 呼叫後端 `GET /api/v3/auth/discord/callback`；state 與 PKCE 的 cookie 在後端網域，前端不讀寫。
 
 **錯誤與重試**
 
-- 錯誤格式是 problem+json：`ApiError` 保留 `status`、`code`、`detail` 與欄位級驗證錯誤 `errors`（型別取自 `src/contract/`）；文案以 `code` 查 `src/shared/i18n`，查無時顯示 `detail`。不以 HTTP 狀態碼或 `detail` 文字做業務判斷。
+- 錯誤格式是 problem+json：`ApiError` 保留 `status`、`code`、`detail` 與欄位級驗證錯誤 `errors`（型別取自 `src/contract/`）；文案以 `code` 查 `src/shared/i18n`，查無時顯示 `detail`。不以 HTTP 狀態碼或 `detail` 文字做業務判斷。`src/shared/api` 的 client 對非 2xx 回應丟出 `ApiError`、對網路失敗丟出 `NetworkError`（請求被取消時保留原本的 `AbortError`）；顯示文字一律經 `errorMessage()`。
 - 409 版本衝突（例如整隊編輯 `PUT /parties/{id}`）→ 重讀詳情，保留使用者的編輯內容並標示衝突處，讓使用者重送。
 - 429 → 依 `Retry-After`（WebSocket 錯誤為 `retry_after`）倒數後才可重試，不自動連續重送。
 - 404 `PARTY_IDLE_ACTION_EXPIRED` → 靜默關閉閒置提醒。
-- 有 session 的寫入帶 `Idempotency-Key`（UUID）：每次使用者意圖產生一把，網路失敗重送時沿用同一把；回 409 `REQUEST_IN_PROGRESS` 時改為重讀資源現況。
-- 契約宣告（`OS-38`）：寫入操作有選填的 header parameter `Idempotency-Key`（UUID）；冪等重放的回應帶 `Idempotent-Replayed: true`；登入、登出、建立訪客、Discord 回呼、帳號合併的回應宣告 `X-Oneshort-Session: changed`，冪等重放的回應不帶；429 與 503 回應宣告 `Retry-After`（秒數，伺服器能估計時才附上）。這些標頭仍由 `src/shared/api` 的 middleware 統一處理，各功能不自己讀寫。
+- 有 session 的寫入帶 `Idempotency-Key`（UUID）：每次使用者意圖產生一把（`useIdempotencyKey()`），請求結束後呼叫 `settle()`（成功不帶參數，失敗帶錯誤）決定下一次送出用哪一把。後端處理完的請求不論成功或錯誤，24 小時內同一把鍵重送都只會重放第一次的結果，所以只有後端沒記錄結果時沿用：網路失敗（沒收到回應，含請求被取消）、不是重放的 5xx 與 429、401 `ACCESS_SESSION_REQUIRED`（重新登入後重送）、409 `REQUEST_IN_PROGRESS`；成功、其他 4xx（驗證失敗、業務衝突、`IDEMPOTENCY_KEY_MISMATCH`）與帶 `Idempotent-Replayed: true` 的錯誤換新。例如建房回 409 `PARTY_ACTIVITY_CONFLICT` 後，排除衝突再送用新的鍵；建房時網路斷線，重送沿用同一把，後端若已建立會回同一個結果。回 409 `REQUEST_IN_PROGRESS` 時改為重讀資源現況。
+- 契約宣告（`OS-38`）：寫入操作有選填的 header parameter `Idempotency-Key`（UUID）；冪等重放的回應帶 `Idempotent-Replayed: true`；登入、登出、建立訪客、Discord 回呼、帳號合併的回應宣告 `X-Oneshort-Session: changed`，冪等重放的回應不帶；429 與 503 回應宣告 `Retry-After`（秒數，伺服器能估計時才附上）。`X-Oneshort-Session`、`Retry-After` 與 `Idempotent-Replayed` 由 `src/shared/api` 的 middleware 統一讀取，各功能不自己讀；`Idempotency-Key` 由各功能以 `useIdempotencyKey()` 取得後放進請求的 `params.header`，middleware 不自動加上。
 - 4xx 不重試：讀取遇到 4xx（含 401、403、404、409、429）不自動重試，依各錯誤碼的規則處理；429 依 `Retry-After` 倒數。
-- 5xx 與網路失敗：讀取由 TanStack Query 重試（只對 5xx 與網路錯誤），最後顯示可重試的錯誤狀態；寫入不自動重試，顯示錯誤並保留使用者輸入，讓使用者手動重送（沿用同一把 `Idempotency-Key`）。畫面呈現方式見 [ui-quality](ui-quality.md)。
+- 5xx 與網路失敗：讀取由 TanStack Query 重試（只對 5xx 與網路錯誤），最後顯示可重試的錯誤狀態；寫入不自動重試，顯示錯誤並保留使用者輸入，讓使用者手動重送（`Idempotency-Key` 是否沿用依上方的冪等鍵規則）。畫面呈現方式見 [ui-quality](ui-quality.md)。
 - 離線：瀏覽器 `offline` 時顯示全站離線提示並暫停寫入按鈕；恢復連線後讓查詢失效並重建 WebSocket。
 
 **文字與資料格式**
@@ -76,5 +76,5 @@ none
 
 ## Unverified
 
-- 全部規則來自後端 2026-12-17 的設計文件與程式，前端尚無程式；F0 起依實作核對，後端行為改變時以後端契約為準更新本文件。
+- 全部規則來自後端 2026-12-17 的設計文件與程式。F0.3 已在 `src/shared/api` 實作錯誤、session 事件、冪等鍵與重試的處理（單元測試以假的 fetch 驗證）；與真實後端的端對端核對在 F0.6，其餘規則在對應功能實作時核對，後端行為改變時以後端契約為準更新本文件。
 - 後端如何表示「超過每帳號 10 條連線」（拒絕握手或以哪個關閉碼關閉）不在契約中，F2.1 實測後補上。

@@ -1,0 +1,20 @@
+import { apiBaseUrlFrom, createApiClient } from './client';
+import { emitSessionEvent } from './session-events';
+
+/** 全站唯一的 API client；各功能只透過它呼叫後端。 */
+export const api = createApiClient({
+  baseUrl: apiBaseUrlFrom(import.meta.env),
+  emitSession: emitSessionEvent,
+});
+
+export { asBackgroundWrite, withoutSessionEvents, type ApiClient } from './client';
+export { ApiError, isRetryable, NetworkError, type ErrorCode, type ProblemField } from './errors';
+export { keepsIdempotencyKey, useIdempotencyKey } from './idempotency';
+export { errorMessage } from './messages';
+export { createQueryClient } from './query-client';
+export {
+  notifySessionChanged,
+  onSessionEvent,
+  type SessionListener,
+  type SessionReason,
+} from './session-events';

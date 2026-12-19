@@ -65,7 +65,7 @@ doc_type: module
 
 - 各功能 `rules.ts`：flows 文件中該〔共用〕規則的**每一個例子**都是一個測試案例，含邊界與 `null`。
 - 各功能 `events.ts`：每種事件讓哪些查詢鍵失效；例外直接寫快取的事件（`chat.message_created`）的去重與寫入。
-- `src/shared/api`：problem+json 轉 `ApiError`；session 事件分類（多個讀取同時回 401 `ACCESS_SESSION_REQUIRED` 只讓 `/me` 失效一次、只重建一次 WebSocket；讀取回 401 但錯誤碼不同時不發事件；使用者觸發的寫入回 401 `ACCESS_SESSION_REQUIRED` 才開登入對話框；寫入回 401 但錯誤碼不同（例如登入失敗）時不發事件、不開對話框；帶背景選項的寫入回 401 `ACCESS_SESSION_REQUIRED` 只發 `changed`，錯誤碼不同時不發事件；`GET /me` 回 401 轉為 `null` 不發事件）；讀取重試（4xx 不重試，只有 5xx 與網路錯誤重試）；`Idempotency-Key` 重送沿用同一把；`BroadcastChannel` 只傳變更訊號。
+- `src/shared/api`：problem+json 轉 `ApiError`；session 事件分類（多個讀取同時回 401 `ACCESS_SESSION_REQUIRED` 只讓 `/me` 失效一次、只重建一次 WebSocket；讀取回 401 但錯誤碼不同時不發事件；使用者觸發的寫入回 401 `ACCESS_SESSION_REQUIRED` 才開登入對話框；寫入回 401 但錯誤碼不同（例如登入失敗）時不發事件、不開對話框；帶背景選項的寫入回 401 `ACCESS_SESSION_REQUIRED` 只發 `changed`，錯誤碼不同時不發事件；`GET /me` 回 401 轉為 `null` 不發事件）；讀取重試（4xx 不重試，只有 5xx 與網路錯誤重試）；`Idempotency-Key` 在網路失敗（含取消）、不是重放的 5xx 與 429、401 `ACCESS_SESSION_REQUIRED`、409 `REQUEST_IN_PROGRESS` 後沿用同一把，成功、其他 4xx 與重放的錯誤後換新；`BroadcastChannel` 只傳變更訊號。
 - `src/shared/realtime`（以手寫假 WebSocket）：房間引用計數訂閱與退訂、`ref` 與 `ack` 對應、退避重連、關閉碼 4401／4429／1013／1009、`system.resync` 後重新訂閱並讓查詢失效、`subscription.revoked` 的 `room`／`rooms`／`room_prefixes`。
 - `src/shared/text`：XSS 樣本（`<script>`、事件屬性、`javascript:` 連結、SVG）被清除；只保留後端白名單標籤；Markdown 連結只放行 `http:`、`https:`；原始 HTML 不渲染。
 - `src/shared/time`：`Asia/Taipei` 換日邊界（UTC 15:59 與 16:00）、週起始、輸入轉 ISO 8601 帶 `+08:00`，不受執行環境時區影響（測試以不同 `TZ` 執行）。

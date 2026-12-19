@@ -19,7 +19,9 @@
     "check": "pnpm contract:check && pnpm format:check && pnpm build && pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.8",
     "@tanstack/react-router": "^1.171.0",
+    "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

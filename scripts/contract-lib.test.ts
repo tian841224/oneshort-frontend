@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   collectContractErrors,
+  syncedSource,
   compareGenerated,
   parseSource,
   rawContractUrl,
@@ -95,18 +96,28 @@ describe('parseSource', () => {
     expect(() => parseSource(JSON.stringify({ ...source, commit: 'develop' }))).toThrow('commit');
   });
 
-  it('repository 不是 owner/name 格式時拒絕', () => {
-    expect(() => parseSource(JSON.stringify({ ...source, repository: '../evil' }))).toThrow(
-      'repository',
+  it('repository 不是本專案的後端 repo 時拒絕', () => {
+    expect(() =>
+      parseSource(JSON.stringify({ ...source, repository: 'someone/oneshort-backend' })),
+    ).toThrow('repository');
+  });
+
+  it('path 不是後端的契約檔時拒絕', () => {
+    expect(() => parseSource(JSON.stringify({ ...source, path: 'api/other.json' }))).toThrow(
+      'path',
     );
   });
 });
 
 describe('rawContractUrl', () => {
   it('組出指定 commit 的原始檔網址', () => {
-    expect(rawContractUrl(source, commit)).toBe(
+    expect(rawContractUrl(commit)).toBe(
       `https://raw.githubusercontent.com/tian841224/oneshort-backend/${commit}/api/openapi.json`,
     );
+  });
+
+  it('commit 不是 40 碼十六進位時拒絕', () => {
+    expect(() => rawContractUrl('develop')).toThrow('commit');
   });
 });
 
@@ -114,7 +125,7 @@ describe('resolveCommit', () => {
   it('把分支名稱解析成完整 commit', async () => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ sha: commit }));
 
-    await expect(resolveCommit(source.repository, 'develop', fetchFn)).resolves.toBe(commit);
+    await expect(resolveCommit('develop', fetchFn)).resolves.toBe(commit);
     expect(fetchFn).toHaveBeenCalledWith(
       'https://api.github.com/repos/tian841224/oneshort-backend/commits/develop',
       expect.anything(),
@@ -124,13 +135,13 @@ describe('resolveCommit', () => {
   it('GitHub 回應失敗時拋出錯誤', async () => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}, 404));
 
-    await expect(resolveCommit(source.repository, 'nope', fetchFn)).rejects.toThrow('404');
+    await expect(resolveCommit('nope', fetchFn)).rejects.toThrow('404');
   });
 
   it('回應的 sha 不是完整 commit 時拋出錯誤', async () => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ sha: 'abc' }));
 
-    await expect(resolveCommit(source.repository, 'develop', fetchFn)).rejects.toThrow('commit');
+    await expect(resolveCommit('develop', fetchFn)).rejects.toThrow('commit');
   });
 });
 
@@ -170,5 +181,27 @@ describe('collectContractErrors', () => {
     });
     expect(errors).toHaveLength(2);
     expect(errors[0]).toContain('pnpm contract:sync');
+  });
+});
+
+describe('syncedSource', () => {
+  const sha256 = 'a'.repeat(64);
+  const newCommit = 'b'.repeat(40);
+
+  it('沒有指定版本時以 develop 解析，不沿用 source.json 的 ref', () => {
+    const result = syncedSource({ ...source, ref: 'feature-x' }, undefined);
+    expect(result.ref).toBe('develop');
+    expect(result.record(newCommit, sha256)).toEqual({
+      ...source,
+      ref: 'develop',
+      commit: newCommit,
+      sha256,
+    });
+  });
+
+  it('指定 commit 時以它解析，並寫回同一個值', () => {
+    const result = syncedSource(source, '7db6073');
+    expect(result.ref).toBe('7db6073');
+    expect(result.record(newCommit, sha256).ref).toBe('7db6073');
   });
 });

@@ -16,7 +16,7 @@ doc_type: decision
 
 ## Decision
 
-- 以同步腳本依 `src/contract/source.json` 指定的後端 commit 下載 `api/openapi.json`，存成 `src/contract/openapi.json`，再用 openapi-typescript 產生型別到 `src/contract/openapi.gen.ts`；契約快照、來源紀錄與產生的型別都提交在本 repo，禁止手改。
+- 以同步腳本下載後端 `api/openapi.json`（預設 `develop` 的最新 commit，或指定的 commit），後端 repo 與契約路徑固定在腳本內，`src/contract/source.json` 只記錄來源，存成 `src/contract/openapi.json`，再用 openapi-typescript 產生型別到 `src/contract/openapi.gen.ts`；契約快照、來源紀錄與產生的型別都提交在本 repo，禁止手改。
 - 以 openapi-fetch 建立唯一的 API client（`src/shared/api`），依路徑與方法自動帶入請求、回應型別；`credentials: 'include'` 設在 client。
 - 即時事件型別使用 `RealtimeEvent`，依 `type` 縮小為單一事件；WebSocket 操作與回覆使用契約中的協定 schema；錯誤碼使用 `ErrorCode` 列舉。
 - 契約中標 `x-oneshort-dev: true` 的開發用路由只在端對端測試中呼叫。

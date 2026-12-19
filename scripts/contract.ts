@@ -15,6 +15,7 @@ import {
   rawContractUrl,
   resolveCommit,
   sha256Lf,
+  syncedSource,
 } from './contract-lib.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -44,14 +45,15 @@ async function generateRouteTree(): Promise<string> {
   }
 }
 
-async function sync(ref: string | undefined) {
+async function sync(requestedRef: string | undefined) {
   const source = parseSource(await readFile(SOURCE, 'utf8'), { requireSha256: false });
-  const commit = await resolveCommit(source.repository, ref ?? source.ref);
-  const openapiText = await downloadContract(rawContractUrl(source, commit));
+  const next = syncedSource(source, requestedRef);
+  const commit = await resolveCommit(next.ref);
+  const openapiText = await downloadContract(rawContractUrl(commit));
   const types = await generateTypes(openapiText);
 
   await writeFile(SNAPSHOT, openapiText);
-  await writeFile(SOURCE, formatSource({ ...source, commit, sha256: sha256Lf(openapiText) }));
+  await writeFile(SOURCE, formatSource(next.record(commit, sha256Lf(openapiText))));
   await writeFile(TYPES, types);
   console.log(`已同步後端 ${source.repository}@${commit}`);
 }

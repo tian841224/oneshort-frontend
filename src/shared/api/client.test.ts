@@ -70,11 +70,11 @@ describe('createApiClient', () => {
     const { client, requests } = setup(() => json(200, {}));
 
     await client.POST('/auth/logout', {
-      params: { header: { 'Idempotency-Key': '6f1c2c8e-1f7b-4c5d-9a3e-2b8d7c6e5f4a' } },
+      params: { header: { 'Idempotency-Key': '00000000-0000-4000-8000-000000000001' } },
     });
 
     expect(requests[0]?.headers.get('Idempotency-Key')).toBe(
-      '6f1c2c8e-1f7b-4c5d-9a3e-2b8d7c6e5f4a',
+      '00000000-0000-4000-8000-000000000001',
     );
   });
 

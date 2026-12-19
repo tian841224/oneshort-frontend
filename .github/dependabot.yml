@@ -1,6 +1,5 @@
 version: 2
 updates:
-  # npm（pnpm）在 repo 有 package.json 後加入；沒有 manifest 時 Dependabot 會回報錯誤。
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop
@@ -8,7 +7,24 @@ updates:
       interval: weekly
     groups:
       actions:
-        patterns: ["*"]
+        patterns: ['*']
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # npm 生態系也讀 pnpm-lock.yaml。小版與修補合成一個 PR，大版各自開 PR。
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint 只支援 TypeScript < 6.1；支援新版後移除這條。
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
     commit-message:
       prefix: chore
       include: scope

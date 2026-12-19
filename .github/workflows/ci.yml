@@ -71,6 +71,23 @@ jobs:
           min-severity: high
           persona: regular
 
+  audit:
+    name: pnpm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+
+      # pnpm 依專案規定使用最新版，不固定版本；audit 只讀 pnpm-lock.yaml，不需要安裝依賴。
+      - name: pnpm audit (high and above)
+        run: npx --yes pnpm@latest audit --audit-level high
+
   dependency-review:
     name: Dependency review
     if: github.event_name == 'pull_request'

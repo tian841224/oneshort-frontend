@@ -1,0 +1,8 @@
+# 本機 agent 工作階段的 worktree 不屬於本分支。
+.claude/
+# 文件與 agent 指令以人工排版為準，不交給 Prettier。
+*.md
+# 產生碼與鎖定檔不手改。
+src/contract/
+src/routeTree.gen.ts
+pnpm-lock.yaml

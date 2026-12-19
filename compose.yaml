@@ -10,7 +10,7 @@ services:
     # 容器沒有 TTY，pnpm 升級後需要重建 node_modules 時不詢問，直接重裝。
     command: sh -c "npm install -g pnpm@latest && pnpm install --store-dir /app/node_modules/.pnpm-store --config.confirm-modules-purge=false && pnpm dev --host 0.0.0.0"
     ports:
-      - "127.0.0.1:3000:3000"
+      - '127.0.0.1:3000:3000'
     env_file:
       - path: .env.local
         required: false

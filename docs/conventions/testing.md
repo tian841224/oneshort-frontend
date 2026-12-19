@@ -26,14 +26,16 @@ doc_type: module
 
 ## Entrypoints
 
-指令於 F0.1、F0.6 建立，名稱以此為準：
+`pnpm check`、`pnpm test`、`pnpm test:watch` 已於 F0.1 建立，端對端指令於 F0.6 建立，名稱以此為準：
 
 | 指令 | 內容 | 何時跑 |
 |---|---|---|
 | `pnpm check` | ESLint、Prettier 檢查、`tsc --noEmit`、契約一致性、產生碼一致、Vitest（單元＋元件，含覆蓋率門檻）、`vite build`、建置大小檢查 | 每次推送前；AI PR 自動修正的驗證 |
-| `pnpm test <路徑或名稱>` | 只跑指定的 Vitest 測試（watch 模式用 `pnpm test --watch`） | 開發中 |
+| `pnpm test <路徑或名稱>` | 只跑一次指定的 Vitest 測試；開發中持續跑用 `pnpm test:watch` | 開發中 |
 | `pnpm test:e2e` | 全部 Playwright 測試，三種裝置 | 依下方改動對照表；CI 每個 PR |
 | `pnpm test:e2e --grep <標籤>` | 只跑某標籤（`@smoke`、`@realtime`、`@<功能>`）的端對端測試 | 依下方改動對照表 |
+
+`pnpm check` 目前依序跑 Prettier 檢查、`vite build`、ESLint、`tsc --noEmit`、Vitest。`vite build` 排在 ESLint 與型別檢查之前，因為兩者都依賴路由樹的型別，路由外掛建置時會先重新產生 `src/routeTree.gen.ts`。契約一致性與產生碼一致在 F0.2 加入，覆蓋率門檻與建置大小檢查在 F0.6 加入。
 
 端對端測試需要本機後端：在後端 repo 依序執行 `make db-start`、`make migrate`、`make run`（`http://localhost:8080`）。前端由 Playwright 的 `webServer` 建置後以 `vite preview` 啟動在 `http://localhost:3000`（後端本機唯一允許的來源）；建置時由 `webServer` 的 `env` 設定 `VITE_API_BASE_URL=http://localhost:8080/api/v3`、`VITE_WS_URL=ws://localhost:8080/ws`，本機與 CI 相同，不依賴 `.env.local`。
 
@@ -123,11 +125,11 @@ doc_type: module
 
 | 時機 | 跑什麼 | 指令 |
 |---|---|---|
-| 寫程式當下 | 編輯器即時的型別與 lint；正在改的單元與元件測試 | `pnpm test --watch` |
+| 寫程式當下 | 編輯器即時的型別與 lint；正在改的單元與元件測試 | `pnpm test:watch` |
 | 完成一小步、commit 前 | 這次改到的單元與元件測試 | `pnpm test <路徑>` |
 | 完成一個任務、推送前 | 靜態檢查、全部單元與元件、建置與大小檢查，加上改動對照表要求的端對端標籤 | `pnpm check`、`pnpm test:e2e --grep <標籤>` |
 | 改到共用底層（`src/shared/api`、`src/shared/ui`、契約、依賴、`vercel.json`、建置設定） | 同上，端對端改跑全部 | `pnpm check`、`pnpm test:e2e` |
-| 每次推送到 PR | CI 的資安掃描（gitleaks、dependency review、workflow lint、CodeQL）、`check`、`e2e`（三種裝置、axe、CSP 違規偵測）、AI PR 審查 | 自動 |
+| 每次推送到 PR | CI 的資安掃描（gitleaks、dependency review、`pnpm audit`、workflow lint、CodeQL）、`check`、`e2e`（三種裝置、axe、CSP 違規偵測）、AI PR 審查 | 自動 |
 | 合併到 `develop` 後 | CI 對合併結果再跑一次 | 自動 |
 | `develop` → `demo` 部署後 | 在 Demo 核對回應標頭，手動走一次主要流程 | 手動 |
 | `develop` → `master` 發版前 | CI 全綠，且已在 Demo 驗證過 | — |
@@ -152,7 +154,7 @@ doc_type: module
 
 1. `check` job：`pnpm check`（靜態檢查、契約一致性、單元與元件測試含覆蓋率、建置與大小檢查）。契約一致性不需要後端 repo 權杖，見 [contract-from-backend-openapi](../decisions/contract-from-backend-openapi.md)。
 2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 後端 repo，以後端的 `deploy/compose.local.yaml` 起資料庫、執行 migrate 後啟動後端，再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）；失敗時上傳 Playwright 報告與 trace。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
-3. 資安檢查（`ci.yml` 的 `gitleaks`、`Workflow lint`、`Dependency review`，以及 `codeql.yml`）見 [security](security.md) 的「供應鏈與 CI 檢查」；F0.0 已建立，`pnpm audit` 於 F0.1 補上。
+3. 資安檢查（`ci.yml` 的 `gitleaks`、`Workflow lint`、`Dependency review`、`pnpm audit`，以及 `codeql.yml`）見 [security](security.md) 的「供應鏈與 CI 檢查」；F0.0 建立，`pnpm audit` 於 F0.1 補上。
 
 另有 AI PR 審查：`.github/workflows/ai-pr.yml` 呼叫共用流程 `tian841224/ai-pr-workflow`（固定完整 SHA），負責 Claude PR 審查、自動修正、逐項開 Issue、自動合併與分支清理。它**不是**必過檢查，不列入分支保護；審查 verdict 為 pass 時才啟用 auto-merge，且自動合併前會先等 `develop` 的必要檢查全部通過；它不取代本機 `/security-review`。自動修正由 `oneshort-autofix[bot]` 推送，例外規則見 `AGENTS.md` §6、§7。
 
@@ -180,6 +182,6 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 
 ## Unverified
 
-- 尚無程式；CI 已有 AI PR 審查與資安掃描（`ci.yml`、`codeql.yml`），`develop` 已設定 ruleset 與現有資安掃描為必要檢查，`check`、`e2e` 尚未建立，也還不是必要檢查。上列指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定於 F0.1、F0.6 建立後依實作核對。
+- F0.1 已建立專案骨架與 `pnpm check`，只有首頁路由的元件測試。CI 已有 AI PR 審查與資安掃描（`ci.yml`、`codeql.yml`），`develop` 已設定 ruleset 與現有資安掃描為必要檢查；`check`、`e2e` job 尚未建立，也還不是必要檢查（F0.7）。`pnpm audit` job 與 CodeQL `javascript-typescript` 是否設為必要檢查由擁有者在 ruleset 決定。端對端指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定於 F0.6 建立後依實作核對。
 - 種子資料：後端已提供建立 catalog 的 `seed-catalog` 與建立示範資料的 `seed` 子指令（`seed` 只允許在 local 與 demo 環境執行；2026-12-19 依後端 `develop` 的 `ea9b3ef` 核對）。F0.6 依後端 repo 的說明確認端對端測試環境的初始化步驟，並寫進 [local](../../.agents/skills/local/SKILL.md)；端對端測試不自行寫入資料庫。
 - 後端 repo 目前公開，CI 取得後端不需權杖；若改為私有，Dependabot 開的 PR 在 GitHub Actions 無法讀取一般 repo Secrets，須一併處理（例如 Dependabot secrets 或調整觸發條件）。

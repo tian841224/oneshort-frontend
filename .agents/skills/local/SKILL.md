@@ -23,8 +23,9 @@ description: "在本機啟動前端開發環境（本機 Node 或 Docker）、�
 
 指令與何時要跑，依 [docs/conventions/testing.md](../../../docs/conventions/testing.md) 的時機對照表與改動對照表：
 
-- `pnpm test --watch`：開發中持續跑單元與元件測試。
+- `pnpm test:watch`：開發中持續跑單元與元件測試。
 - `pnpm check`：推送前的完整檢查。
+- 本機 Node 低於最新 LTS（例如 jsdom 等依賴要求的版本）時，在容器內跑一次檢查：`docker compose run --rm -T web sh -c "npm install -g pnpm@latest && pnpm install --frozen-lockfile --store-dir /app/node_modules/.pnpm-store --config.confirm-modules-purge=false && pnpm check"`。
 - `pnpm test:e2e`、`pnpm test:e2e --grep <標籤>`：端對端測試，需要本機後端已啟動。
 
 ## 常見問題

@@ -21,7 +21,7 @@ doc_type: flow
 
 ## Business rules
 
-- 〔後端〕系統公告是最多 4000 字的 Markdown 原文 → 前端以不允許原始 HTML 的方式渲染（react-markdown 不加 `rehype-raw`），連結只允許 `http:`、`https:`。
+- 〔後端〕系統公告是最多 4000 字的 Markdown 原文 → 前端以不允許原始 HTML 的方式渲染（react-markdown 不加 `rehype-raw`），連結只允許 `http:`、`https:`；公告不放圖片：`![替代文字](網址)` 不產生 `<img>`，只顯示替代文字（CSP `img-src` 只放行後端網域，規則見 [security](../conventions/security.md)）。
 - 〔後端〕公告列表的順序 → 依後端回傳順序顯示，不依 `pinned` 重新分組或排序。
 - 〔前端〕送出問題回報前 → 明確提醒使用者勿在標題或描述填寫個人資料。
 - 〔前端〕非管理員（含未登入、訪客與一般會員）進入 `/admin/*` → 顯示 404，不顯示後台導覽入口；實際權限仍以後端（路由的 `x-access: admin`）為準。

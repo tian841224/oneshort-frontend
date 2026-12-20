@@ -30,21 +30,21 @@ none
 
 **CSP（內容安全政策）**
 
-- 站台禁止 inline script（`script-src` 不加 `'unsafe-inline'` 與 `'unsafe-eval'`）、`connect-src` 只允許後端網域、`img-src` 允許公會圖示的 `https:` 來源。
+- 站台禁止 inline script（`script-src` 不加 `'unsafe-inline'` 與 `'unsafe-eval'`）、`connect-src` 與 `img-src` 只允許後端網域（頭像與公會圖示都由後端代理提供）。
 - 2026-12-18 定案為純靜態 SPA（[decisions/spa-vite-tanstack-router](../decisions/spa-vite-tanstack-router.md)）：建置產物不含框架 inline script，不需動態 nonce，直接於 `vercel.json` 設定靜態 `Content-Security-Policy` 標頭。主題偏好防閃爍初始化改用同源外部靜態腳本（如 `public/theme-init.js`），不寫 inline `<script>`，並以 `try/catch` 與白名單驗證 `localStorage` 值。
-- 政策：`default-src 'self'`；`script-src 'self'`；`style-src 'self'`；`font-src 'self'`；`connect-src 'self'`、後端的 `https://` 與 `wss://` 網域，F6 起加上 Faro 收集端；`img-src 'self' https: data: blob:`；`object-src 'none'`；`base-uri 'self'`；`form-action 'self'`；`frame-ancestors 'none'`。
+- 政策：`default-src 'self'`；`script-src 'self'`；`style-src 'self'`；`font-src 'self'`；`connect-src 'self'`、後端的 `https://` 與 `wss://` 網域，F6 起加上 Faro 收集端；`img-src 'self'`、後端的 `https://` 網域、`data:`、`blob:`；`object-src 'none'`；`base-uri 'self'`；`form-action 'self'`；`frame-ancestors 'none'`。
 - `style-src` 不加 `'unsafe-inline'`。React 以 `style` 屬性設定的樣式走 CSSOM，不受 CSP 限制；會動態插入 `<style>` 元素的套件（例如 shadcn/ui 帶入的 toast、Drawer 元件）在 F0.4 實測，被擋時改用該套件不插入樣式的設定並把樣式移進建置產生的 CSS，仍不行才寫決策文件評估放寬範圍。
 - 字型只用系統字型或自架的同源字型檔（`font-src 'self'`），不從第三方字型 CDN 載入；目前全站使用自架的 Noto Sans TC（[web-font-noto-sans-tc](../decisions/web-font-noto-sans-tc.md)），新增其他網頁字型前先寫決策文件。
-- 每個環境的 `connect-src` 只列自己的後端網域，與後端「每個環境只列自己的前端網域」對稱。`vercel.json` 的 `headers` 以 Host 條件區分：`has` 正式網域的規則列正式後端；`missing` 正式網域的規則（Demo 與其他預覽）列 Demo 後端。兩條規則互斥，不依套用順序決定。
+- 每個環境的 `connect-src` 與 `img-src` 只列自己的後端網域，與後端「每個環境只列自己的前端網域」對稱。`vercel.json` 的 `headers` 以 Host 條件區分：`has` 正式網域的規則列正式後端；`missing` 正式網域的規則（Demo 與其他預覽）列 Demo 後端。兩條規則互斥，不依套用順序決定。
 
 **HTML 與 Markdown**
 
 - 只有後端 `_html` 結尾的欄位（公會描述、公會公告、公會聊天）可以用 HTML 渲染，且只經 `src/shared/text` 的 DOMPurify 元件；其他欄位一律以文字節點渲染。
-- 系統公告的 Markdown 關閉原始 HTML（react-markdown 不加 `rehype-raw`）。
+- 系統公告的 Markdown 關閉原始 HTML（react-markdown 不加 `rehype-raw`），也不渲染圖片：公告不放圖片，`![替代文字](網址)` 不產生 `<img>`，只顯示替代文字（react-markdown 以 `components={{ img: ({ alt }) => alt ?? null }}` 改寫圖片元素；不要用 `disallowedElements` 搭配 `unwrapDisallowed`，圖片節點沒有子節點，替代文字會一起消失）。`img-src` 只放行後端網域，外部圖片本來就會被擋下並觸發 CSP 違規。
 
 **網址與連結**
 
-- 使用者提供的網址（公會圖示，之後的角色頭像）只能放進 `<img src>`，不能放進 `href`、`window.location` 或任何導向；`<img>` 一律加 `referrerpolicy="no-referrer"`。`img-src https:` 代表瀏覽這些圖片時，使用者的 IP 會被圖片主機看到，這是接受使用者自訂圖片網址的取捨。後端已改由代理路由（`GET /characters/{characterId}/avatar`、`GET /guilds/{guildId}/icon`）與 `POST /media/previews` 提供驗證過的圖片，前端不再直接載入使用者網址；是否因此收緊 `img-src` 待決定（Roadmap `FQ10`）。
+- 使用者提供的圖片網址（角色頭像 `avatar_url`、公會圖示 `icon_url`）不直接放進 `<img src>`、`href`、`window.location` 或任何導向：顯示一律走後端代理（`GET /characters/{characterId}/avatar`、`GET /guilds/{guildId}/icon`），預覽走 `POST /media/previews` 並轉成 `blob:` 網址；`<img>` 一律加 `referrerpolicy="no-referrer"`。`img-src` 只放行後端網域，圖床看不到使用者的 IP，誤把使用者網址放進 `<img>` 時也會被瀏覽器擋下（2026-12-20 擁有者決定，原 Roadmap `FQ10`）。
 - 網址的搜尋參數是不可信輸入：每個用到搜尋參數的路由以 `validateSearch` 搭配 Valibot schema 驗證，無效值改用預設值，不把未驗證的值傳給 API 或渲染。
 - Markdown 的連結只允許 `http:`、`https:`：react-markdown 的 `urlTransform` 改用只放行這兩種協定的版本（預設會放行 `mailto:` 等其他協定與相對網址）。
 - 開新分頁的外部連結一律加 `rel="noopener noreferrer"`。

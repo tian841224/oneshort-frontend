@@ -65,7 +65,7 @@ none
 - **瀏覽器支援**：以 Vite 預設的 `build.target` 為準，手機優先，必測 iOS Safari 與 Android Chrome 的最新兩個大版本。Vite 8 的預設值是 Baseline Widely Available，最低版本為 Chrome 111、Edge 111、Firefox 114、Safari 16.4、iOS Safari 16.4；升級 Vite 大版本時重新核對。
 - **TypeScript 版本**：鎖在 6.0.x（`~6.0.3`）。TypeScript 7 已發布，但 typescript-eslint 只支援 TypeScript < 6.1；Dependabot 已設定忽略 6.1 以上的版本，typescript-eslint 支援新版後再升級並移除該設定。
 - **時間**：`Asia/Taipei` 固定 UTC+8、沒有夏令時間；輸入的遊戲時間換算成 ISO 8601 時一律帶 `+08:00`，不依瀏覽器時區。
-- **Markdown**：react-markdown 預設把 Markdown 中的原始 HTML 轉成純文字顯示；不加 `rehype-raw`。連結只允許 `http:`、`https:`，`urlTransform` 依 [security](security.md) 改用只放行這兩種協定的版本。
+- **Markdown**：react-markdown 預設把 Markdown 中的原始 HTML 轉成純文字顯示；不加 `rehype-raw`。連結只允許 `http:`、`https:`，`urlTransform` 依 [security](security.md) 改用只放行這兩種協定的版本。圖片不產生 `<img>`，只顯示替代文字（做法見 [security](security.md)）。
 - **HTML**：公會 `body_html` 只經 `src/shared/text` 的元件以 DOMPurify 清洗後顯示，允許的標籤不超過後端白名單。
 - **富文字編輯器**：Tiptap 只啟用後端 HTML 白名單內的格式，送出的內容仍以後端清洗結果為準。
 - **圖示**：只用 lucide-react，不混用其他圖示套件。

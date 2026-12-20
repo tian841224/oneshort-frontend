@@ -25,8 +25,9 @@ doc_type: flow
 - 〔前端〕點公會公告的箭頭 → 就地展開或收合，不跳轉頁面。
 - 〔後端〕公會描述、公告與聊天的 `body_html` 已由後端白名單清洗 → 前端仍只經 `src/shared/text` 的 DOMPurify 元件顯示；Tiptap 只啟用後端白名單內的格式。
 - 〔後端〕被降職、離會、公會解散或訂閱被收回 → 失去幹部權限；前端收到 `guild.member_role_changed`、`guild.member_left`、`guild.disbanded` 或 `subscription.revoked` 時，立即移除幹部入口並退出受限畫面（入會審核、配對管理）。
-- 〔後端〕公會圖示只接受公開 HTTPS 圖片直連，單張上限 512 KB（524,288 位元組）→ 不符時後端拒絕儲存並回錯誤碼（待 `OS-37`）。前端不自行下載圖片檢查大小。
-- 〔前端〕公會圖示顯示 → 等比例填滿並置中裁切，公會首頁桌機 76 × 76 px、手機 46 × 46 px；網址只放進 `<img src>`，加 `referrerpolicy="no-referrer"`。
+- 〔後端〕公會圖示 `icon_url` 只接受 HTTPS 圖片直連，最多 512 字，傳 `null` 清除。儲存前後端實際讀取圖片，錯誤碼與預覽方式同[角色頭像](characters.md)（`MEDIA_IMAGE_TOO_LARGE`、`MEDIA_IMAGE_UNREADABLE`、`POST /media/previews`）。前端不自行下載圖片檢查大小（`OS-42`）。
+- 〔前端〕公會圖示顯示 → 一律請求後端代理 `GET /guilds/{guildId}/icon`，不直接載入 `icon_url`；等比例填滿並置中裁切，公會首頁桌機 76 × 76 px、手機 46 × 46 px，`<img>` 加 `referrerpolicy="no-referrer"`。404 `MEDIA_IMAGE_NOT_AVAILABLE` 時顯示預設會徽。後端已決定加上圖片版本欄位（沒有圖示為 `null`，前端不發請求），實作後改用該欄位。
+- 〔共用〕公會描述與公告的原文長度 → 依契約，描述原文最多 4000 字、公告內文原文最多 20000 字，超過時即時提示並停用儲存；清理後的可見文字（描述最多 2000 字、公告 1–10000 字）由後端判斷。例子：描述原文 4001 字 → 提示「描述過長」；公告原文 20000 字 → 可送出，若清理後可見文字超過 10000 字，依後端錯誤標示。
 
 ## Failure modes
 

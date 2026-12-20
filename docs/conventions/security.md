@@ -44,7 +44,7 @@ none
 
 **網址與連結**
 
-- 使用者提供的網址（公會圖示，之後的角色頭像）只能放進 `<img src>`，不能放進 `href`、`window.location` 或任何導向；`<img>` 一律加 `referrerpolicy="no-referrer"`。`img-src https:` 代表瀏覽這些圖片時，使用者的 IP 會被圖片主機看到，這是接受使用者自訂圖片網址的取捨；若日後要消除，改由後端代理或轉存圖片，不在前端處理。
+- 使用者提供的網址（公會圖示，之後的角色頭像）只能放進 `<img src>`，不能放進 `href`、`window.location` 或任何導向；`<img>` 一律加 `referrerpolicy="no-referrer"`。`img-src https:` 代表瀏覽這些圖片時，使用者的 IP 會被圖片主機看到，這是接受使用者自訂圖片網址的取捨。後端已改由代理路由（`GET /characters/{characterId}/avatar`、`GET /guilds/{guildId}/icon`）與 `POST /media/previews` 提供驗證過的圖片，前端不再直接載入使用者網址；是否因此收緊 `img-src` 待決定（Roadmap `FQ10`）。
 - 網址的搜尋參數是不可信輸入：每個用到搜尋參數的路由以 `validateSearch` 搭配 Valibot schema 驗證，無效值改用預設值，不把未驗證的值傳給 API 或渲染。
 - Markdown 的連結只允許 `http:`、`https:`：react-markdown 的 `urlTransform` 改用只放行這兩種協定的版本（預設會放行 `mailto:` 等其他協定與相對網址）。
 - 開新分頁的外部連結一律加 `rel="noopener noreferrer"`。

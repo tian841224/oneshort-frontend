@@ -24,7 +24,7 @@ doc_type: module
 | 密碼與看房 | `POST /parties/{partyId}/password-checks`、`PUT`／`DELETE /parties/{partyId}/visitors/me` | 進房的 operationId 仍為 `partyEnterQuickParty`，適用範圍見 [party-join](../flows/party-join.md) |
 | 申請與成員 | `GET`／`POST /parties/{partyId}/applications`、`PATCH`／`DELETE /parties/{partyId}/applications/{applicationId}`、`POST /parties/{partyId}/members`、`DELETE /parties/{partyId}/members/me`、`DELETE /parties/{partyId}/members/{memberId}` | — |
 | 狀態與個人 | `POST /parties/{partyId}/liveness`、`GET /me/applications`、`GET /me/party-history` | — |
-| 即時事件 | `parties.changed`、`party.updated`、`party.status_changed`、`party.closed`、`party.member_joined`、`party.member_left`、`party.application_created`、`party.application_cancelled`、`party.idle_warning`、`subscription.revoked` | 訂閱 `parties:public`、`party:{id}` |
+| 即時事件 | `parties.changed`、`party.updated`、`party.closed`、`party.member_joined`、`party.member_left`、`party.application_created`、`party.application_cancelled`、`party.idle_warning`、`subscription.revoked` | 訂閱 `parties:public`、`party:{id}` |
 
 ## Flow
 
@@ -46,10 +46,10 @@ doc_type: module
 
 | Roadmap | 內容 | YouTrack | 後端相依 |
 |---|---|---|---|
-| F3.1 | 大廳列表、篩選、預覽、`parties.changed` 節流、跨房快速加入 | `OS-1`、`OS-2`、`OS-22` | `OS-25`（已完成）、`OS-32`（已完成） |
+| F3.1 | 大廳列表、篩選、預覽、`parties.changed` 節流、跨房快速加入 | `OS-1`、`OS-2`、`OS-22` | `OS-25`（已完成）、`OS-32`（已完成）、`OS-41`（已完成） |
 | F3.2 | 詳情與 viewer 遮罩、密碼驗證、看房進房與離房 | `OS-5`、`OS-6` | `OS-30`（已實作）、`OS-31`（已實作） |
 | F3.3 | 建房視窗（含設定空位、放入分身） | `OS-4` | `OS-29`（已完成）、`OS-31`（已實作） |
-| F3.4 | 選角入席、申請、審核、取消、直接加入、離隊與踢人 | `OS-5`～`OS-9` | `OS-33`（已實作）、`OS-40`（待補席位條件語意） |
+| F3.4 | 選角入席、申請、審核、取消、直接加入、離隊與踢人 | `OS-5`～`OS-9` | `OS-33`（已實作）、`OS-40`（已完成） |
 | F3.5 | 招募開關、單席／批次條件、整隊編輯與 409 | `OS-8`、`OS-10` | `OS-33`（已實作） |
 | F3.6 | 閒置確認、隱藏、關團、72 小時唯讀詳情 | `OS-11`、`OS-13` | — |
 | F3.7 | 隊聊整合（串接 `messaging`） | `OS-12` | `OS-30`（已實作） |

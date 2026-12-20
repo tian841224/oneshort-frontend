@@ -88,7 +88,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 | `/` | 組隊大廳（所有房間）：房間列表、篩選彈窗、跨房快速加入、在線人數、跑馬燈、最新公告彈窗；桌機右欄即時預覽與大廳聊天 | public | `lobby`、`broadcast`、`parties:public` |
 | `/calendar` | 個人行事曆：彙整已入隊的各公會與一般預約隊伍（共用週曆元件） | session | — |
 | `/parties/$partyId` | 隊伍房間：詳情與 viewer 遮罩、看房／進房、單席招募開關、調整條件彈窗、申請與審核、成員操作（私訊／踢出／移除分身）、閒置確認、關團；右欄切換本房隊聊 | public／session | `party:{id}`、`party:{id}:chat` |
-| `/me` | 帳號設定與安全：PIN、Discord 綁定與解除、帳號合併（角色管理與主題設定另可於原畫面彈窗開啟） | session／member | `account:{id}`（自動） |
+| `/me` | 帳號設定與安全：PIN、Discord 綁定與解除（角色管理與主題設定另可於原畫面彈窗開啟） | session／member | `account:{id}`（自動） |
 | `/me/applications` | 我的申請（卡片內直接取消） | session | — |
 | `/me/parties` | 我的隊伍、參與歷史 | session | — |
 | `/notifications` | 通知中心（全部接收、已讀、刪除、閒置確認） | session | `account:{id}` |

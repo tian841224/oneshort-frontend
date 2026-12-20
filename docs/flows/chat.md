@@ -23,7 +23,9 @@ doc_type: flow
 ## Business rules
 
 - 〔前端〕聊天只用 WebSocket `chat.send` 送出，帶 UUID `client_msg_id` → 送出時先顯示待確認訊息；斷線重送沿用同一個 `client_msg_id`。
-- 〔前端〕收到 `chat.message_created` → 以 `client_msg_id` 去重並直接寫入查詢快取，不重讀 REST；重連或 `system.resync` 後再以 REST 補齊歷史。
+- 〔前端〕收到 `chat.message_created` → 以 `client_msg_id` 去重並直接寫入查詢快取，不重讀 REST；重連或 `system.resync` 後，在隨機延遲 0–5 秒後才以 REST 補齊歷史，避免所有連線同一秒重讀。（後端 `develop` 已於 `523dbfb` 合併，F0.9 同步契約後核對）
+- 〔後端〕只有空白的訊息不儲存也不廣播，只回不含 `data` 的 `ack`，不計入發言頻率 → 前端收到不含 `data` 的 `ack` 時移除該則待確認訊息。（後端 `develop` 已於 `523dbfb` 合併，F0.9 同步契約後核對）
+- 〔共用〕送出前去掉前後空白後為空字串 → 不送出，也不顯示待確認訊息；有其他文字時送出原文。例子：`"   "` → 不送出；`" 嗨 "` → 送出 `" 嗨 "`。
 - 〔後端〕訪客能否在大廳發言 → 以後端錯誤碼為準；前端依錯誤碼引導建立訪客或登入。
 - 〔後端〕[主動進房](party-join.md)後，公開的一般及快速隊伍都支援看房隊聊。開放房或進房時通過密碼驗證 → 有資格的會員與訪客可收發。審核房、隱藏房及公會隊伍僅限在隊者。
 - 〔前端〕`viewer.is_visitor` 只代表看房身分。預覽、單獨驗密碼或送出申請都不開啟隊聊，讀取歷史、訂閱 `party:{id}:chat` 和發言依後端各自的授權結果處理。

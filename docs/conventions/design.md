@@ -98,8 +98,8 @@ doc_type: module
 | F0.4 | 404 頁、離線提示、全站錯誤畫面（`UI-039` 只是大廳讀取失敗） | [ui-quality](ui-quality.md) |
 | F1.2 | 代碼＋PIN 註冊、PIN 錯誤節流倒數（`UI-183` 只有資料錯誤） | [identity-session](../flows/identity-session.md) |
 | F1.3 | Discord 登入回呼頁、登出（`UI-184` 只涵蓋結束訪客）；`guest_ended` 提示列出離開的隊伍與取消的申請（`UI-185` 只寫「訪客身分已結束」） | [identity-session](../flows/identity-session.md) |
-| F1.4 | PIN 更新 | [characters](../flows/characters.md) |
-| F1.5 | Discord 綁定與解除、帳號合併預覽與確認（`UI-014` 只有 Discord 綁定狀態與「管理」入口） | [identity-session](../flows/identity-session.md) |
+| F1.4 | PIN 更新：第一次設定、輸入舊 PIN 變更、變更後導向重新登入；沒有目前角色時引導重新啟用或建立角色；停用最後一個啟用角色前的確認視窗 | [characters](../flows/characters.md)、[identity-session](../flows/identity-session.md) |
+| F1.5 | Discord 綁定與解除、Discord 已被其他帳號綁定的提示（`UI-014` 只有 Discord 綁定狀態與「管理」入口；帳號合併已決定移除，不設計） | [identity-session](../flows/identity-session.md) |
 | F1.6 | 401 登入對話框、403 無權限提示 | [identity-session](../flows/identity-session.md) |
 | F2.2 | 跑馬燈、最新公告彈窗（`UI-001` 只有在線人數） | [system-announcements](../flows/system-announcements.md) |
 | F5.1 | 系統公告列表、問題回報表單 | [system-announcements](../flows/system-announcements.md) |

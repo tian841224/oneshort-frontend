@@ -1,0 +1,104 @@
+:root {
+  color-scheme: dark;
+  --canvas: #191e21;
+  --topbar: #11171a;
+  --nav: #161c1e;
+  --surface: #242b2e;
+  --secondary: #333c3f;
+  --selected: #483222;
+  --live: #263f2a;
+  --divider: #3c4748;
+  --title: #fff6e5;
+  --body: #d4d2c6;
+  --muted: #b1b9b5;
+  --primary: #ff8a32;
+  --on-primary: #341807;
+  --accent: #ffb566;
+  --recruiting: #9ae67b;
+  --notice: #ffdb70;
+  --danger: #ff9280;
+}
+
+:root[data-theme='night'] {
+  color-scheme: dark;
+  --canvas: #101523;
+  --topbar: #0d111e;
+  --nav: #0d111e;
+  --surface: #192132;
+  --secondary: #28354e;
+  --selected: #2c3463;
+  --live: #233e43;
+  --divider: #344460;
+  --title: #f3f6ff;
+  --body: #cad5e9;
+  --muted: #a1b2d2;
+  --primary: #5865f2;
+  --on-primary: #ffffff;
+  --accent: #adb7ff;
+  --recruiting: #70e0c5;
+  --notice: #ffcf87;
+  --danger: #ff9cb2;
+}
+
+:root[data-theme='henesys'] {
+  color-scheme: light;
+  --canvas: #faf3e4;
+  --topbar: #fffdf7;
+  --nav: #fffdf7;
+  --surface: #fffdf7;
+  --secondary: #f0e4cc;
+  --selected: #ffe8cb;
+  --live: #cfdac5;
+  --divider: #e0d1b7;
+  --title: #372d23;
+  --body: #61503e;
+  --muted: #77644e;
+  --primary: #c44b14;
+  --on-primary: #ffffff;
+  --accent: #b34315;
+  --recruiting: #21744a;
+  --notice: #875210;
+  --danger: #ab382b;
+}
+
+:root[data-theme='ellinia'] {
+  color-scheme: dark;
+  --canvas: #101e1b;
+  --topbar: #0b1614;
+  --nav: #0b1614;
+  --surface: #1a2c27;
+  --secondary: #254039;
+  --selected: #4b3423;
+  --live: #274639;
+  --divider: #35534b;
+  --title: #f0f8ed;
+  --body: #c8dcd1;
+  --muted: #a3c6b9;
+  --primary: #ffac63;
+  --on-primary: #35200e;
+  --accent: #ffae70;
+  --recruiting: #83e5b3;
+  --notice: #ffdb85;
+  --danger: #ff9d87;
+}
+
+:root[data-theme='orbis'] {
+  color-scheme: light;
+  --canvas: #ecf4fc;
+  --topbar: #ffffff;
+  --nav: #ffffff;
+  --surface: #ffffff;
+  --secondary: #deebfa;
+  --selected: #dae9ff;
+  --live: #c2d8da;
+  --divider: #c9d9ec;
+  --title: #162a4f;
+  --body: #3c5475;
+  --muted: #526987;
+  --primary: #2362bb;
+  --on-primary: #ffffff;
+  --accent: #2257a5;
+  --recruiting: #196954;
+  --notice: #875000;
+  --danger: #b73a47;
+}

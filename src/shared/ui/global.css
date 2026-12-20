@@ -1,0 +1,72 @@
+@import 'tailwindcss' source('../../');
+@import './theme.css';
+
+@theme static {
+  --spacing: 4px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 15px;
+  --text-base: 16px;
+  --text-xl: 20px;
+  --font-sans:
+    'Noto Sans TC', system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-topbar: var(--topbar);
+  --color-nav: var(--nav);
+  --color-surface: var(--surface);
+  --color-secondary: var(--secondary);
+  --color-selected: var(--selected);
+  --color-live: var(--live);
+  --color-divider: var(--divider);
+  --color-title: var(--title);
+  --color-body: var(--body);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-recruiting: var(--recruiting);
+  --color-notice: var(--notice);
+  --color-danger: var(--danger);
+}
+
+@layer base {
+  :root {
+    --backdrop: rgb(7 11 12 / 68%);
+    --dialog-width: 510px;
+    --topbar-height: 60px;
+    --tab-height: 74px;
+    --sidebar-width: 246px;
+    --panel-width: 392px;
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    background-color: var(--canvas);
+    color: var(--body);
+    font-size: var(--text-base);
+  }
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  button:enabled,
+  a[href] {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none;
+      animation: none;
+    }
+  }
+}

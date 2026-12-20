@@ -75,7 +75,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 - `pnpm check`：靜態檢查、契約一致性、單元與元件測試（含覆蓋率門檻）、建置與大小檢查（覆蓋率門檻與大小檢查於 F0.6 加入）。
 - `pnpm test <路徑>`：只跑指定的單元或元件測試；`pnpm test:watch` 持續跑。
 - `pnpm contract:sync`：同步後端契約並產生型別（`--commit <sha>` 指定後端版本）；`pnpm contract:check` 不連網檢查契約與產生碼一致（已含在 `pnpm check`）。
-- `pnpm test:e2e`（F0.6 建立）：全部端對端測試（需要本機後端，啟動方式見 testing）；`pnpm test:e2e --grep <標籤>` 只跑 `@smoke`、`@realtime` 或 `@<功能>`。
+- `pnpm test:e2e`：執行全部端對端測試。F0.4 的靜態頁面與共用元件不需後端，F0.6 起涉及 API 的測試須先啟動本機後端（見 testing）。`pnpm test:e2e --grep <標籤>` 可依標籤篩選。
 
 ## 6. Git
 

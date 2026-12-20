@@ -26,7 +26,7 @@ description: "在本機啟動前端開發環境（本機 Node 或 Docker）、�
 - `pnpm test:watch`：開發中持續跑單元與元件測試。
 - `pnpm check`：推送前的完整檢查。
 - 本機 Node 低於最新 LTS（例如 jsdom 等依賴要求的版本）時，在容器內跑一次檢查：`docker compose run --rm -T web sh -c "npm install -g pnpm@latest && pnpm install --frozen-lockfile --store-dir /app/node_modules/.pnpm-store --config.confirm-modules-purge=false && pnpm check"`。
-- `pnpm test:e2e`、`pnpm test:e2e --grep <標籤>`：端對端測試，需要本機後端已啟動。
+- `pnpm test:e2e`、`pnpm test:e2e --grep <標籤>`：端對端測試。先安裝 Chromium、WebKit 與系統依賴，見[測試規範](../../../docs/conventions/testing.md)。F0.4 的靜態 UI 測試不需後端，F0.6 起涉及 API 的測試須先啟動本機後端。
 
 ## 常見問題
 

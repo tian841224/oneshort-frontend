@@ -55,10 +55,10 @@ doc_type: module
 - 環境變數只放公開網址，不放任何 token（[security](security.md)）。
 - Windows 本機的文字檔工作副本可能是 CRLF（例如在 `.gitattributes` 加入前就 checkout 的 `src/contract/openapi.json`），契約的 SHA-256 檢查會和 CI 不同；刪除該檔後以 `git checkout -- <路徑>` 重新取出即可恢復成 LF。
 - Vercel 專案設定（擁有者在 Vercel 後台操作）：匯入本 repo，Application Preset 選 Vite，Root Directory `./`，建置設定沿用自動偵測（`pnpm build`、輸出 `dist`）；建立時不填環境變數，建立後於 Settings → Environment Variables 依上表分 Production 與 Preview 設定；Git → Production Branch 設 `master`；Domains 加入正式網域（Production）與 Demo 網域（Preview，Git Branch 填 `demo`），並在 DNS 新增 Vercel 指定的記錄；General → Node.js Version 選最新 LTS；Automatic code and security reviews 不開（已有 AI PR 審查）。`vercel.json` 的 `ignoreCommand`（`test ! -f package.json`）在分支沒有 `package.json` 時以結束碼 0 讓 Vercel 不建置，部署狀態為 Ignored（PR #3 實測：Vercel 留言顯示「Skipped Deployment／Ignored」，不是失敗）；有 `package.json` 後結束碼 1、照常建置。這是 F0 過渡期設定，會覆蓋 Vercel 後台的 Ignored Build Step；`package.json` 進入所有部署分支（`develop`、`demo`、`master`）後於 F0.5 移除。
-- Vercel 透過 `vercel.json` 設定 SPA fallback rewrite（找不到靜態檔的路徑重寫至 `/index.html`）與靜態安全標頭；CSP 的 `connect-src` 與 `X-Robots-Tag` 以 Host 條件區分正式與非正式網域（[security](security.md)）。
+- Vercel 透過 `vercel.json` 設定 SPA fallback rewrite（找不到靜態檔的路徑重寫至 `/index.html`）與靜態安全標頭；CSP 的 `connect-src`、`img-src` 與 `X-Robots-Tag` 以 Host 條件區分正式與非正式網域（[security](security.md)）。
 - Node 用最新 LTS、pnpm 用最新版，不固定（[tech-stack](tech-stack.md)）；Vercel 專案的 Node 版本選可用的最新 LTS，新的 LTS 推出時一併更新。
 
 ## Unverified
 
-- 尚未建立 Vercel 專案；`vite.config.ts`（F0.1）與 `vercel.json` 已建立，但 Host 條件、CSP 與安全標頭的實際效果，以及 Deployment Protection 是否擋住掛在 Preview 的 Demo 網域，須在 F0.5 部署後以回應標頭核對，必要時調整設定讓 Demo 公開可看。`vercel.json` 的標頭斷言單元測試於 F0.6 補上。
+- 尚未建立 Vercel 專案；`vite.config.ts`（F0.1）與 `vercel.json` 已建立，但 Host 條件、CSP 與安全標頭的實際效果，以及 Deployment Protection 是否擋住掛在 Preview 的 Demo 網域，須在 F0.5 部署後以回應標頭核對，必要時調整設定讓 Demo 公開可看。`scripts/vercel-headers.test.ts` 已斷言兩種 Host 的 `connect-src`、`img-src`，`X-Robots-Tag` 與其他標頭的斷言於 F0.6 補上。
 - `docker compose up web` 在 Windows bind mount 上的熱更新尚未實測。

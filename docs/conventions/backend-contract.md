@@ -57,7 +57,7 @@ none
 
 - 純文字欄位不做 HTML 跳脫，前後空白依各欄位規格處理（聊天本文保留原文），以 React 文字節點顯示；前端不做 HTML 反跳脫。
 - 公會的 `body_html` 已由後端白名單清洗，仍只經 `src/shared/text` 的 HTML 元件顯示。
-- 系統公告是最多 4000 字的 Markdown：以不允許原始 HTML 的方式渲染；列表依回傳順序顯示，不依 `pinned` 重新分組。
+- 系統公告是最多 4000 字的 Markdown：以不允許原始 HTML 的方式渲染，圖片不渲染、只顯示替代文字；列表依回傳順序顯示，不依 `pinned` 重新分組。
 - Discord ID 等大數字 ID 以字串回傳，一律當字串處理。
 - 列表回應是 `{items, next_cursor}`，`cursor` 不透明，不解析；用共用的無限捲動 hook。
 - 時間是 ISO 8601（UTC）；顯示、輸入與「每日／每週」都換算成 `Asia/Taipei`。

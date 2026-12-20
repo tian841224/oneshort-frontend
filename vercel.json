@@ -17,7 +17,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://oneshort-api.tian1224.com wss://oneshort-api.tian1224.com; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://oneshort-api.tian1224.com wss://oneshort-api.tian1224.com; img-src 'self' https://oneshort-api.tian1224.com data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         }
       ]
     },
@@ -27,7 +27,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://oneshort-demo-api.tian1224.com wss://oneshort-demo-api.tian1224.com; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://oneshort-demo-api.tian1224.com wss://oneshort-demo-api.tian1224.com; img-src 'self' https://oneshort-demo-api.tian1224.com data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         },
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]

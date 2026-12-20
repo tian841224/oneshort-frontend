@@ -237,3 +237,10 @@
 - 未完成／已知限制：#164 尚未合併，規則仍標「尚未合併」，契約同步後核對。
 - 做了哪些小型決定（已寫進哪份文件）：無。
 - 下一步：#164 合併後由 F0.9 同步契約。
+
+## 2026-12-20 — CSP img-src 只放行後端網域（FQ10）
+- 分支／PR：`fix/csp-img-src-backend-only`
+- 完成：擁有者決定 FQ10 收緊 `img-src`。`vercel.json` 正式與非正式 Host 的 `img-src` 由 `https:` 改為只放行各自的後端網域（另保留 `'self'`、`data:`、`blob:`）；`conventions/security.md`、`conventions/testing.md` 與 Roadmap F0.6 同步，端對端測試的 CSP 要連同 `img-src` 一起換成本機後端；Roadmap 移除 FQ10。
+- 未完成／已知限制：新增 `scripts/vercel-headers.test.ts` 斷言兩種 Host 的 `connect-src` 與 `img-src`，其他標頭的斷言在 F0.6 補齊；部署後需在 Demo 讀回應標頭核對。
+- 做了哪些小型決定（已寫進哪份文件）：顯示與預覽都不直接載入使用者圖片網址（`conventions/security.md`）；系統公告不放圖片，Markdown 圖片不渲染、只顯示替代文字（2026-12-20 擁有者確認公告不會放圖片，不做後端公告圖片代理；`conventions/security.md`、`flows/system-announcements.md`）。
+- 下一步：F0.6 補上 `X-Robots-Tag` 與其他安全標頭的斷言，以及端對端測試的 CSP 與 `vercel.json` 只差 `connect-src`、`img-src` 的斷言。

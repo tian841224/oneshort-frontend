@@ -24,7 +24,7 @@ doc_type: module
 | 密碼與看房 | `POST /parties/{partyId}/password-checks`、`PUT`／`DELETE /parties/{partyId}/visitors/me` | 進房的 operationId 仍為 `partyEnterQuickParty`，適用範圍見 [party-join](../flows/party-join.md) |
 | 申請與成員 | `GET`／`POST /parties/{partyId}/applications`、`PATCH`／`DELETE /parties/{partyId}/applications/{applicationId}`、`POST /parties/{partyId}/members`、`DELETE /parties/{partyId}/members/me`、`DELETE /parties/{partyId}/members/{memberId}` | — |
 | 狀態與個人 | `POST /parties/{partyId}/liveness`、`GET /me/applications`、`GET /me/party-history` | — |
-| 即時事件 | `parties.changed`、`party.updated`、`party.closed`、`party.member_joined`、`party.member_left`、`party.application_created`、`party.application_cancelled`、`party.idle_warning`、`subscription.revoked` | 訂閱 `parties:public`、`party:{id}` |
+| 即時事件 | `parties.changed`、`party.updated`、`party.status_changed`、`party.closed`、`party.member_joined`、`party.member_left`、`party.application_created`、`party.application_cancelled`、`party.idle_warning`、`subscription.revoked` | 訂閱 `parties:public`、`party:{id}` |
 
 ## Flow
 

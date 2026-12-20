@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-20）**　F0.1 專案骨架已建立（Vite、React、TypeScript、TanStack Router、`pnpm check`），F0.2 契約同步與一致性檢查、F0.3 `src/shared/api`（client、`ApiError`、session 事件、冪等鍵、查詢預設值、錯誤碼文案）已建立。F0.0 已完成（擁有者確認 `oneshort-autofix` App 已安裝、Vercel 正式與 Demo 網域已設定）。契約已同步到後端 `7af5486`（含 `OS-39` 欄位限制，`src/contract/source.json`）；後端 `develop` 已到 `7aac8ff`（`OS-40`～`OS-42`），另有已定案、尚未合併的後端修正，列在「待後端定案才排入」，由 F0.9 同步。下一步：F0.4 UI 基礎（前置：Penpot 設計 token、手機版版面與 404／離線／全站錯誤畫面）。
+**目前狀態（2026-12-20）**　F0.1 專案骨架已建立（Vite、React、TypeScript、TanStack Router、`pnpm check`），F0.2 契約同步與一致性檢查、F0.3 `src/shared/api`（client、`ApiError`、session 事件、冪等鍵、查詢預設值、錯誤碼文案）已建立。F0.0 已完成（擁有者確認 `oneshort-autofix` App 已安裝、Vercel 正式與 Demo 網域已設定）。契約已同步到後端 `7af5486`（含 `OS-39` 欄位限制，`src/contract/source.json`）；後端 `develop` 已到 `523dbfb`（含 `OS-40`～`OS-42` 與架構審查的身分、session、私訊、即時連線修正），隊伍與公會的審查修正尚未合併，列在「待後端定案才排入」，由 F0.9 同步。下一步：F0.4 UI 基礎（前置：Penpot 設計 token、手機版版面與 404／離線／全站錯誤畫面）。
 
 ## 使用規則
 
@@ -35,7 +35,7 @@
 
 - [ ] F0.7 CI 與資安檢查：依 [conventions/testing](conventions/testing.md) 的 CI 關卡在 `ci.yml` 加入 `check` 與 `e2e` job（`e2e` 依 `source.json` 的 commit 起後端），補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`（若 F0.1 尚未加入），並全部設為 `develop` 的必要檢查；分支保護依 security 文件由 repo 擁有者在 GitHub 後台設定；完成後依 testing 的 AI PR 分階段表設定 `AUTOFIX_ENABLED=true` 開啟自動修正
 - [x] F0.8 專案 skill：`local`、`finish-task`、`open-pr` 已於 F0.0 建立於 `.agents/skills/`（`youtrack-sync` 先前已建立）
-- [ ] F0.9 契約跟上後端：以 `pnpm contract:sync` 同步到後端最新 `develop`（目前 `7aac8ff`，含 `OS-40`～`OS-42`），後端的架構審查修正合併後再同步一次並修正呼叫端：登出、`PUT /me/pin`、帳號合併與 `POST /dev/sessions` 不再宣告 `Idempotency-Key`，`src/shared/api/client.test.ts` 以登出測冪等鍵的案例要改用其他寫入路由；`IdentityMeCharacter` 改名為 `IdentityMeCurrentCharacter`；事件列舉移除 `party.status_changed`。可在 F0.4 之前或之間做，不擋 F0.4
+- [ ] F0.9 契約跟上後端：以 `pnpm contract:sync` 同步到後端最新 `develop`（目前 `523dbfb`，含 `OS-40`～`OS-42` 與架構審查的身分、session、私訊、即時連線修正）並修正呼叫端：登出、`PUT /me/pin`、帳號合併與 `POST /dev/sessions` 不再宣告 `Idempotency-Key`，`src/shared/api/client.test.ts` 以登出測冪等鍵的案例要改用其他寫入路由；`IdentityMeCharacter` 改名為 `IdentityMeCurrentCharacter`；站內通知類型移除 `party.status_changed`。隊伍與公會的審查修正合併後再同步一次。可在 F0.4 之前或之間做，不擋 F0.4
 
 **完成標準**：Demo 前端在自訂網域顯示 catalog；本機以 `/dev/sessions` 的 session 跨主機呼叫 `/me` 成功；CI 全綠。
 
@@ -124,5 +124,5 @@ FQ6（只做 zh-TW）、FQ7（Grafana Faro）、FQ9（Tiptap）已於 2026-12-17
 - 頭像與公會圖示的版本欄位：後端已決定在回應加上圖片版本（沒有圖時為 `null`，前端不發請求），取代目前「一律請求代理路由、404 顯示預設圖」與 `?v=<updated_at>` 的做法；F1.4 頭像與 F4.1 公會圖示等這項（`OS-37`，見 [flows/characters](flows/characters.md)、[flows/guild](flows/guild.md)）
 - 移除帳號合併：後端已決定移除合併預覽與 `POST /me/account-merges`，Discord 只能綁定尚未被其他帳號綁定的帳號；後端移除後同步契約（F1.5，見 [flows/identity-session](flows/identity-session.md)）
 - 歷史資料只保留 7 天：後端已決定組隊紀錄、公會聊天、已關閉隊伍與過期配對紀錄只保留近 7 天；F3.8 參與歷史與 F4.3 公會聊天歷史的顯示範圍，後端實作後核對
-- 後端架構審查修正（已定案、尚未合併到 `develop`）：session 異動路由不收冪等鍵、變更 PIN 須舊 PIN 並重新登入、快速登入可能沒有目前角色、第一個角色自動選用、`/me.character` 帶 `code` 與 `updated_at`、移除 `party.status_changed`、只有空白的聊天回不帶 `data` 的 ack、重連或 `system.resync` 後隨機延遲重讀、預約改立即開始可送目前時間、對方離開私訊後仍可標記已讀、公會配對與偏好的數量上限；合併後由 F0.9 同步契約，並依各 flows 標註的項目核對
+- 後端架構審查的隊伍與公會修正（已定案、尚未合併到 `develop`）：預約改立即開始可送目前時間、整隊編輯帶回未改的 `is_open` 不算切換、快速加入最多試 20 間、公會描述與公告的原文長度上限、配對偏好的數量上限；合併後由 F0.9 再同步契約，並依各 flows 標註的項目核對。身分、session、私訊與即時連線的修正已在後端 `523dbfb`
 - 攻略（guide）不在本 Roadmap

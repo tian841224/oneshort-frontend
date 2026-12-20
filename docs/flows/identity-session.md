@@ -32,8 +32,8 @@ doc_type: flow
 - 〔前端〕使用者觸發的寫入（送出、建立、申請等）回 401 `ACCESS_SESSION_REQUIRED` → 開啟登入對話框；`GET /me` 回 401、其他讀取或自動送出的背景寫入回 401 `ACCESS_SESSION_REQUIRED`，或 WebSocket 以 4401 關閉 → 只把身分狀態更新為未登入，不打斷使用者；錯誤碼不是 `ACCESS_SESSION_REQUIRED` 的 401 依該錯誤碼的文案處理，不影響身分狀態。分類的實作方式見 [architecture](../architecture.md)。
 - 〔後端〕登入或升級時結束了訪客身分 → 回應的 `guest_ended` 不為 `null`；前端只提示一次因此離開的隊伍與取消的申請。
 - 〔後端〕PIN 連續輸入錯誤 → 429 並帶 `Retry-After`；前端倒數結束前停用送出，不自動重送。
-- 〔後端〕登入的對象是帳號：代碼對應的角色已停用時，PIN 正確就照樣登入，但回應與 `/me` 的 `character` 為 `null`（Discord 帳號沒有啟用角色時同樣為 `null`）→ 前端引導重新啟用角色（`PATCH /me/characters/{characterId}`，`is_active=true`）或建立角色，不把沒有目前角色當成錯誤。快速登入不再回 `IDENTITY_CHARACTER_UNAVAILABLE`。（後端已定案、尚未合併到 `develop`，契約同步後核對）
-- 〔後端〕能否綁定、解除 Discord → 以後端回應為準。解除綁定須帳號有 PIN 且至少一個有代碼的角色（已停用的也算），否則回 409 `IDENTITY_LAST_LOGIN_METHOD`。（後端已定案、尚未合併到 `develop`，契約同步後核對）
+- 〔後端〕登入的對象是帳號：代碼對應的角色已停用時，PIN 正確就照樣登入，但回應與 `/me` 的 `character` 為 `null`（Discord 帳號沒有啟用角色時同樣為 `null`）→ 前端引導重新啟用角色（`PATCH /me/characters/{characterId}`，`is_active=true`）或建立角色，不把沒有目前角色當成錯誤。快速登入不再回 `IDENTITY_CHARACTER_UNAVAILABLE`。（後端 `develop` 已於 `523dbfb` 合併，F0.9 同步契約後核對）
+- 〔後端〕能否綁定、解除 Discord → 以後端回應為準。解除綁定須帳號有 PIN 且至少一個有代碼的角色（已停用的也算），否則回 409 `IDENTITY_LAST_LOGIN_METHOD`。（後端 `develop` 已於 `523dbfb` 合併，F0.9 同步契約後核對）
 - 〔後端〕帳號合併已決定移除：Discord 只能綁定尚未被其他帳號綁定的帳號，或先到原帳號解除綁定；前端不做合併預覽與確認。後端移除合併路由前，前端也不串接 `POST /me/account-merges`。
 
 ## Failure modes

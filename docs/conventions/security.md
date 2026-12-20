@@ -33,7 +33,7 @@ none
 - 站台禁止 inline script（`script-src` 不加 `'unsafe-inline'` 與 `'unsafe-eval'`）、`connect-src` 與 `img-src` 只允許後端網域（頭像與公會圖示都由後端代理提供）。
 - 2026-12-18 定案為純靜態 SPA（[decisions/spa-vite-tanstack-router](../decisions/spa-vite-tanstack-router.md)）：建置產物不含框架 inline script，不需動態 nonce，直接於 `vercel.json` 設定靜態 `Content-Security-Policy` 標頭。主題偏好防閃爍初始化改用同源外部靜態腳本（如 `public/theme-init.js`），不寫 inline `<script>`，並以 `try/catch` 與白名單驗證 `localStorage` 值。
 - 政策：`default-src 'self'`；`script-src 'self'`；`style-src 'self'`；`font-src 'self'`；`connect-src 'self'`、後端的 `https://` 與 `wss://` 網域，F6 起加上 Faro 收集端；`img-src 'self'`、後端的 `https://` 網域、`data:`、`blob:`；`object-src 'none'`；`base-uri 'self'`；`form-action 'self'`；`frame-ancestors 'none'`。
-- `style-src` 不加 `'unsafe-inline'`。React 以 `style` 屬性設定的樣式走 CSSOM，不受 CSP 限制；會動態插入 `<style>` 元素的套件（例如 shadcn/ui 帶入的 toast、Drawer 元件）在 F0.4 實測，被擋時改用該套件不插入樣式的設定並把樣式移進建置產生的 CSS，仍不行才寫決策文件評估放寬範圍。
+- `style-src` 不加 `'unsafe-inline'`。React 以 `style` 屬性設定的樣式走 CSSOM，不受 CSP 限制；會動態插入 `<style>` 元素的套件（例如 shadcn/ui 帶入的 toast、Drawer 元件）在引入時實測，被擋時改用該套件不插入樣式的設定並把樣式移進建置產生的 CSS，仍不行才寫決策文件評估放寬範圍。
 - 字型只用系統字型或自架的同源字型檔（`font-src 'self'`），不從第三方字型 CDN 載入；目前全站使用自架的 Noto Sans TC（[web-font-noto-sans-tc](../decisions/web-font-noto-sans-tc.md)），新增其他網頁字型前先寫決策文件。
 - 每個環境的 `connect-src` 與 `img-src` 只列自己的後端網域，與後端「每個環境只列自己的前端網域」對稱。`vercel.json` 的 `headers` 以 Host 條件區分：`has` 正式網域的規則列正式後端；`missing` 正式網域的規則（Demo 與其他預覽）列 Demo 後端。兩條規則互斥，不依套用順序決定。
 
@@ -77,7 +77,7 @@ none
 
 ## Unverified
 
-- shadcn/ui 帶入的套件與 Tiptap 是否動態插入 `<style>` 元素，F0.4 以正式建置加上正式 CSP 實測後補上結果。
+- F0.4 已用正式建置與正式 CSP 在 Chromium 與 WebKit 測試 shadcn/ui Button 與原生對話框，未動態插入 `<style>`，未觸發 CSP 違規。字型子集必須以同源檔案提供，Vite 不得將短字型內嵌為 `data:`。Tiptap、toast 等尚未引入的元件待各自里程碑驗證。
 - 經 `src/shared/text` 渲染的 `body_html`，以及 Tiptap／ProseMirror 以 `setAttribute` 寫入的 `style` 屬性，在 `style-src 'self'` 下會被擋；若後端 HTML 白名單或編輯器格式含 `style`（例如對齊、顏色），F4.3 實測並決定改用 class 對應或寫決策放寬 `style-src-attr`。
 - F6 引入 Grafana Faro 時，須確認其初始化與 `script-src 'self'` 的相容性。
 - `vercel.json` 的 `has`／`missing` Host 條件在 Demo 自訂網域與 `*.vercel.app` 預覽上的實際效果，F0.5 部署後以回應標頭核對。

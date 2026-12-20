@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-20）**　F0.1 專案骨架已建立（Vite、React、TypeScript、TanStack Router、`pnpm check`），F0.2 契約同步與一致性檢查、F0.3 `src/shared/api`（client、`ApiError`、session 事件、冪等鍵、查詢預設值、錯誤碼文案）已建立。F0.0 已完成（擁有者確認 `oneshort-autofix` App 已安裝、Vercel 正式與 Demo 網域已設定）。契約已同步到後端 `7af5486`（含 `OS-39` 欄位限制，`src/contract/source.json`）；後端 `develop` 已到 `523dbfb`（含 `OS-40`～`OS-42` 與架構審查的身分、session、私訊、即時連線修正），隊伍與公會的審查修正尚未合併，列在「待後端定案才排入」，由 F0.9 同步。下一步：F0.4 UI 基礎（前置：Penpot 設計 token、手機版版面與 404／離線／全站錯誤畫面）。
+**目前狀態（2026-12-21）**　F0 已完成 5／10 項（F0.0～F0.3、F0.8）。前端 #32 已合併，F0.4 設計已核准，UI 基礎已在本機實作，待 PR 與 CI 驗證。前端契約仍為 `7af5486`（見 `src/contract/source.json`）。後端 `develop` 於 2026-12-20 核對至 `13edeea`，包含身分與即時連線修正、隊伍修正及移除帳號合併，待 F0.9 同步。F0.4 不需等待後端或契約同步。
 
 ## 使用規則
 
@@ -29,13 +29,16 @@
 - [x] F0.1 專案骨架：Vite + React + TypeScript strict + TanStack Router（File-based Routing、`autoCodeSplitting`）、pnpm、ESLint + Prettier、`vite.config.ts` 固定本機 port 3000、Node 最新 LTS、pnpm 最新版（不固定）、寫下瀏覽器支援範圍、一條指令跑完全部檢查（`pnpm check`，寫進 `AGENTS.md`）；補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`；套件依 [conventions/tech-stack](conventions/tech-stack.md)
 - [x] F0.2 契約同步：同步腳本（下載後端 `develop` 或指定 commit 的契約，把 `ref`、`commit`、SHA-256 寫回 `source.json`，已同步到後端 `7db6073`）、openapi-typescript 產生型別、CI 比對快照的 SHA-256 並以快照重新產生型別比對；SHA-256 一律以 LF 換行的內容計算（`.gitattributes` 固定 LF，Windows 本機的工作副本可能是 CRLF）
 - [x] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案
-- [ ] F0.4 UI 基礎（前置：Penpot 建立設計 token 與手機版版面，並補上 404 頁、離線提示與全站錯誤畫面）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
+- [ ] F0.4 UI 基礎（設計 token、手機版面、五款主題與[全站狀態 UI-514～516](conventions/design.md#f04-全站狀態) 已核准）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
 - [ ] F0.5 部署：擁有者依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 靜態 SPA 專案（`master` 為 Production、`demo` 分支指定 Demo 自訂網域、分 Production 與 Preview 的 `VITE_*` 環境變數）；`package.json` 進入各分支後，核對實際部署的 SPA fallback、CSP 與安全標頭（`vercel.json` 已於 F0.0 建立）；`package.json` 進入 `develop`、`demo`、`master` 三個分支後，移除 `vercel.json` 的 `ignoreCommand`（F0 過渡期設定，會覆蓋後台的 Ignored Build Step）
-- [ ] F0.6 測試基礎：依 [conventions/testing](conventions/testing.md) 建立五層測試——Vitest（含 v8 覆蓋率門檻）、Testing Library、MSW（型別取自 `src/contract/`）、Playwright 三種裝置專案接本機後端（以 `POST /dev/sessions` 取得測試 session）、`@axe-core/playwright`、`vite preview` 固定 port 3000 並套用由 `vercel.json` 產生、只把 `connect-src` 與 `img-src` 的後端網域換成本機後端的 CSP 與違規偵測、`vercel.json` 標頭斷言、建置大小檢查腳本、`pnpm test:e2e` 與標籤；第一批端對端測試覆蓋 F0 完成標準
+- [ ] F0.6 測試基礎（沿用 F0.4 的 Playwright 三種裝置、axe、正式 CSP 檢查與 `pnpm test:e2e`）：依 [conventions/testing](conventions/testing.md) 建立五層測試——Vitest（含 v8 覆蓋率門檻）、Testing Library、MSW（型別取自 `src/contract/`）、Playwright 三種裝置專案接本機後端（以 `POST /dev/sessions` 取得測試 session）、`@axe-core/playwright`、`vite preview` 固定 port 3000 並套用由 `vercel.json` 產生、只把 `connect-src` 與 `img-src` 的後端網域換成本機後端的 CSP 與違規偵測、`vercel.json` 標頭斷言、建置大小檢查腳本、`pnpm test:e2e` 與標籤；第一批端對端測試覆蓋 F0 完成標準
 
 - [ ] F0.7 CI 與資安檢查：依 [conventions/testing](conventions/testing.md) 的 CI 關卡在 `ci.yml` 加入 `check` 與 `e2e` job（`e2e` 依 `source.json` 的 commit 起後端），補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`（若 F0.1 尚未加入），並全部設為 `develop` 的必要檢查；分支保護依 security 文件由 repo 擁有者在 GitHub 後台設定；完成後依 testing 的 AI PR 分階段表設定 `AUTOFIX_ENABLED=true` 開啟自動修正
 - [x] F0.8 專案 skill：`local`、`finish-task`、`open-pr` 已於 F0.0 建立於 `.agents/skills/`（`youtrack-sync` 先前已建立）
-- [ ] F0.9 契約跟上後端：以 `pnpm contract:sync` 同步到後端最新 `develop`（目前 `523dbfb`，含 `OS-40`～`OS-42` 與架構審查的身分、session、私訊、即時連線修正）並修正呼叫端：登出、`PUT /me/pin`、帳號合併與 `POST /dev/sessions` 不再宣告 `Idempotency-Key`，`src/shared/api/client.test.ts` 以登出測冪等鍵的案例要改用其他寫入路由；`IdentityMeCharacter` 改名為 `IdentityMeCurrentCharacter`；站內通知類型移除 `party.status_changed`。隊伍與公會的審查修正合併後再同步一次。可在 F0.4 之前或之間做，不擋 F0.4
+- [ ] F0.9 契約跟上後端：以 `pnpm contract:sync` 同步後端最新 `develop`（本次核對為 `13edeea`），核對 `OS-40`～`OS-42` 與下列變動。可在 F0.4 之前或期間做，不擋 F0.4。
+  - 後端 #161：登出、`PUT /me/pin` 與 `POST /dev/sessions` 不再宣告 `Idempotency-Key`，`src/shared/api/client.test.ts` 以登出測冪等鍵的案例改用其他寫入路由。`IdentityMeCharacter` 改名為 `IdentityMeCurrentCharacter`，站內通知類型移除 `party.status_changed`，同名即時事件保留。
+  - 後端 #164：核對預約改立即開始、整隊編輯保留原 `is_open` 與快速加入最多試 10 間的行為。
+  - 後端 #166：確認契約已移除帳號合併預覽與 `POST /me/account-merges`。
 
 **完成標準**：Demo 前端在自訂網域顯示 catalog；本機以 `/dev/sessions` 的 session 跨主機呼叫 `/me` 成功；CI 全綠。
 
@@ -47,7 +50,7 @@
 - [ ] F1.2 代碼 + PIN 登入與註冊、PIN 錯誤節流的倒數提示
 - [ ] F1.3 Discord 登入與回呼頁、`guest_ended` 一次性提示、登出
 - [ ] F1.4 角色新增、更新、刪除、切換目前角色、角色頭像（等頭像版本欄位，見「待後端定案才排入」）、PIN 更新（已有 PIN 時須輸入舊 PIN，變更成功後須重新登入）
-- [ ] F1.5 Discord 綁定與解除（帳號合併已決定移除，等後端移除路由後同步契約）
+- [ ] F1.5 Discord 綁定與解除（後端 #166 已移除帳號合併，F0.9 同步後核對 Discord 已綁定其他帳號的提示）
 - [ ] F1.6 全站 401／403 處理
 
 **完成標準**：端對端走完「建立訪客 → 升級 → 登出 → 登入 → 綁定 Discord」。
@@ -121,7 +124,6 @@ FQ10（CSP `img-src` 只放行後端網域，見 [conventions/security](conventi
 ## 待後端定案才排入
 
 - 頭像與公會圖示的版本欄位：後端已決定在回應加上圖片版本（沒有圖時為 `null`，前端不發請求），取代目前「一律請求代理路由、404 顯示預設圖」與 `?v=<updated_at>` 的做法；F1.4 頭像與 F4.1 公會圖示等這項（`OS-37`，見 [flows/characters](flows/characters.md)、[flows/guild](flows/guild.md)）
-- 移除帳號合併：後端已決定移除合併預覽與 `POST /me/account-merges`，Discord 只能綁定尚未被其他帳號綁定的帳號；後端移除後同步契約（F1.5，見 [flows/identity-session](flows/identity-session.md)）
 - 歷史資料只保留 7 天：後端已決定組隊紀錄、公會聊天、已關閉隊伍與過期配對紀錄只保留近 7 天；F3.8 參與歷史與 F4.3 公會聊天歷史的顯示範圍，後端實作後核對
-- 後端架構審查的隊伍與公會修正（已定案、尚未合併到 `develop`）：預約改立即開始可送目前時間、整隊編輯帶回未改的 `is_open` 不算切換、快速加入最多試 10 間、公會描述與公告的原文長度上限、配對偏好的數量上限；合併後由 F0.9 再同步契約，並依各 flows 標註的項目核對。身分、session、私訊與即時連線的修正已在後端 `523dbfb`
+- 公會描述與公告的原文長度上限、配對偏好的數量上限仍待核對後端契約，若 F0.9 同步時尚未提供，待後端補齊後再同步。
 - 攻略（guide）不在本 Roadmap

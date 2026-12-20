@@ -26,7 +26,7 @@ doc_type: module
 
 ## Entrypoints
 
-`pnpm check`、`pnpm test`、`pnpm test:watch` 已於 F0.1 建立，`pnpm contract:*` 於 F0.2 建立，端對端指令於 F0.6 建立，名稱以此為準：
+`pnpm check`、`pnpm test`、`pnpm test:watch` 已於 F0.1 建立，`pnpm contract:*` 於 F0.2 建立，端對端指令於 F0.4 建立，名稱以此為準：
 
 | 指令 | 內容 | 何時跑 |
 |---|---|---|
@@ -39,7 +39,7 @@ doc_type: module
 
 `pnpm check` 目前依序跑 `pnpm contract:check`、Prettier 檢查、`vite build`、ESLint、`tsc --noEmit`、Vitest。`pnpm contract:check` 排在最前面，比對的是提交的 `src/routeTree.gen.ts`；`vite build` 排在 ESLint 與型別檢查之前，因為兩者都依賴路由樹的型別，路由外掛建置時會先重新產生它。覆蓋率門檻與建置大小檢查在 F0.6 加入。
 
-端對端測試需要本機後端：在後端 repo 依序執行 `make db-start`、`make migrate`、`make run`（`http://localhost:8080`）。前端由 Playwright 的 `webServer` 建置後以 `vite preview` 啟動在 `http://localhost:3000`（後端本機唯一允許的來源）；建置時由 `webServer` 的 `env` 設定 `VITE_API_BASE_URL=http://localhost:8080/api/v3`、`VITE_WS_URL=ws://localhost:8080/ws`，本機與 CI 相同，不依賴 `.env.local`。
+先以 `pnpm exec playwright install --with-deps chromium webkit` 安裝測試瀏覽器。F0.4 的 `e2e/ui.spec.ts` 只操作本機靜態頁，不需要後端。`e2e/vite.config.ts` 沿用正式建置設定，另外編譯抽屜與全螢幕覆蓋層的測試頁，輸出在 `node_modules/.cache/oneshort-ui`，不放入部署用的 `dist`。F0.6 起涉及 API 的端對端測試需要本機後端：在後端 repo 依序執行 `make db-start`、`make migrate`、`make run`（`http://localhost:8080`）。前端由 Playwright 的 `webServer` 建置後以 `vite preview` 啟動在 `http://localhost:3000`（後端本機唯一允許的來源）；建置時由 `webServer` 的 `env` 設定 `VITE_API_BASE_URL=http://localhost:8080/api/v3`、`VITE_WS_URL=ws://localhost:8080/ws`，本機與 CI 相同，不依賴 `.env.local`。
 
 ## Flow
 
@@ -97,7 +97,7 @@ doc_type: module
 - 無障礙：端對端測試走過的每個主要頁面都跑 axe，serious、critical 違規為 0。
 - 版面：三種裝置專案都要通過；畫面變更的 PR 附手機與桌機截圖（PR 範本「驗證」區段）。
 - 效能預算：`pnpm check` 的建置大小檢查（`scripts/` 內的腳本，不新增依賴）確認首頁初始 JavaScript 經 gzip 不超過 [ui-quality](ui-quality.md) 的上限，超過即失敗。
-- 安全標頭與 CSP：單元測試（`scripts/vercel-headers.test.ts`，目前斷言兩種 Host 的 `connect-src` 與 `img-src`，F0.6 補齊其他標頭）解析 `vercel.json`，斷言正式與非正式 Host 的 CSP、`X-Robots-Tag` 與其他標頭。端對端測試在 `vite preview`（`preview.port = 3000`、`preview.strictPort = true`）上執行，套用由 `vercel.json` 產生的 CSP，只把 `connect-src` 與 `img-src` 的後端網域換成本機後端（`connect-src` 為 `http://localhost:8080`、`ws://localhost:8080`，`img-src` 為 `http://localhost:8080`）；標頭單元測試同時斷言兩者只差這兩項，正式 `vercel.json` 不得加入 localhost。頁面發生 `securitypolicyviolation` 即失敗。F0.5 部署後在 Demo 讀回應標頭核對一次。
+- 安全標頭與 CSP：單元測試（`scripts/vercel-headers.test.ts`，目前斷言兩種 Host 的 `connect-src` 與 `img-src`，F0.6 補齊其他標頭）解析 `vercel.json`，斷言正式與非正式 Host 的 CSP、`X-Robots-Tag` 與其他標頭。端對端測試在 `vite preview`（`preview.port = 3000`、`preview.strictPort = true`）上執行，F0.4 直接套用 `vercel.json` 的正式 CSP。F0.6 串接本機後端時只把 `connect-src` 與 `img-src` 的後端網域換成本機後端（`connect-src` 為 `http://localhost:8080`、`ws://localhost:8080`，`img-src` 為 `http://localhost:8080`）；標頭單元測試同時斷言兩者只差這兩項，正式 `vercel.json` 不得加入 localhost。頁面發生 `securitypolicyviolation` 即失敗。F0.5 部署後在 Demo 讀回應標頭核對一次。
 
 **改動對照表**（改到什麼要補什麼測試、本機要跑什麼）
 
@@ -184,6 +184,6 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 
 ## Unverified
 
-- F0.1 已建立專案骨架與 `pnpm check`，只有首頁路由的元件測試。CI 已有 AI PR 審查與資安掃描（`ci.yml`、`codeql.yml`），`develop` 已設定 ruleset 與現有資安掃描為必要檢查；`check`、`e2e` job 尚未建立，也還不是必要檢查（F0.7）。`pnpm audit` job 與 CodeQL `javascript-typescript` 是否設為必要檢查由擁有者在 ruleset 決定。端對端指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定於 F0.6 建立後依實作核對。
+- F0.1 已建立專案骨架與 `pnpm check`，F0.4 加入主題、全站狀態與版面測試，以及三種裝置的 Playwright、axe、CSP 檢查。CI 已有 AI PR 審查與資安掃描（`ci.yml`、`codeql.yml`），`develop` 已設定 ruleset 與現有資安掃描為必要檢查；`check`、`e2e` job 尚未建立，也還不是必要檢查（F0.7）。`pnpm audit` job 與 CodeQL `javascript-typescript` 是否設為必要檢查由擁有者在 ruleset 決定。後端整合、覆蓋率門檻、建置大小腳本與本機後端 CSP 設定於 F0.6 建立後依實作核對。
 - 種子資料：後端已提供建立 catalog 的 `seed-catalog` 與建立示範資料的 `seed` 子指令（`seed` 只允許在 local 與 demo 環境執行；2026-12-19 依後端 `develop` 的 `ea9b3ef` 核對）。F0.6 依後端 repo 的說明確認端對端測試環境的初始化步驟，並寫進 [local](../../.agents/skills/local/SKILL.md)；端對端測試不自行寫入資料庫。
 - 後端 repo 目前公開，CI 取得後端不需權杖；若改為私有，Dependabot 開的 PR 在 GitHub Actions 無法讀取一般 repo Secrets，須一併處理（例如 Dependabot secrets 或調整觸發條件）。

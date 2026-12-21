@@ -358,3 +358,10 @@
 - 未完成／已知限制：Docker 的 HTTPS 啟動指令需要主機 Node，HTTP 仍可單用 Docker。
 - 做了哪些小型決定：掛載後無法從容器路徑判斷檔案原本是否位在專案內，由主機腳本驗證後將設定交給 Compose，見[本機啟動說明](../../.agents/skills/local/SKILL.md)。
 - 下一步：固定後端版本後在 CI 重跑三種裝置的完整驗收。
+
+## 2026-12-21 — F0.6 補充遊戲主檔不分頁的契約
+- 分支／PR：`docs/catalog-no-pagination`，延續已合併的 #39。
+- 完成：核對職業、地圖、副本／BOSS 的查詢參數與回應，確認三個 API 都會一次回傳完整清單。
+- 未完成／已知限制：本次只補文件，未變更 API 或前端查詢行為。
+- 做了哪些小型決定：在[遊戲主檔](../modules/catalog.md)說明 `next_cursor` 固定為 `null`，並在[後端契約](../conventions/backend-contract.md)界定無限捲動的適用範圍。
+- 下一步：依 F0.7 計畫完成必要檢查後再開啟自動修正。

@@ -32,7 +32,7 @@ none
 
 **Session 與身分**
 
-- 未登入：互動前已知未登入時，在 UI 層先開啟登入或建立訪客對話框，站內完成後繼續原操作；若操作途中 session 過期而回 401 `ACCESS_SESSION_REQUIRED` → 依 [architecture](../architecture.md) 的 session 事件規則處理（只有使用者觸發的寫入會開登入對話框），僅站內建立訪客或代碼登入完成後視情況重送原操作，Discord 整頁跳轉登入只回到 `returnTo` 頁面、不保證自動重送原寫入。
+- 未登入：互動前已知未登入時，在 UI 層先開啟登入或建立訪客對話框，站內完成後繼續原操作；若操作途中 session 過期而回 401 `ACCESS_SESSION_REQUIRED` → 依 [architecture](../architecture.md) 的 session 事件規則處理（只有使用者觸發的寫入會開登入對話框），僅站內建立訪客或代碼登入完成後視情況重送原操作，Discord 整頁跳轉後不自動重送原寫入。
 - 訪客做會員操作：403 `ACCESS_MEMBER_REQUIRED` → 顯示升級提示（代碼 + PIN 註冊或 Discord），不顯示一般錯誤。
 - token 換發或清除：回應帶 `X-Oneshort-Session: changed`（登入、建立訪客、升級、登出，以及變更既有 PIN）→ 重抓 `/me` 並重建 WebSocket。首次設定 PIN、滑動延展與切換目前角色都不帶這個標頭，也不需要重建 WebSocket。
 - 多分頁：cookie 由所有分頁共用，但每個分頁各有自己的 `/me` 快取與 WebSocket。任一分頁偵測到 `X-Oneshort-Session: changed` 時，經 `BroadcastChannel`（頻道名固定，例如 `oneshort-session`）通知其他分頁；收到通知的分頁讓 `/me` 失效並重建 WebSocket。訊息只帶「已變更」，不帶任何資料。
@@ -40,7 +40,7 @@ none
 - 本機 session 驗收使用 HTTPS。API 與 WSS 握手只允許 `https://localhost:3000` 來源。瀏覽器必須能儲存及送出後端核發的 `Secure`、`HttpOnly` cookie，前端不改寫 cookie。
 - 快速登入與 Discord 登入的 `guest_ended` 可為 `null`，有值時只包含是否離隊 `left_party` 與取消申請筆數 `cancelled_applications`。前端依[退出訪客流程](../flows/identity-session.md)在操作前告知影響，不以回應觸發事後提示。
 - 不在進站時就建立訪客；第一次需要身分的操作才走「建立訪客或登入」流程。
-- Discord 回呼頁讀取並清除網址上的 `code`、`state` 後，以 `credentials: 'include'` 完成授權。登入時將兩欄放在 `GET /auth/discord/callback` 的查詢參數，綁定時則放在 `POST /me/identities/discord` 的 JSON 本文。state 與 PKCE 的 cookie 在後端網域，前端不讀寫。
+- Discord 回呼頁讀取並清除網址上的 `code`、`state` 後，以 `credentials: 'include'` 完成授權。登入時將兩欄放在 `GET /auth/discord/callback` 的查詢參數，綁定時則放在 `POST /me/identities/discord` 的 JSON 本文。state 與 PKCE 的 cookie 在後端網域，前端不讀寫。成功後依驗證過的 `returnTo` 返回。登入失敗回登入頁，綁定失敗回原綁定入口，詳見[登入與綁定流程](../flows/identity-session.md)。
 
 **錯誤與重試**
 
@@ -70,11 +70,11 @@ none
 - 關閉碼：4401 視同 session 失效，`shared/realtime` 呼叫 `shared/api` 的通知函式發出 `changed` 事件（[architecture](../architecture.md)）；4429、1013 退避重連；1009 表示訊息過大，提示內容過長。
 - 錯誤 `SYSTEM_SESSION_VERIFYING`（`retry_after: 1`）不是登出，稍後重送訂閱。
 - 已登入者訂閱私密房間有頻率限制（同帳號所有連線共用，每秒 10 次、可突發 30 次）；超過時該筆 `subscribe` 回錯誤 `REQUEST_RATE_LIMITED` 並帶 `retry_after`，依秒數等待後只重送被拒的訂閱，不斷線重連。重連後一次重送的私密房間應遠少於 30 個；公開房間與匿名連線不受此限。
-- 收到 `system.resync` 或重連後：立即重新訂閱私密房間，再隨機延遲 0–5 秒後讓查詢失效重讀，避免所有連線同一秒重讀（後端 `develop` 已於 `523dbfb` 寫入此規則）。
+- 收到 `system.resync` 或重連後：立即重新訂閱私密房間，再隨機延遲 0–5 秒後讓查詢失效重讀，避免所有連線同一秒重讀。
 - 收到 `subscription.revoked`：資料可能帶 `room`、`rooms` 或 `room_prefixes`，三者都要處理；移除符合的房間訂閱（`room_prefixes` 以前綴比對），相關頁面重讀詳情以反映失去的資格。
 - 每個帳號最多 10 條 WebSocket，每個分頁一條。連線被拒或以 4429 關閉時退避重連；連續失敗時顯示「開啟的分頁過多，即時更新已暫停」，分頁回到前景（`visibilitychange`）時再嘗試，背景分頁不持續重連。
 - 聊天只能用 `chat.send` 發送，帶 `client_msg_id`（UUID）；送出時先顯示待確認訊息，斷線重送時沿用同一個 ID，以 `client_msg_id` 去重。只有空白的訊息後端回不含 `data` 的 `ack`，前端移除該則待確認訊息（[chat](../flows/chat.md)）。
-- 站內通知類型 `party.status_changed` 已從契約移除（後端從未寫入這種通知），通知列表不需處理；同名的即時事件 `party.status_changed` 不受影響（後端 `523dbfb`）。
+- 站內通知類型 `party.status_changed` 已從契約移除（後端從未寫入這種通知），通知列表不需處理；同名的即時事件 `party.status_changed` 不受影響。
 - 帳號仍在隊期間持續訂閱 `party:{id}:chat`，不論在哪個頁面。
 
 ## Unverified

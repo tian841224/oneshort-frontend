@@ -387,3 +387,10 @@
 - 未完成／已知限制：頭像與公會圖示仍等後端提供圖片版本欄位。設計 CLI 缺少本機設計檔及雲端存取權杖，未核對最新畫板，未修改設計稿。
 - 做了哪些小型決定：依使用者決定，[退出訪客前確認](../flows/identity-session.md)只告知會離開目前隊伍且不保留訪客資料，退出後不顯示明細或完成提示。已更新[設計索引](../conventions/design.md)。
 - 下一步：回到 F0.4 的 UI 基礎待辦，另保留 F0.5 的部署驗收。
+
+## 2026-12-21 — F0.4 驗收完成與 F0.9 審查修正
+- 分支／PR：`docs/f04-acceptance-and-contract-review`，處理 [PR #46](https://github.com/tian841224/oneshort-frontend/pull/46) 的三項文件意見。
+- 完成：[PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過，已確認 YouTrack `OS-36` 為 `Complete`。送審時 `pnpm check` 通過 127 項測試，`pnpm test:e2e` 在桌機、Android 與 iPhone 模擬環境共通過 18 項。保留[手機主題設定](f0.4/iphone-theme.png)與[桌機大廳](f0.4/desktop-layout.png)的驗收截圖。
+- 未完成／已知限制：F0.4 未實測實體手機返回鍵與舊版 Firefox。F1.3 的退出訪客確認及登入其他帳號前的告知畫面仍待補齊。這次只改文件，未重跑前端測試。
+- 做了哪些小型決定：[身分流程](../flows/identity-session.md)分開說明 Discord 登入與綁定的成功及失敗去向。[設計索引](../conventions/design.md)沿用已定案的訪客文案。現行文件直接描述契約行為，版本以 [source.json](../../src/contract/source.json) 為準。
+- 下一步：F0.5 確認 Demo 存取範圍，驗收部署後的網域、API 網址、SPA 路由與安全標頭。

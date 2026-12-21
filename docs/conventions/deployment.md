@@ -34,6 +34,7 @@ doc_type: module
 ## Flow
 
 - 更新 Demo：`develop` → `demo` 的 PR，CI 通過後合併，Vercel 部署 `demo` 分支到 Demo 網域。
+- Demo 對外開放。Vercel 的 Deployment Protection Exceptions 只加入 `oneshort-demo.tian1224.com`。驗收時用未登入 Vercel 的瀏覽器開啟首頁、直接進入深層連結並重新整理，再確認同一部署的 `*.vercel.app` 預覽網址仍要求登入。
 - 正式發版：`develop` → `master` 的 PR；hotfix 以 `master` 為基底。
 - 前後端都有變更時，先部署後端：後端契約必須相容目前線上的前端（只加不刪），前端再上線使用新欄位。
 
@@ -58,11 +59,12 @@ doc_type: module
 - 本機後端在 `localhost:8080` 提供主檔種子資料與測試身分。只有本機提供 `POST /dev/sessions`，驗收時保留 `Secure` cookie、CORS 與憑證驗證。
 - 前端 `VITE_*` 環境變數只放公開網址，不放任何 token、憑證路徑或金鑰（[security](security.md)）。
 - Windows 本機的文字檔工作副本可能是 CRLF（例如在 `.gitattributes` 加入前就 checkout 的 `src/contract/openapi.json`），契約的 SHA-256 檢查會和 CI 不同；刪除該檔後以 `git checkout -- <路徑>` 重新取出即可恢復成 LF。
-- Vercel 專案設定（擁有者在 Vercel 後台操作）：匯入本 repo，Application Preset 選 Vite，Root Directory `./`，建置設定沿用自動偵測（`pnpm build`、輸出 `dist`）；建立時不填環境變數，建立後於 Settings → Environment Variables 依上表分 Production 與 Preview 設定；Git → Production Branch 設 `master`；Domains 加入正式網域（Production）與 Demo 網域（Preview，Git Branch 填 `demo`），並在 DNS 新增 Vercel 指定的記錄；General → Node.js Version 選最新 LTS；Automatic code and security reviews 不開（已有 AI PR 審查）。`vercel.json` 的 `ignoreCommand`（`test ! -f package.json`）在分支沒有 `package.json` 時以結束碼 0 讓 Vercel 不建置，部署狀態為 Ignored（PR #3 實測：Vercel 留言顯示「Skipped Deployment／Ignored」，不是失敗）；有 `package.json` 後結束碼 1、照常建置。這是 F0 過渡期設定，會覆蓋 Vercel 後台的 Ignored Build Step；`package.json` 進入所有部署分支（`develop`、`demo`、`master`）後於 F0.5 移除。
+- Vercel 專案設定（擁有者在 Vercel 後台操作）：匯入本 repo，Application Preset 選 Vite，Root Directory `./`，建置設定沿用自動偵測（`pnpm build`、輸出 `dist`）；建立時不填環境變數，建立後於 Settings → Environment Variables 依上表分 Production 與 Preview 設定；Git → Production Branch 設 `master`；Domains 加入正式網域（Production）與 Demo 網域（Preview，Git Branch 填 `demo`），並在 DNS 新增 Vercel 指定的記錄；General → Node.js Version 選最新 LTS；Automatic code and security reviews 不開（已有 AI PR 審查）。`vercel.json` 的 `ignoreCommand`（`test ! -f package.json`）在分支沒有 `package.json` 時以結束碼 0 讓 Vercel 不建置，部署狀態為 Ignored（PR #3 實測：Vercel 留言顯示「Skipped Deployment／Ignored」，不是失敗）；有 `package.json` 後結束碼 1、照常建置。這是 F0 過渡期設定，會覆蓋 Vercel 後台的 Ignored Build Step；`package.json` 進入所有部署分支（`develop`、`demo`、`master`）後於 F6.3 移除。
 - Vercel 透過 `vercel.json` 設定 SPA fallback rewrite（找不到靜態檔的路徑重寫至 `/index.html`）與靜態安全標頭；CSP 的 `connect-src`、`img-src` 與 `X-Robots-Tag` 以 Host 條件區分正式與非正式網域（[security](security.md)）。
 - Node 用最新 LTS、pnpm 用最新版，不固定（[tech-stack](tech-stack.md)）；Vercel 專案的 Node 版本選可用的最新 LTS，新的 LTS 推出時一併更新。
 
 ## Unverified
 
-- Demo 與正式自訂網域的分支對應、環境變數、公開存取與實際回應標頭仍待核對。`scripts/vercel-headers.test.ts` 已檢查 `vercel.json` 的兩種 Host 條件、CSP、`X-Robots-Tag`、`X-Content-Type-Options` 與 `Referrer-Policy`。HSTS 仍需部署後核對。
+- Demo 的 `caf7248` 使用 Preview 共用值建置。後續已讀回 `demo` 分支專屬的兩個網址，與線上產物一致。下次部署 `demo` 後再以新產物核對兩個網址。
+- Production 分支已核對為 `master`。F6.3 正式部署時再驗收自訂網域、環境變數、公開存取、SPA 路由及實際回應標頭（含 HSTS）。
 - `docker compose up web` 在 Windows bind mount 上的熱更新尚未實測。

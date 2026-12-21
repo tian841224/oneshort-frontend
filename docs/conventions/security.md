@@ -62,7 +62,7 @@ none
 
 **安全標頭**
 
-- F0 在 `vercel.json` 設定 `Content-Security-Policy`、`X-Content-Type-Options: nosniff` 與 `Referrer-Policy: strict-origin-when-cross-origin`；`frame-ancestors` 由 CSP 負責。HSTS 是否已由 Vercel 的自訂網域提供，F0 部署時核對，沒有才自行設定。
+- `vercel.json` 設定 `Content-Security-Policy`、`X-Content-Type-Options: nosniff` 與 `Referrer-Policy: strict-origin-when-cross-origin`。由 CSP 的 `frame-ancestors` 限制嵌入。Demo 自訂網域已由 Vercel 提供 `Strict-Transport-Security: max-age=63072000`。
 - 非正式網域（Demo 與其他預覽）另加 `X-Robots-Tag: noindex, nofollow`，避免 Demo 被搜尋引擎收錄；同樣以 `missing` 正式網域的 Host 條件套用。
 
 **供應鏈與 CI 檢查**（F0.0 已建立 `.github/workflows/ci.yml` 的 gitleaks、dependency review、workflow lint，`.github/workflows/codeql.yml` 與 `.github/dependabot.yml`；F0.1 補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`）
@@ -80,5 +80,5 @@ none
 - F0.4 已用正式建置與正式 CSP 在 Chromium 與 WebKit 測試 shadcn/ui Button 與原生對話框，未動態插入 `<style>`，未觸發 CSP 違規。字型子集必須以同源檔案提供，Vite 不得將短字型內嵌為 `data:`。Tiptap、toast 等尚未引入的元件待各自里程碑驗證。
 - 經 `src/shared/text` 渲染的 `body_html`，以及 Tiptap／ProseMirror 以 `setAttribute` 寫入的 `style` 屬性，在 `style-src 'self'` 下會被擋；若後端 HTML 白名單或編輯器格式含 `style`（例如對齊、顏色），F4.3 實測並決定改用 class 對應或寫決策放寬 `style-src-attr`。
 - F6 引入 Grafana Faro 時，須確認其初始化與 `script-src 'self'` 的相容性。
-- `vercel.json` 的 `has`／`missing` Host 條件在 Demo 自訂網域與 `*.vercel.app` 預覽上的實際效果，F0.5 部署後以回應標頭核對。
+- Demo 自訂網域與同一部署的 `*.vercel.app` 預覽已核對非正式環境的 CSP 與安全標頭。正式部署時須核對正式網域的 CSP、確認沒有非正式環境的 `X-Robots-Tag`，並檢查 HSTS，缺少時再補上。
 - F0.1 只有專案骨架，其餘規則在對應功能實作時套用並核對。

@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-21）**　F0.6 已完成本機 HTTPS 驗收，F0.7 已同步支援 HTTPS 的後端 `1084102` 並加入 CI 工作。完成條件包含遠端檢查通過、`develop` 必要檢查生效後再啟用自動修正。F0.9 仍須核對其餘契約與行為。
+**目前狀態（2026-12-21）**　F0.6、F0.7 已完成。[PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 的九項必要檢查全數通過，已合併至 `develop`。確認規則生效後已啟用自動修正。前端契約固定於後端 `1084102`，其餘行為核對留在 F0.9。
 
 ## 使用規則
 
@@ -31,12 +31,12 @@
 - [x] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案
 - [ ] F0.4 UI 基礎（設計 token、手機版面、五款主題與[全站狀態 UI-514～516](conventions/design.md#f04-全站狀態) 已核准）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
 - [ ] F0.5 部署：擁有者依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 靜態 SPA 專案（`master` 為 Production、`demo` 分支指定 Demo 自訂網域、分 Production 與 Preview 的 `VITE_*` 環境變數）；`package.json` 進入各分支後，核對實際部署的 SPA fallback、CSP 與安全標頭（`vercel.json` 已於 F0.0 建立）；`package.json` 進入 `develop`、`demo`、`master` 三個分支後，移除 `vercel.json` 的 `ignoreCommand`（F0 過渡期設定，會覆蓋後台的 Ignored Build Step）
-- [ ] F0.6 測試基礎：依 [conventions/testing](conventions/testing.md) 建立五層測試，沿用 F0.4 的三種 Playwright 裝置、axe、CSP 違規偵測與 `pnpm test:e2e`。本機與 CI 都使用 `source.json` 指定的後端版本，完成條件為三種裝置全數通過。
+- [x] F0.6 測試基礎：依 [conventions/testing](conventions/testing.md) 建立五層測試，沿用 F0.4 的三種 Playwright 裝置、axe、CSP 違規偵測與 `pnpm test:e2e`。本機與 [CI](https://github.com/tian841224/oneshort-frontend/actions/runs/50764674420/job/156652329806) 都使用 `source.json` 指定的後端版本，三種裝置共 27 項測試全數通過。
   - [x] [Catalog 資料層](modules/catalog.md)與整合測試：三類主檔查詢、快取與 ID 對照，Testing Library 搭配 MSW 驗證查詢，測試專用頁面以三種裝置連接本機後端。預覽固定 port 3000，僅將正式 CSP 的 `connect-src` 與 `img-src` 後端來源換成本機。
   - [x] 三種裝置以本機 HTTPS 呼叫 `POST /dev/sessions` 取得測試 session，驗證瀏覽器跨來源帶同一個 `Secure` cookie 呼叫 `GET /me`。桌機、Android 與 iPhone WebKit 模擬均通過。
   - [x] Vitest v8 覆蓋率門檻、其餘 `vercel.json` 標頭斷言與建置大小檢查腳本。
 
-- [ ] F0.7 CI 與資安檢查：`check` 執行 `pnpm check`，`e2e` 依 `source.json` 取出後端，以 HTTPS 跑三種裝置。保留原有資安掃描與 Dependabot。依[測試規範](conventions/testing.md)將九項檢查設為 `develop` 必要檢查，全數通過並確認規則生效後，設定 `AUTOFIX_ENABLED=true`。
+- [x] F0.7 CI 與資安檢查：`check` 執行 `pnpm check`，`e2e` 依 `source.json` 取出後端，以 HTTPS 跑三種裝置。保留原有資安掃描與 Dependabot。已依[測試規範](conventions/testing.md)將九項檢查設為 `develop` 必要檢查，全數通過並確認規則生效後，已設定 `AUTOFIX_ENABLED=true`。
 - [x] F0.8 專案 skill：`local`、`finish-task`、`open-pr` 已於 F0.0 建立於 `.agents/skills/`（`youtrack-sync` 先前已建立）
 - [ ] F0.9 契約跟上後端：F0.7 已同步後端 `1084102` 並調整受影響的錯誤碼與冪等鍵測試。仍須核對 `OS-40`～`OS-42` 與下列變動。
   - 後端 #161：登出、`PUT /me/pin` 與 `POST /dev/sessions` 不再宣告 `Idempotency-Key`，`src/shared/api/client.test.ts` 以登出測冪等鍵的案例改用其他寫入路由。`IdentityMeCharacter` 改名為 `IdentityMeCurrentCharacter`，站內通知類型移除 `party.status_changed`，同名即時事件保留。

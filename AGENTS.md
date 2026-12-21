@@ -37,7 +37,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 | 查詢模組定位、分類、契約範圍與開發內容 | [modules/README](docs/modules/README.md) 與對應模組檔（`docs/modules/<模組>.md`） |
 | 查詢或變更業務規則、功能流程 | [flows/README](docs/flows/README.md) 與對應功能檔（`docs/flows/<功能>.md`） |
 | 名詞定義、命名與文案用詞 | [glossary](docs/glossary.md) |
-| 查詢 Penpot、設計、開發或驗收 UI | [penpot-design](.agents/skills/penpot-design/SKILL.md)（Codex 只用 `penpot-cloud`） |
+| 查詢 Penpot、設計、開發或驗收 UI | [penpot-design](.agents/skills/penpot-design/SKILL.md)（只用 `oneshort-design` 的 CLI 查詢與同步設計稿） |
 | 畫面狀態（載入、空、錯誤、404、離線）、無障礙、效能 | [conventions/ui-quality](docs/conventions/ui-quality.md) |
 | 新增依賴、選用套件、表單、Markdown、HTML、時間 | [conventions/tech-stack](docs/conventions/tech-stack.md) |
 | 呼叫 API、處理錯誤、WebSocket、文字渲染、時間 | [conventions/backend-contract](docs/conventions/backend-contract.md) |

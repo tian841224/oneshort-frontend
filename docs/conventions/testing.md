@@ -35,7 +35,7 @@ doc_type: module
 | `pnpm test <路徑或名稱>` | 只跑一次指定的 Vitest 測試；開發中持續跑用 `pnpm test:watch` | 開發中 |
 | `pnpm test:coverage` | 跑全部 Vitest 測試並檢查 v8 覆蓋率 | 含在 `pnpm check`；單獨檢查覆蓋率時 |
 | `pnpm contract:sync`（`--commit <sha>`） | 預設下載後端 `develop` 的最新 commit，或 `--commit` 指定的版本；寫回 `ref`、`commit` 與 `sha256`，產生型別。後端 repo 與契約路徑固定在 `scripts/contract-lib.ts`，`source.json` 的 `repository`、`path` 不同時拒絕 | 後端契約變更後 |
-| `pnpm contract:check` | 不連網：快照 SHA-256 與 `source.json` 相同、重新產生的型別與 `src/routeTree.gen.ts` 與提交的相同 | 含在 `pnpm check`；CI 的 `Contract check` job |
+| `pnpm contract:check` | 不連網：快照 SHA-256 與 `source.json` 相同、重新產生的型別與 `src/routeTree.gen.ts` 與提交的相同 | 含在 `pnpm check` 與 CI 的 `check` job |
 | `pnpm test:e2e` | 全部 Playwright 測試，三種裝置 | 依下方改動對照表；CI 每個 PR |
 | `pnpm test:e2e --grep <標籤>` | 只跑某標籤（`@smoke`、`@realtime`、`@<功能>`）的端對端測試 | 依下方改動對照表 |
 
@@ -158,13 +158,15 @@ doc_type: module
 - MSW 只用在元件測試；mock 回應的型別取自 `src/contract/`，不手寫回應型別。端對端測試不 mock 後端。
 - 不 mock TanStack Query 與 React；需要替身時用手寫 fake（例如假 WebSocket），不引入 mock 產生工具。
 - 覆蓋率門檻：Vitest v8 計入未被測試匯入的檔案。`src/features/*/rules.ts` 分支須達 100%，`src/shared/{api,realtime,text,time,i18n}/` 下的共用邏輯（含子目錄的 `.ts`，排除測試與型別宣告）整體行數須達 90%。`src/shared/ui/`、`src/shared/monitoring/` 與元件（`.tsx`）不設百分比，以上列必測場景為準。
-- 不穩定的測試：本機不重試；CI 端對端重試 1 次並保留 trace。重試才通過的測試視為不穩定，在同一個 Roadmap 項目內修好；暫時無法修好時標 `test.fixme` 並開 Issue 記錄，不直接刪除。
+- 不穩定的測試：本機不重試；CI 端對端重試 1 次，禁止 `test.only`，重試才通過也會讓 CI 失敗。在同一個 Roadmap 項目內修好不穩定的測試；暫時無法修好時標 `test.fixme` 並開 Issue 記錄，不直接刪除。
 
 **CI 關卡**（所有 PR 與 push 到 `develop`、`master` 時執行；`develop` 的 ruleset 列為必要檢查的 job 全部通過才能合併，AI PR 的自動合併也會等它們通過）
 
 1. `check` job：`pnpm check`（靜態檢查、契約一致性、單元與元件測試含覆蓋率、建置與大小檢查）。契約一致性不需要後端 repo 權杖，見 [contract-from-backend-openapi](../decisions/contract-from-backend-openapi.md)。
-2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 支援本機 HTTPS 的後端，以後端的 `deploy/compose.local.yaml` 起資料庫，執行 migrate 與 seed-catalog。在隔離環境簽發 localhost 測試憑證，僅在該環境讓 Node 和測試瀏覽器信任簽發 CA。設定兩端的 TLS 路徑後啟動後端，再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）。失敗時上傳 Playwright 報告與 trace，排除私鑰、cookie 與其他敏感資料。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
+2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 支援本機 HTTPS 的後端，以後端的 `deploy/compose.local.yaml` 起資料庫，執行 migrate 與 seed-catalog。在隔離環境簽發 localhost 測試憑證，僅在該環境讓 Node 和測試瀏覽器信任簽發 CA。設定兩端的 TLS 路徑後啟動後端，再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）。失敗時僅上傳 Playwright HTML 報告，保留 3 天。只有匿名的 `ui.spec.ts` 會附失敗時的 trace。會建立身分的測試放在 `session.spec.ts`，停用 trace，避免記錄 Cookie 和 Set-Cookie。憑證與私鑰留在 runner 暫存目錄。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
 3. 資安檢查（`ci.yml` 的 `gitleaks`、`Workflow lint`、`Dependency review`、`pnpm audit`，以及 `codeql.yml`）見 [security](security.md) 的「供應鏈與 CI 檢查」；F0.0 建立，`pnpm audit` 於 F0.1 補上。
+
+`develop` 應要求 `check`、`e2e`、`gitleaks`、`Workflow lint`、`Dependency review`、`pnpm audit`、`Analyze (actions)`、`Analyze (javascript-typescript)`、`CodeQL` 全部通過。變更規則時保留其他既有保護，核對實際檢查名稱與最新提交結果後才啟用自動修正。
 
 另有 AI PR 審查：`.github/workflows/ai-pr.yml` 呼叫共用流程 `tian841224/ai-pr-workflow`（固定完整 SHA），負責 Claude PR 審查、自動修正、逐項開 Issue、自動合併與分支清理。它**不是**必過檢查，不列入分支保護；審查 verdict 為 pass 時才啟用 auto-merge，且自動合併前會先等 `develop` 的必要檢查全部通過；它不取代本機 `/security-review`。自動修正由 `oneshort-autofix[bot]` 推送，例外規則見 `AGENTS.md` §6、§7。
 
@@ -174,7 +176,7 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 |---|---|---|
 | F0.0 | 審查留言、合併後刪除來源分支（`develop`、`demo`、`master` 一律保留）；逐項開 Issue 與自動合併：`AI_PR_TRACK_ISSUES=true`、`AI_PR_AUTO_MERGE=true`（2026-12-19 由擁有者決定提前開啟，自動合併要兩個變數都設定才會開啟） | Secrets `ANTHROPIC_API_KEY`；自動合併以 App token 執行，需安裝 `oneshort-autofix` App（Contents、Pull requests 寫入權限）並設定 Secrets `AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY`；repo 啟用 Issues、Allow auto-merge 與 merge commit；repo 的「Automatically delete head branches」關閉，只由 AI PR 依保留清單刪分支。自動合併會先等 `develop` 的必要檢查全部通過；`develop` 沒有任何必要檢查時，共用流程不會開單也不會合併 |
 | F0.7 之後 | 自動修正：變數 `AUTOFIX_ENABLED=true`（自動合併已提前開啟，因此自動修正延到決定性掃描全部建立並設為必要檢查後才開，避免 bot 提交未經本機資安審查就被自動合併） | `pnpm check` 已建立；決定性掃描全部設為 `develop` 必要檢查；`oneshort-autofix` App 可推送 PR 分支。bot 提交的資安審查方式依 `AGENTS.md` §7 第 4 點 |
-| 必要檢查 | F0.0 已為 `develop` 建立 ruleset `develop`（禁止刪除與強制推送，不設繞過），必要檢查為 `gitleaks`、`Workflow lint`、`Dependency review`（只在 PR 執行）、`Analyze (actions)`、`CodeQL`；F0.7 加上 `check`、`e2e` | 新增或改名 CI job 時，同步更新 ruleset 的必要檢查名稱 |
+| 必要檢查 | `develop` 的 ruleset 禁止刪除與強制推送，不設繞過。必要檢查以上方「CI 關卡」列出的九項為準。 | 新增或改名 CI job 時，同步更新 ruleset 的必要檢查名稱 |
 
 自動修正只能改 `src`、`e2e`、`docs`、`scripts`，不能改產生碼（`src/contract/**`、`src/routeTree.gen.ts`）與只能追加的 `docs/progress/log.md`；不要設定 `AI_PR_WRITE_FILES`，設定時 workflow 會停用自動修正。共用流程的驗證工作只跑 `pnpm check`，不跑端對端測試；它不安裝特定 Node 版本，使用 GitHub runner 內建的 Node LTS；本專案 Node 不固定版本，接受這個環境可能落後最新 LTS；`pnpm check` 第一步的 `pnpm contract:check` 以 Node 直接執行 TypeScript，runner 內建的 Node 低於 22.18 時驗證會在這一步失敗，驗證結果與本機不同時以本機與必過 CI 為準。
 
@@ -192,7 +194,7 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 
 ## Unverified
 
-- [FQ11](../roadmap.md#待確認事項) 已用支援本機 HTTPS 的後端工作樹通過三種裝置的 session 驗收。現有 `src/contract/source.json` 指定的版本尚未包含此能力，待後端合併、同步版本後再以固定版本驗證 CI。
-- F0.1 已建立專案骨架與 `pnpm check`，F0.4 加入主題、全站狀態與版面測試，以及三種裝置的 Playwright、axe、CSP 檢查。CI 已有 AI PR 審查與資安掃描（`ci.yml`、`codeql.yml`），`develop` 已設定 ruleset 與現有資安掃描為必要檢查；`check`、`e2e` job 尚未建立，也還不是必要檢查（F0.7）。`pnpm audit` job 與 CodeQL `javascript-typescript` 是否設為必要檢查由擁有者在 ruleset 決定。
+- [FQ11](../roadmap.md#待確認事項) 已在固定的後端 `1084102` 通過三種裝置的本機 HTTPS 驗收。CI 用 `scripts/ci-https.sh` 產生一次性憑證，啟動前核對後端契約快照，執行前等待 `/readyz`。
+- CI 的 `check` 已包含原 `Contract check` 的離線驗證。`e2e` 另需能讀取公開後端。GitHub 必要檢查與自動修正狀態以 `develop` 規則及 Actions 變數為準。
 - 遊戲主檔僅需 `seed-catalog`，不依賴示範帳號或隊伍。CI 啟動後端時也須在 migration 後執行此步驟。端對端測試不自行寫入資料庫。
 - 後端 repo 目前公開，CI 取得後端不需權杖；若改為私有，Dependabot 開的 PR 在 GitHub Actions 無法讀取一般 repo Secrets，須一併處理（例如 Dependabot secrets 或調整觸發條件）。

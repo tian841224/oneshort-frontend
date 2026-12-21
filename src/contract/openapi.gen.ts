@@ -401,6 +401,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{characterId}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["identityCharacterAvatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dev/sessions": {
         parameters: {
             query?: never;
@@ -506,6 +522,22 @@ export interface paths {
         };
         get: operations["guildListBossConfigs"];
         put: operations["guildReplaceBossConfigs"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guilds/{guildId}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["guildGetGuildIcon"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -753,22 +785,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/me/account-merges": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["identityConfirmAccountMerge"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/me/applications": {
         parameters: {
             query?: never;
@@ -1007,6 +1023,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["identitySwitchSessionCharacter"];
+        trace?: never;
+    };
+    "/media/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["identityMediaPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/notice": {
@@ -1360,7 +1392,7 @@ export interface components {
             type: "direct.room_changed";
         };
         /** @enum {string} */
-        ErrorCode: "ACCESS_ADMIN_REQUIRED" | "ACCESS_FORBIDDEN" | "ACCESS_MEMBER_REQUIRED" | "ACCESS_ORIGIN_REJECTED" | "ACCESS_SESSION_REQUIRED" | "CATALOG_RAID_TARGET_KIND_INVALID" | "CATALOG_SEED_INVALID" | "GUILD_ALREADY_MEMBER" | "GUILD_ANNOUNCEMENT_NOT_FOUND" | "GUILD_CAPACITY_TOO_SMALL" | "GUILD_FORBIDDEN" | "GUILD_FULL" | "GUILD_INVALID" | "GUILD_JOIN_MODE_INVALID" | "GUILD_JOIN_REQUEST_NOT_FOUND" | "GUILD_JOIN_SETTINGS_CHANGED" | "GUILD_MATCH_INELIGIBLE" | "GUILD_MATCH_RUN_CHANGED" | "GUILD_MATCH_RUN_NOT_FOUND" | "GUILD_MEMBER_NOT_FOUND" | "GUILD_NOT_FOUND" | "GUILD_PASSWORD_INCORRECT" | "GUILD_PASSWORD_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_MISMATCH" | "IDENTITY_ACCOUNT_BANNED" | "IDENTITY_ALREADY_AUTHENTICATED" | "IDENTITY_BAN_ADMIN_PROTECTED" | "IDENTITY_BAN_CONFLICT" | "IDENTITY_BAN_INVALID" | "IDENTITY_BAN_NOT_FOUND" | "IDENTITY_CHARACTER_NOT_FOUND" | "IDENTITY_CHARACTER_UNAVAILABLE" | "IDENTITY_CODE_INVALID" | "IDENTITY_CODE_TAKEN" | "IDENTITY_CURRENT_CHARACTER_REQUIRED" | "IDENTITY_DISCORD_ALREADY_LINKED" | "IDENTITY_DISCORD_ONLY" | "IDENTITY_DISCORD_UNAVAILABLE" | "IDENTITY_INVALID_CREDENTIALS" | "IDENTITY_LAST_LOGIN_METHOD" | "IDENTITY_MERGE_BLOCKED" | "IDENTITY_MERGE_REQUIRED" | "IDENTITY_MERGE_TOKEN_INVALID" | "IDENTITY_OAUTH_FAILED" | "IDENTITY_OAUTH_INTENT_INVALID" | "IDENTITY_OAUTH_STATE_INVALID" | "IDENTITY_PIN_INVALID" | "IDENTITY_PRIMARY_CHARACTER_PROTECTED" | "IDENTITY_PROFILE_INVALID" | "IDENTITY_TOO_MANY_ATTEMPTS" | "MESSAGING_CHAT_CLIENT_ID_CONFLICT" | "MESSAGING_CHAT_MESSAGE_TOO_LONG" | "MESSAGING_DIRECT_CLOSED" | "MESSAGING_DIRECT_NOT_FOUND" | "MESSAGING_NOTIFICATION_NOT_FOUND" | "MESSAGING_NOTIFICATION_STATUS_INVALID" | "MODERATION_ANNOUNCEMENT_NOT_FOUND" | "MODERATION_BUG_REPORT_INVALID" | "MODERATION_BUG_REPORT_NOT_FOUND" | "MODERATION_INVALID" | "MODERATION_NOTICE_NOT_FOUND" | "MODERATION_TELEGRAM_DISABLED" | "MODERATION_TELEGRAM_UNAUTHORIZED" | "PARTY_ACTIVITY_CONFLICT" | "PARTY_ALREADY_MEMBER" | "PARTY_APPLICANT_UNAVAILABLE" | "PARTY_APPLICATION_EXISTS" | "PARTY_APPLICATION_NOT_FOUND" | "PARTY_APPLICATION_NOT_PENDING" | "PARTY_CONCURRENT_CHANGE" | "PARTY_GUEST_NOT_ALLOWED" | "PARTY_IDLE_ACTION_EXPIRED" | "PARTY_INVALID" | "PARTY_JOIN_METHOD_INVALID" | "PARTY_KICK_LIMIT_REACHED" | "PARTY_LEADER_CANNOT_LEAVE" | "PARTY_MEMBER_NOT_FOUND" | "PARTY_NOT_FOUND" | "PARTY_NO_COMPATIBLE_SLOT" | "PARTY_PASSWORD_INCORRECT" | "PARTY_PASSWORD_NOT_REQUIRED" | "PARTY_PASSWORD_REQUIRED" | "PARTY_REPLACE_NEW_MEMBER" | "PARTY_REVISION_CONFLICT" | "PARTY_SLOT_CLOSED" | "PARTY_SLOT_CONFLICT" | "PARTY_SLOT_LIMIT" | "PARTY_SLOT_NOT_FOUND" | "PARTY_SLOT_OCCUPIED" | "PARTY_UNLINKED_NOT_ALLOWED" | "PARTY_VISIBILITY_CONFLICT" | "REQUEST_BODY_TOO_LARGE" | "REQUEST_IN_PROGRESS" | "REQUEST_METHOD_NOT_ALLOWED" | "REQUEST_NOT_FOUND" | "REQUEST_RATE_LIMITED" | "REQUEST_VALIDATION_FAILED" | "STATS_PRESENCE_UNAVAILABLE" | "SYSTEM_INTERNAL_ERROR" | "SYSTEM_SESSION_VERIFYING" | "SYSTEM_SHUTTING_DOWN";
+        ErrorCode: "ACCESS_ADMIN_REQUIRED" | "ACCESS_FORBIDDEN" | "ACCESS_MEMBER_REQUIRED" | "ACCESS_ORIGIN_REJECTED" | "ACCESS_SESSION_REQUIRED" | "CATALOG_RAID_TARGET_KIND_INVALID" | "CATALOG_SEED_INVALID" | "GUILD_ALREADY_MEMBER" | "GUILD_ANNOUNCEMENT_NOT_FOUND" | "GUILD_CAPACITY_TOO_SMALL" | "GUILD_FORBIDDEN" | "GUILD_FULL" | "GUILD_INVALID" | "GUILD_JOIN_MODE_INVALID" | "GUILD_JOIN_REQUEST_NOT_FOUND" | "GUILD_JOIN_SETTINGS_CHANGED" | "GUILD_MATCH_INELIGIBLE" | "GUILD_MATCH_RUN_CHANGED" | "GUILD_MATCH_RUN_NOT_FOUND" | "GUILD_MEMBER_NOT_FOUND" | "GUILD_NOT_FOUND" | "GUILD_PASSWORD_INCORRECT" | "GUILD_PASSWORD_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_MISMATCH" | "IDENTITY_ACCOUNT_BANNED" | "IDENTITY_ALREADY_AUTHENTICATED" | "IDENTITY_BAN_ADMIN_PROTECTED" | "IDENTITY_BAN_CONFLICT" | "IDENTITY_BAN_INVALID" | "IDENTITY_BAN_NOT_FOUND" | "IDENTITY_CHARACTER_NOT_FOUND" | "IDENTITY_CHARACTER_UNAVAILABLE" | "IDENTITY_CODE_INVALID" | "IDENTITY_CODE_TAKEN" | "IDENTITY_CURRENT_CHARACTER_REQUIRED" | "IDENTITY_DISCORD_ALREADY_LINKED" | "IDENTITY_DISCORD_ONLY" | "IDENTITY_DISCORD_TAKEN" | "IDENTITY_DISCORD_UNAVAILABLE" | "IDENTITY_INVALID_CREDENTIALS" | "IDENTITY_LAST_LOGIN_METHOD" | "IDENTITY_OAUTH_FAILED" | "IDENTITY_OAUTH_INTENT_INVALID" | "IDENTITY_OAUTH_STATE_INVALID" | "IDENTITY_PIN_INVALID" | "IDENTITY_PRIMARY_CHARACTER_PROTECTED" | "IDENTITY_PROFILE_INVALID" | "IDENTITY_TOO_MANY_ATTEMPTS" | "MEDIA_IMAGE_NOT_AVAILABLE" | "MEDIA_IMAGE_TOO_LARGE" | "MEDIA_IMAGE_UNREADABLE" | "MESSAGING_CHAT_CLIENT_ID_CONFLICT" | "MESSAGING_CHAT_MESSAGE_TOO_LONG" | "MESSAGING_DIRECT_CLOSED" | "MESSAGING_DIRECT_NOT_FOUND" | "MESSAGING_NOTIFICATION_NOT_FOUND" | "MESSAGING_NOTIFICATION_STATUS_INVALID" | "MODERATION_ANNOUNCEMENT_NOT_FOUND" | "MODERATION_BUG_REPORT_INVALID" | "MODERATION_BUG_REPORT_NOT_FOUND" | "MODERATION_INVALID" | "MODERATION_NOTICE_NOT_FOUND" | "MODERATION_TELEGRAM_DISABLED" | "MODERATION_TELEGRAM_UNAUTHORIZED" | "PARTY_ACTIVITY_CONFLICT" | "PARTY_ALREADY_MEMBER" | "PARTY_APPLICANT_UNAVAILABLE" | "PARTY_APPLICATION_EXISTS" | "PARTY_APPLICATION_NOT_FOUND" | "PARTY_APPLICATION_NOT_PENDING" | "PARTY_CONCURRENT_CHANGE" | "PARTY_GUEST_NOT_ALLOWED" | "PARTY_IDLE_ACTION_EXPIRED" | "PARTY_INVALID" | "PARTY_JOIN_METHOD_INVALID" | "PARTY_KICK_LIMIT_REACHED" | "PARTY_LEADER_CANNOT_LEAVE" | "PARTY_MEMBER_NOT_FOUND" | "PARTY_NOT_FOUND" | "PARTY_NO_COMPATIBLE_SLOT" | "PARTY_PASSWORD_INCORRECT" | "PARTY_PASSWORD_NOT_REQUIRED" | "PARTY_PASSWORD_REQUIRED" | "PARTY_REPLACE_NEW_MEMBER" | "PARTY_REVISION_CONFLICT" | "PARTY_SLOT_CLOSED" | "PARTY_SLOT_CONFLICT" | "PARTY_SLOT_LIMIT" | "PARTY_SLOT_NOT_FOUND" | "PARTY_SLOT_OCCUPIED" | "PARTY_UNLINKED_NOT_ALLOWED" | "PARTY_VISIBILITY_CONFLICT" | "REQUEST_BODY_TOO_LARGE" | "REQUEST_IN_PROGRESS" | "REQUEST_METHOD_NOT_ALLOWED" | "REQUEST_NOT_FOUND" | "REQUEST_RATE_LIMITED" | "REQUEST_VALIDATION_FAILED" | "STATS_PRESENCE_UNAVAILABLE" | "SYSTEM_INTERNAL_ERROR" | "SYSTEM_SESSION_VERIFYING" | "SYSTEM_SHUTTING_DOWN";
         EventsCharacterUpdated: {
             /** Format: uuid */
             character_id: string;
@@ -1667,7 +1699,7 @@ export interface components {
             updated_at: string;
         };
         GuildCreateAnnouncementRequest: {
-            /** @description 伺服器以清理後的 HTML 計算長度，可見文字 1–10000 字、HTML 最多 20000 字。 */
+            /** @description 原文最多 20000 字；清理後的 HTML 另外計算，可見文字 1–10000 字、HTML 最多 20000 字。 */
             body_html: string;
             pinned?: boolean;
             /** @description 去掉前後空白後不能是空的，也不能有零字元。 */
@@ -1679,9 +1711,9 @@ export interface components {
              * @description 0 或 null 代表不限；更新時不能小於目前人數。
              */
             capacity?: number | null;
-            /** @description 伺服器以清理後的 HTML 計算長度，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。 */
+            /** @description 原文最多 4000 字；清理後的 HTML 另外計算，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。 */
             description_html?: string;
-            /** @description 非空白時必須是 https 網址，且不能含空白、控制字元與帳密；去掉前後空白後是空的視為未填。 */
+            /** @description 可公開讀取的 HTTPS 圖片直連，最多 512 字，不能含空白、控制字元與帳密；去掉前後空白後是空的視為未填。伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。 */
             icon_url?: string;
             join_mode: components["schemas"]["GuildJoinMode"];
             /**
@@ -2022,7 +2054,7 @@ export interface components {
         };
         GuildPreferenceItemRequest: {
             auto_schedule?: boolean;
-            /** @description 必須是公會已啟用的 BOSS。 */
+            /** @description 必須是公會已啟用的 BOSS；重複的值會合併。 */
             boss_ids: string[];
             /** Format: uuid */
             character_id: string;
@@ -2035,6 +2067,7 @@ export interface components {
             require_discord?: boolean;
         };
         GuildReplacePreferencesRequest: {
+            /** @description 同一角色出現多次時合併為一筆。 */
             items: components["schemas"]["GuildPreferenceItemRequest"][];
         };
         /** @enum {string} */
@@ -2075,7 +2108,7 @@ export interface components {
             account_id: string;
         };
         GuildUpdateAnnouncementRequest: {
-            /** @description 伺服器以清理後的 HTML 計算長度，可見文字 1–10000 字、HTML 最多 20000 字。 */
+            /** @description 原文最多 20000 字；清理後的 HTML 另外計算，可見文字 1–10000 字、HTML 最多 20000 字。 */
             body_html?: string;
             pinned?: boolean;
             /** @description 去掉前後空白後不能是空的，也不能有零字元。 */
@@ -2087,9 +2120,9 @@ export interface components {
              * @description 0 或 null 代表不限；更新時不能小於目前人數。
              */
             capacity?: number | null;
-            /** @description 伺服器以清理後的 HTML 計算長度，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。 */
+            /** @description 原文最多 4000 字；清理後的 HTML 另外計算，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。 */
             description_html?: string | null;
-            /** @description 非空白時必須是 https 網址，且不能含空白、控制字元與帳密；去掉前後空白後是空的視為未填。 */
+            /** @description 可公開讀取的 HTTPS 圖片直連，最多 512 字，不能含空白、控制字元與帳密；傳 null 或去掉前後空白後是空的會清除圖示。與已儲存的值不同時，伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。與已儲存的值相同時不讀取也不扣額度。 */
             icon_url?: string | null;
             join_mode?: components["schemas"]["GuildJoinMode"];
             /**
@@ -2159,6 +2192,8 @@ export interface components {
             next_cursor: string | null;
         };
         IdentityCharacterResponse: {
+            /** @description 已儲存的頭像連結，沒有設定時為 null。畫面顯示請使用 GET /characters/{characterId}/avatar。 */
+            avatar_url: string | null;
             code: string | null;
             /** Format: date-time */
             created_at: string;
@@ -2174,15 +2209,9 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        IdentityConfirmAccountMergeRequest: {
-            merge_token: string;
-        };
-        IdentityConfirmAccountMergeResponse: {
-            account: components["schemas"]["IdentityMeAccount"];
-            character: components["schemas"]["IdentityMeCharacter"] | null;
-            login_methods: components["schemas"]["IdentityLoginMethods"];
-        };
         IdentityCreateCharacterRequest: {
+            /** @description 選填。可公開讀取的 HTTPS 圖片直連，最多 512 字；伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。 */
+            avatar_url?: string | null;
             /** @description 伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
             code: string;
             /**
@@ -2273,53 +2302,27 @@ export interface components {
             level: number;
             name: string;
         };
-        IdentityMeResponse: {
-            account: components["schemas"]["IdentityMeAccount"];
-            character: components["schemas"]["IdentityMeCharacter"] | null;
-            login_methods: components["schemas"]["IdentityLoginMethods"];
-            session: components["schemas"]["IdentitySessionItem"];
-        };
-        IdentityMergeAccountResponse: {
-            characters: components["schemas"]["IdentityMergeCharacterResponse"][];
-            has_discord: boolean;
-            has_pin: boolean;
-            /** Format: uuid */
-            id: string;
-        };
-        IdentityMergeBlockerResponse: {
-            code: string;
-            message: string;
-        };
-        IdentityMergeCharacterResponse: {
+        IdentityMeCurrentCharacter: {
             code: string | null;
             /** Format: uuid */
             id: string;
-            is_active: boolean;
-            is_primary: boolean;
             /** Format: int32 */
             job_class_id: number;
             /** Format: int32 */
             level: number;
             name: string;
-        };
-        IdentityMergeConflictProblem: {
-            code: components["schemas"]["ErrorCode"];
-            detail: string;
-            merge_preview: components["schemas"]["IdentityMergePreviewResponse"];
-            request_id?: string;
-            /** Format: int64 */
-            status: number;
-            title: string;
-            type: string;
-        };
-        IdentityMergePreviewResponse: {
-            blockers: components["schemas"]["IdentityMergeBlockerResponse"][];
             /** Format: date-time */
-            expires_at: string | null;
-            merge_token: string | null;
-            source_account: components["schemas"]["IdentityMergeAccountResponse"];
-            target_account: components["schemas"]["IdentityMergeAccountResponse"];
-            warnings: string[];
+            updated_at: string;
+        };
+        IdentityMeResponse: {
+            account: components["schemas"]["IdentityMeAccount"];
+            character: components["schemas"]["IdentityMeCurrentCharacter"] | null;
+            login_methods: components["schemas"]["IdentityLoginMethods"];
+            session: components["schemas"]["IdentitySessionItem"];
+        };
+        IdentityMediaPreviewRequest: {
+            /** @description 要預覽的 HTTPS 圖片直連，最多 512 字；伺服器會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。 */
+            url: string;
         };
         IdentityOnlineCharacter: {
             /** Format: uuid */
@@ -2360,7 +2363,7 @@ export interface components {
         };
         IdentityQuickLoginResponse: {
             account: components["schemas"]["IdentityMeAccount"];
-            character: components["schemas"]["IdentityQuickLoginCharacterItem"];
+            character: components["schemas"]["IdentityQuickLoginCharacterItem"] | null;
             guest_ended: components["schemas"]["IdentityGuestEndedResponse"] | null;
         };
         /** @enum {string} */
@@ -2376,6 +2379,8 @@ export interface components {
             expires_at: string;
         };
         IdentityUpdateCharacterRequest: {
+            /** @description 可公開讀取的 HTTPS 圖片直連，最多 512 字；與已儲存的值不同時，伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。與已儲存的值相同時不讀取也不扣額度。傳 null 清除。 */
+            avatar_url?: string | null;
             /** @description 有傳時才檢查。伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
             code?: string;
             is_active?: boolean;
@@ -2390,7 +2395,9 @@ export interface components {
             name?: string;
         };
         IdentityUpdatePINRequest: {
-            /** @description 4 到 6 位半形數字，不去除空白。 */
+            /** @description 目前的 PIN。帳號已設定 PIN 時必填，第一次設定時不需要。錯誤次數與快速登入共用節流。 */
+            current_pin?: string | null;
+            /** @description 新的 PIN，4 到 6 位半形數字，不去除空白。 */
             pin: string;
         };
         IdentityUpdateSessionRequest: {
@@ -2465,7 +2472,7 @@ export interface components {
             type: components["schemas"]["MessagingNotificationType"];
         };
         /** @enum {string} */
-        MessagingNotificationType: "party.application_accepted" | "party.application_rejected" | "party.application_auto_cancelled" | "guild.join_request_reviewed" | "party.application_created" | "party.member_joined" | "party.member_left" | "party.member_kicked" | "party.member_removed" | "party.status_changed" | "party.closed" | "party.idle_warning";
+        MessagingNotificationType: "party.application_accepted" | "party.application_rejected" | "party.application_auto_cancelled" | "guild.join_request_reviewed" | "party.application_created" | "party.member_joined" | "party.member_left" | "party.member_kicked" | "party.member_removed" | "party.closed" | "party.idle_warning";
         MessagingOpenDirectRequest: {
             /** Format: uuid */
             character_id: string;
@@ -2475,7 +2482,7 @@ export interface components {
             message_id: string;
         };
         MessagingSendChatRequest: {
-            /** @description 只用在大廳、隊伍與私訊房，公會房不能帶。伺服器去掉前後空白後計算長度，不能含 NUL；只有空白的訊息會被直接丟棄，不回 ack 也不回錯誤。 */
+            /** @description 只用在大廳、隊伍與私訊房，公會房不能帶。伺服器去掉前後空白後計算長度，不能含 NUL；只有空白的訊息不儲存也不廣播，只回不含 data 的 ack，不計入發言頻率。 */
             body?: string;
             /** @description 只用在公會房。伺服器以清理後的 HTML 計算長度，可見文字 1–10000 字。 */
             body_html?: string;
@@ -2921,12 +2928,19 @@ export interface components {
             name: string;
         };
         PartyLobbyFilters: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 必須是存在的職業。只列出有空位接受這個職業的隊伍。
+             */
             job_class_id?: number | null;
             kind?: components["schemas"]["PartyKind"] | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 只列出有空位接受這個等級的隊伍。
+             */
             level?: number | null;
             status?: components["schemas"]["PartyStatus"] | null;
+            /** @description 依目標名稱完全比對。伺服器去掉前後空白後計算長度，不能含 NUL；只有空白時視為沒有篩選目標。 */
             target?: string | null;
             time_scope?: components["schemas"]["PartyTimeScope"] | null;
             type?: components["schemas"]["PartyType"] | null;
@@ -3039,16 +3053,16 @@ export interface components {
             character_id?: string;
             is_open?: boolean;
             is_required?: boolean | null;
-            /** @description 職業條件，去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。 */
+            /** @description 可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。 */
             job_class_ids?: number[] | null;
             /**
              * Format: int32
-             * @description 最高等級；只有一般隊伍會檢查，有給值時才檢查，且不能低於最低等級。
+             * @description 角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能低於最低等級。
              */
             max_level?: number | null;
             /**
              * Format: int32
-             * @description 最低等級；只有一般隊伍會檢查，有給值時才檢查，且不能高於最高等級。
+             * @description 角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能高於最高等級。
              */
             min_level?: number | null;
             /** @description 席位備註，所有隊伍種類都檢查字數。 */
@@ -3072,18 +3086,18 @@ export interface components {
             id?: string | null;
             is_open?: boolean;
             is_required?: boolean | null;
-            /** @description 職業條件，去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。 */
+            /** @description 可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。 */
             job_class_ids?: number[] | null;
             /**
              * Format: int32
-             * @description 最高等級；只有一般隊伍會檢查，有給值時才檢查，且不能低於最低等級。
+             * @description 角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能低於最低等級。
              */
             max_level?: number | null;
             /** Format: uuid */
             member_id?: string | null;
             /**
              * Format: int32
-             * @description 最低等級；只有一般隊伍會檢查，有給值時才檢查，且不能高於最高等級。
+             * @description 角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能高於最高等級。
              */
             min_level?: number | null;
             /** @description 席位備註，所有隊伍種類都檢查字數。 */
@@ -3096,16 +3110,16 @@ export interface components {
             character_id?: string | null;
             is_open?: boolean | null;
             is_required?: boolean;
-            /** @description 職業條件，去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。 */
+            /** @description 可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。 */
             job_class_ids?: number[];
             /**
              * Format: int32
-             * @description 最高等級；只有一般隊伍會檢查，有給值時才檢查，且不能低於最低等級。
+             * @description 角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能低於最低等級。
              */
             max_level?: number | null;
             /**
              * Format: int32
-             * @description 最低等級；只有一般隊伍會檢查，有給值時才檢查，且不能高於最高等級。
+             * @description 角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能高於最高等級。
              */
             min_level?: number | null;
             /** @description 席位備註，所有隊伍種類都檢查字數。 */
@@ -3116,11 +3130,18 @@ export interface components {
             id: string;
             is_open: boolean;
             is_required: boolean;
+            /** @description 可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。 */
             job_class_ids: number[];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。
+             */
             max_level: number | null;
             member: components["schemas"]["PartySlotMemberResponse"] | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。
+             */
             min_level: number | null;
             note: string;
             /** Format: int32 */
@@ -3131,10 +3152,17 @@ export interface components {
             id: string;
             is_open: boolean;
             is_required: boolean;
+            /** @description 可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。 */
             job_class_ids: number[];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。
+             */
             max_level: number | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。
+             */
             min_level: number | null;
             note: string;
             occupied: boolean;
@@ -3239,10 +3267,17 @@ export interface components {
         };
         PartyVacancy: {
             is_required: boolean;
+            /** @description 可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。 */
             job_class_ids: number[];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。
+             */
             max_level: number | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。
+             */
             min_level: number | null;
             /** Format: int32 */
             slot_order: number;
@@ -4407,10 +4442,7 @@ export interface operations {
     identityLogout: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description 有 session 時才生效。同一個帳號以同一個鍵重送相同請求，24 小時內回傳第一次的結果，不重複執行。鍵用於不同請求回 409 IDEMPOTENCY_KEY_MISMATCH，第一次的請求還在處理回 409 REQUEST_IN_PROGRESS。 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -4419,18 +4451,16 @@ export interface operations {
             /** @description 成功，無內容 */
             204: {
                 headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     "X-Oneshort-Session": components["headers"]["SessionChanged"];
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            429: components["responses"]["IdempotentTooManyRequests"];
-            503: components["responses"]["IdempotentServiceUnavailable"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
             /** @description 錯誤 */
             default: {
                 headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4677,13 +4707,46 @@ export interface operations {
             };
         };
     };
+    identityCharacterAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/gif": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+            /** @description 錯誤 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     identityCreateDevSession: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description 有 session 時才生效。同一個帳號以同一個鍵重送相同請求，24 小時內回傳第一次的結果，不重複執行。鍵用於不同請求回 409 IDEMPOTENCY_KEY_MISMATCH，第一次的請求還在處理回 409 REQUEST_IN_PROGRESS。 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -4696,7 +4759,6 @@ export interface operations {
             /** @description 成功 */
             200: {
                 headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     "X-Oneshort-Session": components["headers"]["SessionChanged"];
                     [name: string]: unknown;
                 };
@@ -4704,12 +4766,11 @@ export interface operations {
                     "application/json": components["schemas"]["IdentityDevSessionResponse"];
                 };
             };
-            429: components["responses"]["IdempotentTooManyRequests"];
-            503: components["responses"]["IdempotentServiceUnavailable"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
             /** @description 錯誤 */
             default: {
                 headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5163,6 +5224,42 @@ export interface operations {
             default: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    guildGetGuildIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                guildId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/gif": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+            /** @description 錯誤 */
+            default: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -5878,47 +5975,6 @@ export interface operations {
             };
         };
     };
-    identityConfirmAccountMerge: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 有 session 時才生效。同一個帳號以同一個鍵重送相同請求，24 小時內回傳第一次的結果，不重複執行。鍵用於不同請求回 409 IDEMPOTENCY_KEY_MISMATCH，第一次的請求還在處理回 409 REQUEST_IN_PROGRESS。 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IdentityConfirmAccountMergeRequest"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
-                    "X-Oneshort-Session": components["headers"]["SessionChanged"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdentityConfirmAccountMergeResponse"];
-                };
-            };
-            429: components["responses"]["IdempotentTooManyRequests"];
-            503: components["responses"]["IdempotentServiceUnavailable"];
-            /** @description 錯誤 */
-            default: {
-                headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     partyListMyApplications: {
         parameters: {
             query?: {
@@ -6349,16 +6405,6 @@ export interface operations {
                     "application/json": components["schemas"]["IdentityLinkDiscordResponse"];
                 };
             };
-            /** @description 衝突 */
-            409: {
-                headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"] | components["schemas"]["IdentityMergeConflictProblem"];
-                };
-            };
             429: components["responses"]["IdempotentTooManyRequests"];
             503: components["responses"]["IdempotentServiceUnavailable"];
             /** @description 錯誤 */
@@ -6663,10 +6709,7 @@ export interface operations {
     identityUpdatePIN: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description 有 session 時才生效。同一個帳號以同一個鍵重送相同請求，24 小時內回傳第一次的結果，不重複執行。鍵用於不同請求回 409 IDEMPOTENCY_KEY_MISMATCH，第一次的請求還在處理回 409 REQUEST_IN_PROGRESS。 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -6679,17 +6722,16 @@ export interface operations {
             /** @description 成功，無內容 */
             204: {
                 headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    "X-Oneshort-Session": components["headers"]["SessionChanged"];
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            429: components["responses"]["IdempotentTooManyRequests"];
-            503: components["responses"]["IdempotentServiceUnavailable"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
             /** @description 錯誤 */
             default: {
                 headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6722,6 +6764,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdentityUpdateSessionResponse"];
+                };
+            };
+            429: components["responses"]["IdempotentTooManyRequests"];
+            503: components["responses"]["IdempotentServiceUnavailable"];
+            /** @description 錯誤 */
+            default: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    identityMediaPreview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 有 session 時才生效。同一個帳號以同一個鍵重送相同請求，24 小時內回傳第一次的結果，不重複執行。鍵用於不同請求回 409 IDEMPOTENCY_KEY_MISMATCH，第一次的請求還在處理回 409 REQUEST_IN_PROGRESS。 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityMediaPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/gif": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
                 };
             };
             429: components["responses"]["IdempotentTooManyRequests"];

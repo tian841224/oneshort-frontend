@@ -307,12 +307,10 @@
           "IDENTITY_CURRENT_CHARACTER_REQUIRED",
           "IDENTITY_DISCORD_ALREADY_LINKED",
           "IDENTITY_DISCORD_ONLY",
+          "IDENTITY_DISCORD_TAKEN",
           "IDENTITY_DISCORD_UNAVAILABLE",
           "IDENTITY_INVALID_CREDENTIALS",
           "IDENTITY_LAST_LOGIN_METHOD",
-          "IDENTITY_MERGE_BLOCKED",
-          "IDENTITY_MERGE_REQUIRED",
-          "IDENTITY_MERGE_TOKEN_INVALID",
           "IDENTITY_OAUTH_FAILED",
           "IDENTITY_OAUTH_INTENT_INVALID",
           "IDENTITY_OAUTH_STATE_INVALID",
@@ -320,6 +318,9 @@
           "IDENTITY_PRIMARY_CHARACTER_PROTECTED",
           "IDENTITY_PROFILE_INVALID",
           "IDENTITY_TOO_MANY_ATTEMPTS",
+          "MEDIA_IMAGE_NOT_AVAILABLE",
+          "MEDIA_IMAGE_TOO_LARGE",
+          "MEDIA_IMAGE_UNREADABLE",
           "MESSAGING_CHAT_CLIENT_ID_CONFLICT",
           "MESSAGING_CHAT_MESSAGE_TOO_LONG",
           "MESSAGING_DIRECT_CLOSED",
@@ -1322,7 +1323,7 @@
       "GuildCreateAnnouncementRequest": {
         "properties": {
           "body_html": {
-            "description": "伺服器以清理後的 HTML 計算長度，可見文字 1–10000 字、HTML 最多 20000 字。",
+            "description": "原文最多 20000 字；清理後的 HTML 另外計算，可見文字 1–10000 字、HTML 最多 20000 字。",
             "maxLength": 20000,
             "type": "string"
           },
@@ -1355,12 +1356,12 @@
             ]
           },
           "description_html": {
-            "description": "伺服器以清理後的 HTML 計算長度，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。",
+            "description": "原文最多 4000 字；清理後的 HTML 另外計算，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。",
             "maxLength": 4000,
             "type": "string"
           },
           "icon_url": {
-            "description": "非空白時必須是 https 網址，且不能含空白、控制字元與帳密；去掉前後空白後是空的視為未填。",
+            "description": "可公開讀取的 HTTPS 圖片直連，最多 512 字，不能含空白、控制字元與帳密；去掉前後空白後是空的視為未填。伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。",
             "maxLength": 512,
             "type": "string"
           },
@@ -2408,10 +2409,11 @@
             "type": "boolean"
           },
           "boss_ids": {
-            "description": "必須是公會已啟用的 BOSS。",
+            "description": "必須是公會已啟用的 BOSS；重複的值會合併。",
             "items": {
               "type": "string"
             },
+            "maxItems": 64,
             "minItems": 1,
             "type": "array",
             "x-binding": "dive,uuid"
@@ -2429,6 +2431,7 @@
               "format": "int64",
               "type": "integer"
             },
+            "maxItems": 336,
             "minItems": 1,
             "type": "array"
           }
@@ -2460,9 +2463,11 @@
       "GuildReplacePreferencesRequest": {
         "properties": {
           "items": {
+            "description": "同一角色出現多次時合併為一筆。",
             "items": {
               "$ref": "#/components/schemas/GuildPreferenceItemRequest"
             },
+            "maxItems": 100,
             "type": "array",
             "x-binding": "dive"
           }
@@ -2609,7 +2614,7 @@
       "GuildUpdateAnnouncementRequest": {
         "properties": {
           "body_html": {
-            "description": "伺服器以清理後的 HTML 計算長度，可見文字 1–10000 字、HTML 最多 20000 字。",
+            "description": "原文最多 20000 字；清理後的 HTML 另外計算，可見文字 1–10000 字、HTML 最多 20000 字。",
             "maxLength": 20000,
             "type": "string"
           },
@@ -2638,7 +2643,7 @@
             ]
           },
           "description_html": {
-            "description": "伺服器以清理後的 HTML 計算長度，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。",
+            "description": "原文最多 4000 字；清理後的 HTML 另外計算，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。",
             "maxLength": 4000,
             "type": [
               "string",
@@ -2646,7 +2651,7 @@
             ]
           },
           "icon_url": {
-            "description": "非空白時必須是 https 網址，且不能含空白、控制字元與帳密；去掉前後空白後是空的視為未填。",
+            "description": "可公開讀取的 HTTPS 圖片直連，最多 512 字，不能含空白、控制字元與帳密；傳 null 或去掉前後空白後是空的會清除圖示。與已儲存的值不同時，伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。與已儲存的值相同時不讀取也不扣額度。",
             "maxLength": 512,
             "type": [
               "string",
@@ -2874,6 +2879,13 @@
       },
       "IdentityCharacterResponse": {
         "properties": {
+          "avatar_url": {
+            "description": "已儲存的頭像連結，沒有設定時為 null。畫面顯示請使用 GET /characters/{characterId}/avatar。",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "code": {
             "type": [
               "string",
@@ -2911,6 +2923,7 @@
           }
         },
         "required": [
+          "avatar_url",
           "code",
           "created_at",
           "id",
@@ -2923,45 +2936,16 @@
         ],
         "type": "object"
       },
-      "IdentityConfirmAccountMergeRequest": {
-        "properties": {
-          "merge_token": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "merge_token"
-        ],
-        "type": "object"
-      },
-      "IdentityConfirmAccountMergeResponse": {
-        "properties": {
-          "account": {
-            "$ref": "#/components/schemas/IdentityMeAccount"
-          },
-          "character": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/IdentityMeCharacter"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "login_methods": {
-            "$ref": "#/components/schemas/IdentityLoginMethods"
-          }
-        },
-        "required": [
-          "account",
-          "character",
-          "login_methods"
-        ],
-        "type": "object"
-      },
       "IdentityCreateCharacterRequest": {
         "properties": {
+          "avatar_url": {
+            "description": "選填。可公開讀取的 HTTPS 圖片直連，最多 512 字；伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。",
+            "maxLength": 512,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "code": {
             "description": "伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。",
             "maxLength": 8,
@@ -3262,6 +3246,44 @@
         ],
         "type": "object"
       },
+      "IdentityMeCurrentCharacter": {
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "job_class_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "id",
+          "job_class_id",
+          "level",
+          "name",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "IdentityMeResponse": {
         "properties": {
           "account": {
@@ -3270,7 +3292,7 @@
           "character": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/IdentityMeCharacter"
+                "$ref": "#/components/schemas/IdentityMeCurrentCharacter"
               },
               {
                 "type": "null"
@@ -3292,165 +3314,16 @@
         ],
         "type": "object"
       },
-      "IdentityMergeAccountResponse": {
+      "IdentityMediaPreviewRequest": {
         "properties": {
-          "characters": {
-            "items": {
-              "$ref": "#/components/schemas/IdentityMergeCharacterResponse"
-            },
-            "type": "array"
-          },
-          "has_discord": {
-            "type": "boolean"
-          },
-          "has_pin": {
-            "type": "boolean"
-          },
-          "id": {
-            "format": "uuid",
+          "url": {
+            "description": "要預覽的 HTTPS 圖片直連，最多 512 字；伺服器會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。",
+            "maxLength": 512,
             "type": "string"
           }
         },
         "required": [
-          "characters",
-          "has_discord",
-          "has_pin",
-          "id"
-        ],
-        "type": "object"
-      },
-      "IdentityMergeBlockerResponse": {
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "message"
-        ],
-        "type": "object"
-      },
-      "IdentityMergeCharacterResponse": {
-        "properties": {
-          "code": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "is_active": {
-            "type": "boolean"
-          },
-          "is_primary": {
-            "type": "boolean"
-          },
-          "job_class_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "level": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "id",
-          "is_active",
-          "is_primary",
-          "job_class_id",
-          "level",
-          "name"
-        ],
-        "type": "object"
-      },
-      "IdentityMergeConflictProblem": {
-        "properties": {
-          "code": {
-            "$ref": "#/components/schemas/ErrorCode"
-          },
-          "detail": {
-            "type": "string"
-          },
-          "merge_preview": {
-            "$ref": "#/components/schemas/IdentityMergePreviewResponse"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "status": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "merge_preview",
-          "status",
-          "title",
-          "type"
-        ],
-        "type": "object"
-      },
-      "IdentityMergePreviewResponse": {
-        "properties": {
-          "blockers": {
-            "items": {
-              "$ref": "#/components/schemas/IdentityMergeBlockerResponse"
-            },
-            "type": "array"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "merge_token": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_account": {
-            "$ref": "#/components/schemas/IdentityMergeAccountResponse"
-          },
-          "target_account": {
-            "$ref": "#/components/schemas/IdentityMergeAccountResponse"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "blockers",
-          "expires_at",
-          "merge_token",
-          "source_account",
-          "target_account",
-          "warnings"
+          "url"
         ],
         "type": "object"
       },
@@ -3564,7 +3437,14 @@
             "$ref": "#/components/schemas/IdentityMeAccount"
           },
           "character": {
-            "$ref": "#/components/schemas/IdentityQuickLoginCharacterItem"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityQuickLoginCharacterItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "guest_ended": {
             "anyOf": [
@@ -3629,6 +3509,14 @@
       },
       "IdentityUpdateCharacterRequest": {
         "properties": {
+          "avatar_url": {
+            "description": "可公開讀取的 HTTPS 圖片直連，最多 512 字；與已儲存的值不同時，伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。與已儲存的值相同時不讀取也不扣額度。傳 null 清除。",
+            "maxLength": 512,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "code": {
             "description": "有傳時才檢查。伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。",
             "maxLength": 8,
@@ -3661,8 +3549,16 @@
       },
       "IdentityUpdatePINRequest": {
         "properties": {
+          "current_pin": {
+            "description": "目前的 PIN。帳號已設定 PIN 時必填，第一次設定時不需要。錯誤次數與快速登入共用節流。",
+            "pattern": "^[0-9]{4,6}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "pin": {
-            "description": "4 到 6 位半形數字，不去除空白。",
+            "description": "新的 PIN，4 到 6 位半形數字，不去除空白。",
             "pattern": "^[0-9]{4,6}$",
             "type": "string"
           }
@@ -3950,7 +3846,6 @@
           "party.member_left",
           "party.member_kicked",
           "party.member_removed",
-          "party.status_changed",
           "party.closed",
           "party.idle_warning"
         ],
@@ -3985,7 +3880,7 @@
       "MessagingSendChatRequest": {
         "properties": {
           "body": {
-            "description": "只用在大廳、隊伍與私訊房，公會房不能帶。伺服器去掉前後空白後計算長度，不能含 NUL；只有空白的訊息會被直接丟棄，不回 ack 也不回錯誤。",
+            "description": "只用在大廳、隊伍與私訊房，公會房不能帶。伺服器去掉前後空白後計算長度，不能含 NUL；只有空白的訊息不儲存也不廣播，只回不含 data 的 ack，不計入發言頻率。",
             "maxLength": 2000,
             "type": "string"
           },
@@ -5626,7 +5521,9 @@
       "PartyLobbyFilters": {
         "properties": {
           "job_class_id": {
+            "description": "必須是存在的職業。只列出有空位接受這個職業的隊伍。",
             "format": "int32",
+            "minimum": 0,
             "type": [
               "integer",
               "null"
@@ -5643,7 +5540,10 @@
             ]
           },
           "level": {
+            "description": "只列出有空位接受這個等級的隊伍。",
             "format": "int32",
+            "maximum": 200,
+            "minimum": 1,
             "type": [
               "integer",
               "null"
@@ -5660,6 +5560,8 @@
             ]
           },
           "target": {
+            "description": "依目標名稱完全比對。伺服器去掉前後空白後計算長度，不能含 NUL；只有空白時視為沒有篩選目標。",
+            "maxLength": 64,
             "type": [
               "string",
               "null"
@@ -6040,7 +5942,7 @@
             ]
           },
           "job_class_ids": {
-            "description": "職業條件，去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。",
+            "description": "可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。",
             "items": {
               "format": "int32",
               "type": "integer"
@@ -6052,7 +5954,7 @@
             ]
           },
           "max_level": {
-            "description": "最高等級；只有一般隊伍會檢查，有給值時才檢查，且不能低於最低等級。",
+            "description": "角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能低於最低等級。",
             "format": "int32",
             "maximum": 200,
             "minimum": 1,
@@ -6062,7 +5964,7 @@
             ]
           },
           "min_level": {
-            "description": "最低等級；只有一般隊伍會檢查，有給值時才檢查，且不能高於最高等級。",
+            "description": "角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能高於最高等級。",
             "format": "int32",
             "maximum": 200,
             "minimum": 1,
@@ -6153,7 +6055,7 @@
             ]
           },
           "job_class_ids": {
-            "description": "職業條件，去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。",
+            "description": "可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。",
             "items": {
               "format": "int32",
               "type": "integer"
@@ -6165,7 +6067,7 @@
             ]
           },
           "max_level": {
-            "description": "最高等級；只有一般隊伍會檢查，有給值時才檢查，且不能低於最低等級。",
+            "description": "角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能低於最低等級。",
             "format": "int32",
             "maximum": 200,
             "minimum": 1,
@@ -6182,7 +6084,7 @@
             ]
           },
           "min_level": {
-            "description": "最低等級；只有一般隊伍會檢查，有給值時才檢查，且不能高於最高等級。",
+            "description": "角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能高於最高等級。",
             "format": "int32",
             "maximum": 200,
             "minimum": 1,
@@ -6230,7 +6132,7 @@
             "type": "boolean"
           },
           "job_class_ids": {
-            "description": "職業條件，去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。",
+            "description": "可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。去除重複後計算數量；只有一般隊伍會檢查，快速隊伍會忽略並清除。",
             "items": {
               "format": "int32",
               "type": "integer"
@@ -6239,7 +6141,7 @@
             "type": "array"
           },
           "max_level": {
-            "description": "最高等級；只有一般隊伍會檢查，有給值時才檢查，且不能低於最低等級。",
+            "description": "角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能低於最低等級。",
             "format": "int32",
             "maximum": 200,
             "minimum": 1,
@@ -6249,7 +6151,7 @@
             ]
           },
           "min_level": {
-            "description": "最低等級；只有一般隊伍會檢查，有給值時才檢查，且不能高於最高等級。",
+            "description": "角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。只有一般隊伍會檢查，且不能高於最高等級。",
             "format": "int32",
             "maximum": 200,
             "minimum": 1,
@@ -6279,6 +6181,7 @@
             "type": "boolean"
           },
           "job_class_ids": {
+            "description": "可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。",
             "items": {
               "format": "int32",
               "type": "integer"
@@ -6286,6 +6189,7 @@
             "type": "array"
           },
           "max_level": {
+            "description": "角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。",
             "format": "int32",
             "type": [
               "integer",
@@ -6303,6 +6207,7 @@
             ]
           },
           "min_level": {
+            "description": "角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。",
             "format": "int32",
             "type": [
               "integer",
@@ -6343,6 +6248,7 @@
             "type": "boolean"
           },
           "job_class_ids": {
+            "description": "可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。",
             "items": {
               "format": "int32",
               "type": "integer"
@@ -6350,6 +6256,7 @@
             "type": "array"
           },
           "max_level": {
+            "description": "角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。",
             "format": "int32",
             "type": [
               "integer",
@@ -6357,6 +6264,7 @@
             ]
           },
           "min_level": {
+            "description": "角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。",
             "format": "int32",
             "type": [
               "integer",
@@ -6730,6 +6638,7 @@
             "type": "boolean"
           },
           "job_class_ids": {
+            "description": "可入席的職業，角色符合其中任一個即可；只比對職業 ID 完全相同，不依轉職線（例如只列主教時，祭司不符合）。空陣列代表不限職業。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。",
             "items": {
               "format": "int32",
               "type": "integer"
@@ -6737,6 +6646,7 @@
             "type": "array"
           },
           "max_level": {
+            "description": "角色等級小於或等於這個值才能入席（含邊界）；null 代表不限上限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。",
             "format": "int32",
             "type": [
               "integer",
@@ -6744,6 +6654,7 @@
             ]
           },
           "min_level": {
+            "description": "角色等級大於或等於這個值才能入席（含邊界）；null 代表不限下限。只在申請、加入或換到其他席位時檢查；隊長席位與隊長放入自己的角色不受此限。",
             "format": "int32",
             "type": [
               "integer",
@@ -8845,28 +8756,20 @@
     "/auth/logout": {
       "post": {
         "operationId": "identityLogout",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
         "responses": {
           "204": {
             "description": "成功，無內容",
             "headers": {
-              "Idempotent-Replayed": {
-                "$ref": "#/components/headers/IdempotentReplayed"
-              },
               "X-Oneshort-Session": {
                 "$ref": "#/components/headers/SessionChanged"
               }
             }
           },
           "429": {
-            "$ref": "#/components/responses/IdempotentTooManyRequests"
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "503": {
-            "$ref": "#/components/responses/IdempotentServiceUnavailable"
+            "$ref": "#/components/responses/ServiceUnavailable"
           },
           "default": {
             "content": {
@@ -8876,12 +8779,7 @@
                 }
               }
             },
-            "description": "錯誤",
-            "headers": {
-              "Idempotent-Replayed": {
-                "$ref": "#/components/headers/IdempotentReplayed"
-              }
-            }
+            "description": "錯誤"
           }
         },
         "tags": [
@@ -9236,14 +9134,76 @@
         "x-access": "public"
       }
     },
+    "/characters/{characterId}/avatar": {
+      "get": {
+        "operationId": "identityCharacterAvatar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "characterId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "錯誤"
+          }
+        },
+        "tags": [
+          "identity"
+        ],
+        "x-access": "public"
+      }
+    },
     "/dev/sessions": {
       "post": {
         "operationId": "identityCreateDevSession",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -9265,19 +9225,16 @@
             },
             "description": "成功",
             "headers": {
-              "Idempotent-Replayed": {
-                "$ref": "#/components/headers/IdempotentReplayed"
-              },
               "X-Oneshort-Session": {
                 "$ref": "#/components/headers/SessionChanged"
               }
             }
           },
           "429": {
-            "$ref": "#/components/responses/IdempotentTooManyRequests"
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "503": {
-            "$ref": "#/components/responses/IdempotentServiceUnavailable"
+            "$ref": "#/components/responses/ServiceUnavailable"
           },
           "default": {
             "content": {
@@ -9287,12 +9244,7 @@
                 }
               }
             },
-            "description": "錯誤",
-            "headers": {
-              "Idempotent-Replayed": {
-                "$ref": "#/components/headers/IdempotentReplayed"
-              }
-            }
+            "description": "錯誤"
           }
         },
         "tags": [
@@ -10035,6 +9987,73 @@
           "guild"
         ],
         "x-access": "member"
+      }
+    },
+    "/guilds/{guildId}/icon": {
+      "get": {
+        "operationId": "guildGetGuildIcon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guildId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "錯誤"
+          }
+        },
+        "tags": [
+          "guild"
+        ],
+        "x-access": "public"
       }
     },
     "/guilds/{guildId}/join-requests": {
@@ -11220,71 +11239,6 @@
         "x-access": "session"
       }
     },
-    "/me/account-merges": {
-      "post": {
-        "operationId": "identityConfirmAccountMerge",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityConfirmAccountMergeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IdentityConfirmAccountMergeResponse"
-                }
-              }
-            },
-            "description": "成功",
-            "headers": {
-              "Idempotent-Replayed": {
-                "$ref": "#/components/headers/IdempotentReplayed"
-              },
-              "X-Oneshort-Session": {
-                "$ref": "#/components/headers/SessionChanged"
-              }
-            }
-          },
-          "429": {
-            "$ref": "#/components/responses/IdempotentTooManyRequests"
-          },
-          "503": {
-            "$ref": "#/components/responses/IdempotentServiceUnavailable"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "錯誤",
-            "headers": {
-              "Idempotent-Replayed": {
-                "$ref": "#/components/headers/IdempotentReplayed"
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ],
-        "x-access": "member"
-      }
-    },
     "/me/applications": {
       "get": {
         "operationId": "partyListMyApplications",
@@ -12027,28 +11981,6 @@
               }
             }
           },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Problem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/IdentityMergeConflictProblem"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "衝突",
-            "headers": {
-              "Idempotent-Replayed": {
-                "$ref": "#/components/headers/IdempotentReplayed"
-              }
-            }
-          },
           "429": {
             "$ref": "#/components/responses/IdempotentTooManyRequests"
           },
@@ -12473,11 +12405,6 @@
     "/me/pin": {
       "put": {
         "operationId": "identityUpdatePIN",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -12492,16 +12419,16 @@
           "204": {
             "description": "成功，無內容",
             "headers": {
-              "Idempotent-Replayed": {
-                "$ref": "#/components/headers/IdempotentReplayed"
+              "X-Oneshort-Session": {
+                "$ref": "#/components/headers/SessionChanged"
               }
             }
           },
           "429": {
-            "$ref": "#/components/responses/IdempotentTooManyRequests"
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "503": {
-            "$ref": "#/components/responses/IdempotentServiceUnavailable"
+            "$ref": "#/components/responses/ServiceUnavailable"
           },
           "default": {
             "content": {
@@ -12511,12 +12438,7 @@
                 }
               }
             },
-            "description": "錯誤",
-            "headers": {
-              "Idempotent-Replayed": {
-                "$ref": "#/components/headers/IdempotentReplayed"
-              }
-            }
+            "description": "錯誤"
           }
         },
         "tags": [
@@ -12549,6 +12471,87 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IdentityUpdateSessionResponse"
+                }
+              }
+            },
+            "description": "成功",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/IdempotentTooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/IdempotentServiceUnavailable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "錯誤",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ],
+        "x-access": "session"
+      }
+    },
+    "/media/previews": {
+      "post": {
+        "operationId": "identityMediaPreview",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMediaPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
                 }
               }
             },
@@ -12704,6 +12707,8 @@
             "name": "target",
             "required": false,
             "schema": {
+              "description": "依目標名稱完全比對。伺服器去掉前後空白後計算長度，不能含 NUL；只有空白時視為沒有篩選目標。",
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -12712,7 +12717,9 @@
             "name": "job_class_id",
             "required": false,
             "schema": {
+              "description": "必須是存在的職業。只列出有空位接受這個職業的隊伍。",
               "format": "int32",
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -12721,7 +12728,10 @@
             "name": "level",
             "required": false,
             "schema": {
+              "description": "只列出有空位接受這個等級的隊伍。",
               "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
               "type": "integer"
             }
           }

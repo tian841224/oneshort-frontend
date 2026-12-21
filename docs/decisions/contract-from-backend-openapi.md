@@ -33,5 +33,5 @@ doc_type: decision
 - F0 的前置條件是後端提供 `api/openapi.json`；在那之前前端不能開始串接 API。
 - 契約中標 `x-oneshort-mounted: false` 的路由在後端尚未開放，前端可以先開發，但要等後端開放後才能上線。
 - CI 的 `e2e` 工作會從固定的公開後端 repo 取出 `source.json` 指定的完整 commit，核對 `api/openapi.json` 與前端快照一致，再啟動後端。此步驟與本機同步都需要讀取公開 repo，無須提供後端專用權杖。
-- 契約已宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 等標頭（`OS-38`）；欄位限制（`OS-39`）也已宣告；席位條件語意（`OS-40`）已隨 `1084102` 同步，留待 F0.9 核對。
+- 契約提供冪等、session 與限流標頭（`OS-38`）、欄位限制（`OS-39`）、[席位條件與大廳篩選](../flows/party-join.md)（`OS-40`、`OS-41`）及[圖片代理與預覽](../flows/characters.md)（`OS-42`）。
 - 後端宣告的回應型別與實際回應不一致時，型別檢查擋不住，要靠端對端測試發現；發現時回後端修正。

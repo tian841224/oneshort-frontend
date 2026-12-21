@@ -124,7 +124,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [私訊與線上成員](flows/direct-messages.md)：一對一私訊的發起、右欄切換、離開狀態，以及線上成員搜尋與私訊入口的流程與業務規則；改私訊或線上成員功能前先讀（covers: src/features/messaging/, src/features/stats/）
 - [公會 BOSS 配對與公會行事曆](flows/guild-matching.md)：公會 BOSS 設定、成員配對偏好、幹部試算與確認生成，以及公會行事曆的流程與業務規則；改公會配對或行事曆前先讀（covers: src/features/guild/）
 - [公會與入會](flows/guild.md)：公會探索、建立、入會審核、成員職務、公會公告、即時權限收回與公會圖示的流程與業務規則；改公會功能前先讀（covers: src/features/guild/）
-- [訪客、登入與 session](flows/identity-session.md)：延遲建立訪客、代碼＋PIN 與 Discord 登入、session 異動、401／403 與 guest_ended 的流程與業務規則；改登入或身分流程前先讀（covers: src/features/identity/, src/shared/api/）
+- [訪客、登入與 session](flows/identity-session.md)：延遲建立訪客、代碼＋PIN 與 Discord 登入、session 異動、401／403 與退出訪客身分的流程與業務規則；改登入或身分流程前先讀（covers: src/features/identity/, src/shared/api/）
 - [站內通知](flows/notifications.md)：站內通知列表、已讀、刪除與未讀徽章的流程與業務規則；改通知中心前先讀（covers: src/features/messaging/）
 - [大廳找房與加入隊伍](flows/party-join.md)：大廳找房、篩選、預覽、跨房快速加入、密碼驗證、看房與申請加入的流程與業務規則；改大廳或加入隊伍流程前先讀（covers: src/features/party/）
 - [建房與房內管理](flows/party-room.md)：建房、編輯房間、席位條件、單席招募開關、成員操作、整隊編輯衝突、閒置提醒與關團的流程與業務規則；改建房或隊伍房內操作前先讀（covers: src/features/party/）
@@ -135,7 +135,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [功能模組總覽](modules/README.md)：前端 7 個功能模組（src/features/*）與 src/shared/ 的定位、分類邊界、跨模組依賴，以及 Roadmap、YouTrack 與業務規則文件的總對照；規劃功能或判斷程式歸屬前先讀（covers: src/features/, src/shared/）
 - [`features/catalog` — 遊戲主檔](modules/catalog.md)：catalog 模組的定位、契約範圍、查詢快取與顯示 fallback；查詢或顯示職業、地圖、副本／BOSS 主檔前先讀（covers: src/features/catalog/）
 - [`features/guild` — 公會與自動配對](modules/guild.md)：guild 模組的定位、契約範圍、共用狀態與技術限制；實作公會、入會、公告、行事曆或 BOSS 配對前先讀（業務規則見 docs/flows/guild.md、guild-matching.md）（covers: src/features/guild/）
-- [`features/identity` — 身分與角色](modules/identity.md)：identity 模組的定位、契約範圍、共用狀態與技術限制；實作登入、訪客、角色、Discord 綁定或帳號合併前先讀（業務規則見 docs/flows/identity-session.md、characters.md）（covers: src/features/identity/）
+- [`features/identity` — 身分與角色](modules/identity.md)：identity 模組的定位、契約範圍、共用狀態與技術限制；實作登入、訪客、角色、Discord 綁定或解除前先讀（業務規則見 docs/flows/identity-session.md、characters.md）（covers: src/features/identity/）
 - [`features/messaging` — 聊天與站內通知](modules/messaging.md)：messaging 模組的定位、契約範圍、右欄面板狀態拆層與技術限制；實作聊天、私訊或通知中心前先讀（業務規則見 docs/flows/chat.md、direct-messages.md、notifications.md）（covers: src/features/messaging/）
 - [`features/moderation` — 系統公告、跑馬燈、回報與管理後台](modules/moderation.md)：moderation 模組的定位、契約範圍與技術限制；實作系統公告、跑馬燈、問題回報或管理後台前先讀（業務規則見 docs/flows/system-announcements.md）（covers: src/features/moderation/）
 - [`features/party` — 隊伍與個人行事曆](modules/party.md)：party 模組的定位、契約範圍、共用狀態與技術限制；實作大廳、建房、席位、申請審核、房內操作或個人行事曆前先讀（業務規則見 docs/flows/party-*.md、personal-calendar.md）（covers: src/features/party/）

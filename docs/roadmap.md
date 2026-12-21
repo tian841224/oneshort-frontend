@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-21）**　F0.6、F0.7 已完成。[PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 的九項必要檢查全數通過，已合併至 `develop`。確認規則生效後已啟用自動修正。前端契約固定於後端 `1084102`，其餘行為核對留在 F0.9。
+**目前狀態（2026-12-21）**　F0.6、F0.7、F0.9 已完成。[PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 的九項必要檢查全數通過，合併後已確認規則生效並啟用自動修正。前端契約與後端 `1084102` 一致。F0.4 與 F0.5 仍有待辦。
 
 ## 使用規則
 
@@ -38,22 +38,24 @@
 
 - [x] F0.7 CI 與資安檢查：`check` 執行 `pnpm check`，`e2e` 依 `source.json` 取出後端，以 HTTPS 跑三種裝置。保留原有資安掃描與 Dependabot。已依[測試規範](conventions/testing.md)將九項檢查設為 `develop` 必要檢查，全數通過並確認規則生效後，已設定 `AUTOFIX_ENABLED=true`。
 - [x] F0.8 專案 skill：`local`、`finish-task`、`open-pr` 已於 F0.0 建立於 `.agents/skills/`（`youtrack-sync` 先前已建立）
-- [ ] F0.9 契約跟上後端：F0.7 已同步後端 `1084102` 並調整受影響的錯誤碼與冪等鍵測試。仍須核對 `OS-40`～`OS-42` 與下列變動。
-  - 後端 #161：登出、`PUT /me/pin` 與 `POST /dev/sessions` 不再宣告 `Idempotency-Key`，`src/shared/api/client.test.ts` 以登出測冪等鍵的案例改用其他寫入路由。`IdentityMeCharacter` 改名為 `IdentityMeCurrentCharacter`，站內通知類型移除 `party.status_changed`，同名即時事件保留。
-  - 後端 #164：核對預約改立即開始、整隊編輯保留原 `is_open` 與快速加入最多試 10 間的行為。
-  - 後端 #166：確認契約已移除帳號合併預覽與 `POST /me/account-merges`。
+- [x] F0.9 契約與後端行為核對完成。F0.7 已同步 `1084102` 並修正錯誤碼與冪等鍵測試，本次確認現有呼叫端相容。
+  - `OS-40`、`OS-41` 已核對[席位條件、大廳篩選](flows/party-join.md)。`OS-42` 已核對[頭像](flows/characters.md)與[公會圖示](flows/guild.md)的圖片驗證、預覽及公開代理。
+  - 後端 #161 已核對[登入、PIN 與 session](conventions/backend-contract.md)。登出、更新 PIN、建立測試 session 不帶冪等鍵。只有 `/me` 的角色改用 `IdentityMeCurrentCharacter`，Discord 登入保留 `IdentityMeCharacter`。`party.status_changed` 只保留即時事件。
+  - 後端 #164 已核對[預約改立即開始、整隊編輯招募權限](flows/party-room.md)及[快速加入最多嘗試前 10 間](flows/party-join.md)。
+  - 後端 #166 已移除帳號合併預覽與 `POST /me/account-merges`，已區分[兩種 Discord 綁定衝突](flows/identity-session.md)。
+  - 已核對[公會描述與公告](flows/guild.md)、[配對偏好上限與紀錄保留](flows/guild-matching.md)、[組隊紀錄](flows/party-room.md)及[公會聊天歷史](flows/chat.md)。
 
 **完成標準**：本機端對端測試透過測試專用頁面，驗證前端可跨來源讀取[職業、地圖與副本／BOSS 主檔](modules/catalog.md)。正式首頁不加主檔畫面，顯示與操作由各功能實作。三種裝置均須透過本機 HTTPS 向後端發出 `POST /dev/sessions`，再由瀏覽器跨來源帶同一個 `Secure` session cookie 成功呼叫 `GET /me`。CI 全綠。
 
 ## F1 — 身分
 
-**設計前置**：建立訪客、代碼＋PIN 登入、結束訪客與角色切換已有畫板（`OS-3`），待核准。Penpot 另須補上代碼＋PIN 註冊、PIN 錯誤倒數、Discord 回呼、登出、`guest_ended` 列出離開的隊伍與取消的申請、PIN 更新（第一次設定與輸入舊 PIN 變更兩種，變更後重新登入）、Discord 綁定與解除、沒有目前角色時的引導、401／403 的畫面並核准（見 [conventions/design](conventions/design.md#設計缺口)）。
+**設計前置**：建立訪客、代碼＋PIN 登入、結束訪客與角色切換已有畫板（`OS-3`），待核准。Penpot 另須補上代碼＋PIN 註冊、PIN 錯誤倒數、Discord 回呼、會員登出、PIN 更新（第一次設定與輸入舊 PIN 變更兩種，變更後重新登入）、Discord 綁定與解除、沒有目前角色時的引導、401／403 的畫面並核准（見 [conventions/design](conventions/design.md#設計缺口)）。
 
 - [ ] F1.1 `/me` 與身分狀態、建立訪客流程（暱稱、職業、等級），第一次需要身分時才建立
 - [ ] F1.2 代碼 + PIN 登入與註冊、PIN 錯誤節流的倒數提示
-- [ ] F1.3 Discord 登入與回呼頁、`guest_ended` 一次性提示、登出
+- [ ] F1.3 Discord 登入與回呼頁、[退出訪客前確認](flows/identity-session.md)、登出
 - [ ] F1.4 角色新增、更新、刪除、切換目前角色、角色頭像（等頭像版本欄位，見「待後端定案才排入」）、PIN 更新（已有 PIN 時須輸入舊 PIN，變更成功後須重新登入）
-- [ ] F1.5 Discord 綁定與解除（後端 #166 已移除帳號合併，F0.9 核對 Discord 已綁定其他帳號的提示）
+- [ ] F1.5 Discord 綁定與解除、已綁定其他帳號或其他 Discord 時的提示
 - [ ] F1.6 全站 401／403 處理
 
 **完成標準**：端對端走完「建立訪客 → 升級 → 登出 → 登入 → 綁定 Discord」。
@@ -128,7 +130,5 @@ FQ10（CSP `img-src` 只放行後端網域，見 [conventions/security](conventi
 
 ## 待後端定案才排入
 
-- 頭像與公會圖示的版本欄位：後端已決定在回應加上圖片版本（沒有圖時為 `null`，前端不發請求），取代目前「一律請求代理路由、404 顯示預設圖」與 `?v=<updated_at>` 的做法；F1.4 頭像與 F4.1 公會圖示等這項（`OS-37`，見 [flows/characters](flows/characters.md)、[flows/guild](flows/guild.md)）
-- 歷史資料只保留 7 天：後端已決定組隊紀錄、公會聊天、已關閉隊伍與過期配對紀錄只保留近 7 天；F3.8 參與歷史與 F4.3 公會聊天歷史的顯示範圍，後端實作後核對
-- 公會描述與公告的原文長度上限、配對偏好的數量上限仍待核對後端契約，若 F0.9 同步時尚未提供，待後端補齊後再同步。
+- 頭像與公會圖示的版本欄位（`OS-37`）尚未納入 `1084102`。F1.4 [頭像](flows/characters.md)與 F4.1 [公會圖示](flows/guild.md)須等後端提供欄位，版本為 `null` 時不發出圖片請求。
 - 攻略（guide）不在本 Roadmap

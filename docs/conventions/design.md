@@ -61,7 +61,7 @@ doc_type: module
 | F0.4 | [全站狀態](ui-quality.md) | — | 514（找不到頁面）、515（離線提示）、516（全站錯誤） | 已核准 |
 | F1.1 | `OS-3` 選擇加入方式、建立訪客與返回原畫面 | 022、141 | 310 | A.4 待討論 |
 | F1.2 | `OS-3` 角色代碼＋PIN 快速登入 | — | 182、183 | — |
-| F1.3 | `OS-3` 結束訪客與單次提示 | — | 184、185、309 | — |
+| F1.3 | `OS-3` 退出訪客前確認 | — | 184、309 | `UI-185` 事後提示不再使用 |
 | F1.4 | `OS-3` 角色管理與切換目前角色 | 014、141 | 308 | A.4 待討論 |
 | F1.4、F4.1 | `OS-37` 角色頭像與公會圖示 | 套用在 001、003、004、006、009、014、021、024、041、043、044、045、048 的頭像與圖示位置 | 角色頭像 238–245、300–302、304、305；建立公會與公會設定 246–258、273、298、299、303、306、307 | A.4 待討論 |
 | F2.2 | 在線人數（`UI-001` 頂部的「在線連線」） | 001 | — | A.4 待討論 |
@@ -109,9 +109,9 @@ doc_type: module
 | Roadmap | 缺少的畫面 | 規則來源 |
 |---|---|---|
 | F1.2 | 代碼＋PIN 註冊、PIN 錯誤節流倒數（`UI-183` 只有資料錯誤） | [identity-session](../flows/identity-session.md) |
-| F1.3 | Discord 登入回呼頁、登出（`UI-184` 只涵蓋結束訪客）；`guest_ended` 提示列出離開的隊伍與取消的申請（`UI-185` 只寫「訪客身分已結束」） | [identity-session](../flows/identity-session.md) |
+| F1.3 | Discord 登入回呼頁、會員登出。退出訪客前在 `UI-184` 告知會離開目前隊伍且不保留訪客資料，確認文案後再實作。退出後不另顯示提示。 | [identity-session](../flows/identity-session.md) |
 | F1.4 | PIN 更新：第一次設定、輸入舊 PIN 變更、變更後導向重新登入；沒有目前角色時引導重新啟用或建立角色；停用最後一個啟用角色前的確認視窗 | [characters](../flows/characters.md)、[identity-session](../flows/identity-session.md) |
-| F1.5 | Discord 綁定與解除、Discord 已被其他帳號綁定的提示（`UI-014` 只有 Discord 綁定狀態與「管理」入口；帳號合併已決定移除，不設計） | [identity-session](../flows/identity-session.md) |
+| F1.5 | Discord 綁定與解除、Discord 已被其他帳號綁定的提示（`UI-014` 只有 Discord 綁定狀態與「管理」入口；帳號合併已移除） | [identity-session](../flows/identity-session.md) |
 | F1.6 | 401 登入對話框、403 無權限提示 | [identity-session](../flows/identity-session.md) |
 | F2.2 | 跑馬燈、最新公告彈窗（`UI-001` 只有在線人數） | [system-announcements](../flows/system-announcements.md) |
 | F5.1 | 系統公告列表、問題回報表單 | [system-announcements](../flows/system-announcements.md) |

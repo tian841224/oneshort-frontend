@@ -1,0 +1,51 @@
+name: AI PR
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+    branches: [develop, demo, master]
+
+permissions: {}
+
+jobs:
+  ai:
+    if: >-
+      github.event.action != 'ready_for_review' ||
+      (github.event.pull_request.user.login == github.repository_owner &&
+       github.event.pull_request.base.ref == 'develop')
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: read
+      statuses: read
+    uses: tian841224/ai-pr-workflow/.github/workflows/pr.yml@3430a56aedc45c4c6b6b83a0e0df1ce86981dab0 # v1
+    with:
+      automation_branch: develop
+      automation_author: ${{ github.repository_owner }}
+      protected_branches: develop,demo,master
+      reset_on_review: true
+      review_max_tokens: 128000
+      review_timeout_seconds: 900
+      exclude: |
+        src/contract/**
+        src/routeTree.gen.ts
+        pnpm-lock.yaml
+      # 共用流程會額外允許 AI_PR_WRITE_FILES 指定的檔案，本專案只允許下列目錄，設定該變數時停用自動修正。
+      autofix: ${{ vars.AUTOFIX_ENABLED == 'true' && !vars.AI_PR_WRITE_FILES }}
+      write_dirs: src,e2e,docs,scripts
+      # 產生碼禁止手改；工作紀錄只能追加，不交給自動修正改寫。
+      protected_paths: src/contract/**,src/routeTree.gen.ts,docs/progress/log.md
+      # 依賴 pnpm check，且自動合併已開啟；決定性掃描全部設為 develop 必要檢查前不得設定 AUTOFIX_ENABLED（見 docs/conventions/testing.md 分階段表）。
+      verify: |
+        npm install -g pnpm@latest
+        pnpm install --frozen-lockfile
+        pnpm check
+      # 開單與自動合併會先等 develop 的必要檢查通過；共用流程不接受只開自動合併，因此 auto_merge 要兩個變數都為 true。
+      track_issues: ${{ vars.AI_PR_TRACK_ISSUES == 'true' }}
+      auto_merge: ${{ vars.AI_PR_TRACK_ISSUES == 'true' && vars.AI_PR_AUTO_MERGE == 'true' }}
+      delete_branch: true
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AUTOFIX_APP_ID: ${{ secrets.AUTOFIX_APP_ID }}
+      AUTOFIX_APP_PRIVATE_KEY: ${{ secrets.AUTOFIX_APP_PRIVATE_KEY }}

@@ -41,11 +41,14 @@ src/
 │  ├─ text/             純文字、HTML 白名單、Markdown 的安全渲染
 │  ├─ time/             Asia/Taipei 的格式化與輸入
 │  ├─ monitoring/       Faro 初始化模組（F6）
-│  └─ i18n/             錯誤碼對照的文案（zh-TW）
+│  └─ i18n/             錯誤碼對照的文案與沒有錯誤碼時的通用文案（zh-TW）
+├─ test-setup.ts        Vitest 的共用設定（每個測試後清除 Testing Library 渲染的 DOM），正式程式不引用
 ├─ mocks/               MSW 的共用 handler 與 server／browser 設定，只供測試與本機開發
-└─ contract/            後端契約快照、來源紀錄與產生的型別，禁止手改
-e2e/                    Playwright 端對端測試，接本機後端
-scripts/                同步契約等開發腳本
+└─ contract/            後端契約快照（openapi.json）、來源紀錄（source.json）與產生的型別（openapi.gen.ts），禁止手改
+e2e/                    Playwright 端對端測試，目前涵蓋靜態畫面與共用元件
+playwright.config.ts    桌機、Android 與 iPhone 模擬設定及本機預覽啟動指令
+scripts/                同步契約等開發腳本（contract.ts：pnpm contract:sync／gen／check）
+tsr.config.json         TanStack Router 路由產生設定，Vite 外掛與 pnpm contract:check 共用
 vite.config.ts          Vite 設定（固定本機 port 3000、TanStack Router 與 Tailwind 外掛）
 vercel.json             Vercel SPA fallback rewrite 與靜態安全標頭
 .agents/skills/         專案共用 skill（如 youtrack-sync）
@@ -59,15 +62,15 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - 新頁面放 `src/routes/` 對應的檔案路由，頁面元件只引用 features 的公開項目；全站共用外框、Provider、跨頁訂閱、監控、全站錯誤邊界（`errorComponent`）與 404 頁（`notFoundComponent`）掛在 `src/routes/__root.tsx`。
 - 用到搜尋參數的路由在路由檔以 `validateSearch` 驗證（[security](conventions/security.md)）。
 - session 事件由 `src/shared/api` 統一發出，帶原因、不認得任何查詢鍵：
-  - `changed`：回應標頭 `X-Oneshort-Session: changed`、其他分頁經 `BroadcastChannel` 的通知、`src/shared/realtime` 收到關閉碼 4401 後呼叫 `src/shared/api` 匯出的通知函式，或 `GET /me` 以外的讀取（GET）回 401 `ACCESS_SESSION_REQUIRED`。只有標頭觸發的 `changed` 會再廣播給其他分頁。短時間內的多次 `changed` 合併成一次處理（只讓 `/me` 失效一次、只重建一次 WebSocket）。
-  - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`。只有這個原因會開登入對話框。不是使用者直接觸發的背景寫入，呼叫時以 client 選項改發 `changed`。
-  - `GET /me` 沒有 session 時本身就回 401：`src/shared/api` 的 client 提供讓單一請求不發出 session 事件的選項，`identity` 呼叫 `GET /me` 時使用，並把 401 轉成「未登入」的查詢結果（`null`）。
+  - `changed`：回應標頭 `X-Oneshort-Session: changed`、其他分頁經 `BroadcastChannel` 的通知、`src/shared/realtime` 收到關閉碼 4401 後呼叫 `src/shared/api` 匯出的通知函式，或 `GET /me` 以外的讀取（GET）回 401 `ACCESS_SESSION_REQUIRED`。只有標頭觸發的 `changed` 會再廣播給其他分頁。短時間內的多次事件合併成一次處理（只讓 `/me` 失效一次、只重建一次 WebSocket）：第一個事件開始計 100 毫秒，時間到才通知，期間有 `expired` 就通知 `expired`，否則通知 `changed`。
+  - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`。只有這個原因會開登入對話框。不是使用者直接觸發的背景寫入，呼叫時加上單一請求的 middleware `asBackgroundWrite`，改發 `changed`。
+  - `GET /me` 沒有 session 時本身就回 401：`src/shared/api` 提供單一請求的 middleware `withoutSessionEvents`，讓這個請求不發出 session 事件；`identity` 呼叫 `GET /me` 時使用，並把 401 轉成「未登入」的查詢結果（`null`）。
   - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）以 `/me` 不為 `null` 作為查詢的 `enabled` 條件；`/me` 變成 `null` 後這些查詢停止，不再回 401，也不會反覆發出事件。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。
   - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：兩種原因都讓 `/me` 查詢失效並重建 WebSocket；只有 `expired` 開啟登入對話框。
 - 業務規則與功能流程寫在 `docs/flows/`；`docs/modules/` 只寫模組定位、契約範圍與技術限制。
 - 某功能專用的 API 呼叫、查詢 hook、事件處理、元件放 `src/features/<功能>/`，檔名慣例：`api.ts`（呼叫）、`queries.ts`（查詢鍵與 hook）、`events.ts`（即時事件處理：預設讓查詢鍵失效，例外情況直接更新快取）、`components/`、`hooks/`。
 - 功能目錄名稱與後端模組一致；跨兩個以上功能都要用、且與業務無關的程式才放 `src/shared/`。
-- 錯誤碼的使用者文案放 `src/shared/i18n/`，以後端錯誤碼為鍵；功能專屬的處理流程（例如 409 重讀）留在該功能。
+- 錯誤碼的使用者文案放 `src/shared/i18n/`，以後端錯誤碼為鍵；沒有錯誤碼可查時（網路失敗、閘道錯誤）的通用文案也放這裡；功能專屬的處理流程（例如 409 重讀）留在該功能。
 - 測試檔與被測檔放同目錄，命名 `*.test.ts(x)`；端對端測試放 `e2e/`；多個測試共用的 MSW handler 放 `src/mocks/`，正式程式不引用它。
 - 跨頁持續訂閱（例如帳號在隊期間持續訂閱 `party:{id}:chat`）由對應功能匯出無畫面元件或 hook，掛在 `src/routes/__root.tsx` 內，不放進 `src/shared/realtime`。
 - 監控（Faro）由 `src/shared/monitoring/` 初始化，於 `src/routes/__root.tsx`（或 `src/main.tsx`）啟動一次。
@@ -76,7 +79,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 存取等級對應後端路由的 `Access`：`public` 不擋；`session` 在第一次需要身分的操作時才建立訪客或登入；`member` 對訪客顯示升級提示；`admin` 對非管理員顯示 404。
 
-路由與互動模型以 Penpot A.4 為準：
+路由與互動模型以 Penpot 設計 A.4 為準（[conventions/design](conventions/design.md)）：
 
 - **原畫面彈窗（不新增路由）**：建立與編輯房間、單席與批次空位條件調整、房間篩選、房間密碼驗證、我的角色管理、建立公會、公會配對偏好、設定 → 偏好 → 主題切換，一律在原畫面開啟視窗（桌機 Dialog／手機 Drawer），完成時原地更新、不切成功頁。
 - **桌機右欄持久面板**：大廳聊天、隊聊、公會聊天、一對一私訊與房間卡即時預覽統一掛載於 `src/routes/__root.tsx` 的右側持久面板；在房內切換空位開關、調整條件或切換視圖時保留目前對話、草稿與捲動位置。手機版透過抽屜或對應視圖切換並共用同一份草稿狀態。
@@ -86,7 +89,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 | `/` | 組隊大廳（所有房間）：房間列表、篩選彈窗、跨房快速加入、在線人數、跑馬燈、最新公告彈窗；桌機右欄即時預覽與大廳聊天 | public | `lobby`、`broadcast`、`parties:public` |
 | `/calendar` | 個人行事曆：彙整已入隊的各公會與一般預約隊伍（共用週曆元件） | session | — |
 | `/parties/$partyId` | 隊伍房間：詳情與 viewer 遮罩、看房／進房、單席招募開關、調整條件彈窗、申請與審核、成員操作（私訊／踢出／移除分身）、閒置確認、關團；右欄切換本房隊聊 | public／session | `party:{id}`、`party:{id}:chat` |
-| `/me` | 帳號設定與安全：PIN、Discord 綁定與解除、帳號合併（角色管理與主題設定另可於原畫面彈窗開啟） | session／member | `account:{id}`（自動） |
+| `/me` | 帳號設定與安全：PIN、Discord 綁定與解除（角色管理與主題設定另可於原畫面彈窗開啟） | session／member | `account:{id}`（自動） |
 | `/me/applications` | 我的申請（卡片內直接取消） | session | — |
 | `/me/parties` | 我的隊伍、參與歷史 | session | — |
 | `/notifications` | 通知中心（全部接收、已讀、刪除、閒置確認） | session | `account:{id}` |
@@ -102,11 +105,12 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 <!-- agent-workflow:doc-index:start -->
 - [後端契約的前端處理慣例](conventions/backend-contract.md)：前端必須照後端行為處理的跨功能規則：session、錯誤碼、冪等、限流、文字渲染、時間、分頁與 WebSocket；呼叫 API 或處理即時事件前先讀（covers: src/shared/api/, src/shared/realtime/, src/shared/text/, src/shared/time/, src/features/）
-- [部署、設定與本機開發](conventions/deployment.md)：前端的環境、分支與部署對應、Vercel 設定、環境變數與本機啟動步驟；改部署設定、環境變數或要在本機跑前端前先讀（covers: vite.config.ts, vercel.json, package.json, .github/workflows/）
+- [部署、設定與本機開發](conventions/deployment.md)：前端的環境、分支與部署對應、Vercel 設定、環境變數與本機啟動步驟；改部署設定、環境變數或要在本機跑前端前先讀（covers: vite.config.ts, vercel.json, package.json, compose.yaml, .env.example, .github/workflows/）
+- [設計稿索引](conventions/design.md)：Penpot 設計稿的位置、版本與畫板命名、各 Roadmap 項目對應的需求與畫板、核准狀態與設計缺口；實作或驗收畫面前先讀（covers: src/routes/, src/features/, src/shared/ui/, public/theme-init.js）
 - [功能模組的寫法](conventions/feature-module.md)：功能目錄（src/features/&lt;功能&gt;）內部的檔案分工、命名與相依規則；新增或修改功能程式前先讀（covers: src/features/）
 - [前端資安規則](conventions/security.md)：前端的安全規則：CSP、網址與連結、登入後導向、機密、安全標頭與供應鏈檢查；改頁面設定、處理網址或開 PR 前先讀（covers: src/, vercel.json, vite.config.ts, .github/）
 - [技術棧](conventions/tech-stack.md)：前端允許使用的框架、函式庫與工具（2026-12-18 定案、2026-12-19 補充），以及各自的使用限制；新增依賴或選用套件前先讀（covers: package.json, src/, e2e/）
-- [測試、CI 與完成的定義](conventions/testing.md)：前端的測試分層、什麼可以 mock、本機驗證範圍、CI 關卡與完成的定義；寫測試、收工或開 PR 前先讀（covers: src/, e2e/, .github/workflows/）
+- [測試、CI 與完成的定義](conventions/testing.md)：前端五層測試（靜態、單元、元件、端對端、非功能）各自必測的場景、改到什麼要補什麼測試與跑什麼指令、撰寫規則、CI 關卡與完成的定義；寫測試、收工或開 PR 前先讀（covers: src/, e2e/, scripts/, vercel.json, vite.config.ts, .github/workflows/）
 - [畫面狀態、無障礙與效能](conventions/ui-quality.md)：畫面的載入、空、錯誤與 404 狀態、無障礙標準、效能預算與瀏覽器支援；寫頁面、元件或收工驗收畫面前先讀（covers: src/routes/, src/features/, src/shared/ui/, e2e/）
 - [所有後端資料只在瀏覽器抓](decisions/client-side-data.md)：為什麼所有後端資料只在瀏覽器抓、不設前端伺服器或代理；修改資料取得方式前先讀（covers: src/routes/, src/shared/api/）
 - [API 型別只從後端匯出的 OpenAPI 產生](decisions/contract-from-backend-openapi.md)：為什麼 API 型別只從後端匯出的 OpenAPI 產生、如何同步與呼叫；改 API 呼叫方式或契約同步前先讀（covers: src/contract/, src/shared/api/, scripts/）
@@ -114,6 +118,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP](decisions/spa-vite-tanstack-router.md)：為什麼選 Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP；改建置工具、路由架構或 CSP 策略前先讀（covers: src/routes/, src/routeTree.gen.ts, vite.config.ts, vercel.json, src/features/catalog/）
 - [補充依賴：Valibot、TanStack Virtual、@axe-core/playwright](decisions/supplementary-dependencies.md)：為什麼在技術棧補上 Valibot（只驗證網址搜尋參數）、TanStack Virtual 與 @axe-core/playwright；改搜尋參數驗證、長列表或無障礙檢查方式前先讀（covers: src/routes/, src/features/messaging/, src/features/party/, src/features/stats/, e2e/）
 - [Tailwind CSS v4 + shadcn/ui，手機優先](decisions/ui-stack-mobile-first.md)：為什麼選 Tailwind CSS v4 + shadcn/ui、手機優先，以及 Penpot 設計 token 的對應方式；加元件、改樣式或主題前先讀（covers: src/shared/ui/, src/routes/）
+- [全站字型使用自架的 Noto Sans TC](decisions/web-font-noto-sans-tc.md)：為什麼全站字型用自架的 Noto Sans TC、怎麼載入，以及 Penpot 設計稿字型與實作不同時以哪個為準；加字型、改字重或調整字型載入前先讀（covers: src/main.tsx, src/shared/ui/, package.json）
 - [角色管理與頭像](flows/characters.md)：角色新增、編輯、刪除、切換目前角色與角色頭像的流程與業務規則；改角色管理或頭像前先讀（covers: src/features/identity/）
 - [大廳、隊伍與公會聊天](flows/chat.md)：大廳、隊伍與公會聊天的發送、去重、歷史補齊、看房隊聊權限、在隊跨頁訂閱與右欄狀態保留的流程與業務規則；改聊天功能前先讀（covers: src/features/messaging/, src/shared/realtime/）
 - [私訊與線上成員](flows/direct-messages.md)：一對一私訊的發起、右欄切換、離開狀態，以及線上成員搜尋與私訊入口的流程與業務規則；改私訊或線上成員功能前先讀（covers: src/features/messaging/, src/features/stats/）
@@ -126,6 +131,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [個人行事曆（`OS-35`）](flows/personal-calendar.md)：個人行事曆彙整本人已入隊的公會與一般預約隊伍的流程與業務規則；改 /calendar 或共用週曆前先讀（covers: src/features/party/）
 - [系統公告、跑馬燈、問題回報與管理後台](flows/system-announcements.md)：系統公告、最新公告彈窗、跑馬燈、問題回報與管理後台存取的流程與業務規則；改公告、回報或 /admin 前先讀（covers: src/features/moderation/）
 - [主題偏好（`OS-36`）](flows/theme-preference.md)：全站五款主題的預覽、儲存、取消與防閃爍初始化的流程與規則；改主題或 public/theme-init.js 前先讀（covers: src/shared/ui/, public/theme-init.js）
+- [名詞表](glossary.md)：前端文件、畫面文案與程式共用的名詞定義，以及畫面用語與契約值的對照；看到同一概念有不同叫法，或命名、寫文案前先讀
 - [功能模組總覽](modules/README.md)：前端 7 個功能模組（src/features/*）與 src/shared/ 的定位、分類邊界、跨模組依賴，以及 Roadmap、YouTrack 與業務規則文件的總對照；規劃功能或判斷程式歸屬前先讀（covers: src/features/, src/shared/）
 - [`features/catalog` — 遊戲主檔](modules/catalog.md)：catalog 模組的定位、契約範圍、查詢快取與顯示 fallback；查詢或顯示職業、地圖、副本／BOSS 主檔前先讀（covers: src/features/catalog/）
 - [`features/guild` — 公會與自動配對](modules/guild.md)：guild 模組的定位、契約範圍、共用狀態與技術限制；實作公會、入會、公告、行事曆或 BOSS 配對前先讀（業務規則見 docs/flows/guild.md、guild-matching.md）（covers: src/features/guild/）
@@ -138,5 +144,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 ## Unverified
 
-- 全部分層、目錄與路由都是 2026-12-18 定案的規劃，`src/` 尚未建立；F0 建立骨架後依實際程式核對本文件。
-- 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），但實際的檢查指令與設定要到 F0 建立 `package.json` 後才有，屆時寫進 `AGENTS.md`。
+- 已核對的項目包括應用程式入口 `src/main.tsx`、`src/routes/`、`src/routeTree.gen.ts`、`src/test-setup.ts`（F0.1）、`src/contract/` 與契約同步腳本（F0.2）、`src/shared/api/` 和 `src/shared/i18n/`（F0.3）。
+- F0.4 已建立 `src/shared/ui/` 的共用元件與主題樣式，並以 `public/theme-init.js` 在畫面顯示前套用主題。`e2e/` 與 `playwright.config.ts` 已涵蓋靜態畫面和共用元件，預計於 F0.6 串接本機後端。
+- `src/features/` 與其餘規劃中的 `src/shared/` 目錄待建立時再核對。
+- 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），預定的檢查指令寫在 `AGENTS.md` §5 與 [conventions/testing](conventions/testing.md)，F0.1、F0.2 已建立 `pnpm check` 與契約一致性檢查，F0.6 補齊的項目依實作核對。

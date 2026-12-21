@@ -1,0 +1,33 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # npm 生態系也讀 pnpm-lock.yaml。小版與修補合成一個 PR，大版各自開 PR。
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      # contract:check 用 router-generator 重新產生路由樹，版本要和 router-plugin 內建的一致，所以一起升級。
+      tanstack-router:
+        patterns: ['@tanstack/react-router', '@tanstack/router-*']
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint 只支援 TypeScript < 6.1；支援新版後移除這條。
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
+    commit-message:
+      prefix: chore
+      include: scope

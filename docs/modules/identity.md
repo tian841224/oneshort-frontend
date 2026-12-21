@@ -20,7 +20,8 @@ doc_type: module
 | 路由 | `/auth/login`、`/auth/discord/callback`、`/me` | — |
 | 身分與認證 | `GET /me`、`POST /guest-sessions`、`POST /auth/quick-login`、`GET /auth/quick-login/status`、`GET /auth/discord/authorize`、`GET /auth/discord/callback`、`POST /auth/logout`、`PUT /me/pin`、`PATCH /me/session` | `POST /dev/sessions` 標 `x-oneshort-dev: true`，只供測試 |
 | 角色 | `GET`／`POST /me/characters`、`PATCH`／`DELETE /me/characters/{characterId}` | — |
-| 綁定與合併 | `POST`／`DELETE /me/identities/discord`、`POST /me/account-merges` | — |
+| 綁定 | `POST`／`DELETE /me/identities/discord`（`POST /me/account-merges` 已決定移除，不串接） | — |
+| 頭像 | `GET /characters/{characterId}/avatar`、`POST /media/previews` | 代理與預覽回傳圖片二進位 |
 | 即時事件 | `character.updated`、`subscription.revoked` | `account:{id}` 連線後自動訂閱 |
 | 對其他模組 | 目前帳號與角色的查詢 hook、開啟「建立訪客或登入」對話框的介面 | 由 `index.ts` 匯出 |
 
@@ -45,11 +46,11 @@ doc_type: module
 | F1.1 | `/me` 與身分狀態、延遲建立訪客 | `OS-3` |
 | F1.2 | 代碼＋PIN 登入與註冊、PIN 錯誤節流倒數 | `OS-3` |
 | F1.3 | Discord 登入與回呼頁、`guest_ended` 提示、登出 | `OS-3` |
-| F1.4 | 角色管理視窗、PIN 更新 | `OS-3` |
-| F1.5 | Discord 綁定與解除、帳號合併 | `OS-3` |
+| F1.4 | 角色管理視窗、角色頭像、PIN 更新 | `OS-3`、`OS-37` |
+| F1.5 | Discord 綁定與解除（帳號合併已決定移除） | `OS-3` |
 | F1.6 | 全站 401／403 處理 | `OS-3` |
 | F2.5 | `character.updated` 更新角色顯示 | `OS-3` |
-| 待後端定案 | 角色頭像 | `OS-37` |
+| 待後端定案 | 頭像版本欄位、移除帳號合併 | `OS-37`、`OS-3` |
 
 ## Unverified
 

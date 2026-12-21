@@ -68,3 +68,236 @@
 - 未完成／已知限制：上一筆紀錄寫「`develop`（尚未提交）」，該內容已提交為 `develop` 的 `e1221e4`；`develop` 與 `master` 沒有共同歷史，需由使用者決定如何對齊；契約標頭、欄位限制值與快速加入端點待後端提供；入席資格預檢的空陣列、邊界與轉職線待後端確認
 - 做了哪些小型決定（已寫進哪份文件）：業務規則單一來源改為 `docs/flows/`（`AGENTS.md`、`docs/flows/README.md`、`youtrack-sync/SKILL.md`）；每個分頁各自連線、以 `BroadcastChannel` 同步 session（`conventions/backend-contract.md`、`decisions/realtime-query-invalidation.md`）；字型預設系統字型（`decisions/ui-stack-mobile-first.md`）；業務規則分〔後端〕〔共用〕〔前端〕三層，〔共用〕規則由各功能 `rules.ts` 預檢、以 flows 例子測試，後端為最終判斷（`AGENTS.md` 鐵則 1、`docs/flows/README.md`、`conventions/feature-module.md`）；Node 用最新 LTS、pnpm 用最新版，不固定（`conventions/tech-stack.md`）
 - 下一步：對齊 `master`／`demo` 與 `develop` 的歷史後開始 F0.1 專案骨架
+
+## 2026-12-19 — F0.0 AI PR 流程
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`
+- 完成：加入 `.github/workflows/ai-pr.yml`，設定沿用後端 repo（固定 `ai-pr-workflow` v1 的完整 SHA、自動化限 `develop` 與 repo 擁有者、保留 `develop,demo,master`），前端調整審查排除、可寫目錄與禁止寫入路徑；Roadmap 新增 F0.0，`conventions/testing.md` 寫明三階段啟用條件
+- 未完成／已知限制：Secrets、GitHub App 安裝與關閉 repo 自動刪除分支需由 repo 擁有者在 GitHub 後台設定，設定前 workflow 無法完成審查；`verify` 依賴 F0.1 建立的 `pnpm check`，自動修正在那之前不啟用；ruleset 是否已重新開啟待擁有者確認
+- 做了哪些小型決定（已寫進哪份文件）：AI PR 排在 F0.1 之前，讓之後每個 PR 都經過審查；依 Actions 變數分階段啟用自動修正、開單與自動合併（`conventions/testing.md`）
+- 下一步：擁有者完成 GitHub 設定後開始 F0.1 專案骨架
+
+## 2026-12-19 — F0.0 追加：五層測試規則
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：`conventions/testing.md` 改寫為五層測試（靜態、單元、元件、端對端、非功能）的必測場景、改動對照表（改到什麼要補什麼測試、本機跑什麼指令）、撰寫規則與 CI 的 `check`、`e2e` job；`AGENTS.md` 新增鐵則「五層測試都要有」並寫入預定的驗證指令；Roadmap F0.6、F0.7 依此展開
+- 未完成／已知限制：指令、覆蓋率門檻、建置大小腳本與 CSP preview 設定待 F0.1、F0.6 實作；後端是否有種子資料指令待核對
+- 做了哪些小型決定（已寫進哪份文件）：CI 每個 PR 跑全部端對端測試，超過 15 分鐘再改為 PR 只跑 `@smoke`；覆蓋率門檻 `rules.ts` 分支 100%、`src/shared/{api,realtime,text,time,i18n}/**` 行數 90%；端對端在三種裝置執行，以 `vite preview`（port 3000）執行並套用只換 `connect-src` 的 CSP，建置時由 `webServer` 設定本機後端網址（`conventions/testing.md`、`conventions/deployment.md`）
+- 下一步：設定 Secrets 讓 PR #2 的 AI 審查通過後合併，再開始 F0.1
+
+## 2026-12-19 — F0.0 追加：提前開啟自動開單與自動合併
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：擁有者決定比照後端提前開啟，repo 變數設定 `AI_PR_TRACK_ISSUES=true`、`AI_PR_AUTO_MERGE=true`；`conventions/testing.md` 分階段表與 Roadmap 改為 F0.0 開啟自動合併、F0.7 再開自動修正並設定必要檢查
+- 未完成／已知限制：自動合併以 `oneshort-autofix` App token 執行，App 安裝並設定 `AUTOFIX_APP_ID`、`AUTOFIX_APP_PRIVATE_KEY` 前無法自動合併；`develop` 尚無必要檢查，PR 只要 AI 審查 pass 就會合併；`develop` 沒有 ruleset 時 GitHub 自動合併是否能啟用待 PR #2 實測；repo 的「Automatically delete head branches」仍開啟
+- 做了哪些小型決定（已寫進哪份文件）：自動合併已開啟，自動修正延到 F0.7，避免 bot 提交未經本機資安審查就被合併（`conventions/testing.md`、`docs/roadmap.md`）
+- 下一步：確認 PR #2 自動合併與刪分支是否正常，之後開始 F0.1
+
+## 2026-12-19 — F0.0 追加：提前建立資安掃描
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：擁有者決定資安掃描現在就做，比照後端新增 `.github/workflows/ci.yml`（gitleaks、actionlint／zizmor、dependency review）、`.github/workflows/codeql.yml`（actions，`security-extended`）與 `.github/dependabot.yml`（github-actions）；action SHA 與 gitleaks、actionlint 版本沿用後端；zizmor 版本後端未固定，前端另外固定為 1.33.1（zizmor 官方 release v1.33.1，且固定的 zizmor-action SHA 內含該版本的 lockfile）；`security.md`、`testing.md`、`AGENTS.md` §7、PR 範本與 Roadmap 同步
+- 未完成／已知限制：`pnpm audit`、Dependabot `npm`、CodeQL `javascript-typescript` 需要 `package.json` 與 TypeScript 原始碼，移到 F0.1；`develop` 尚未設定 ruleset，這些檢查還不是必要檢查，自動合併不會等它們
+- 做了哪些小型決定（已寫進哪份文件）：bot 提交的本機資安審查改為持續到「決定性掃描全部建立並設為 `develop` 必要檢查」為止（`AGENTS.md` §7、PR 範本）
+- 下一步：在 `develop` 設定 ruleset 把現有檢查設為必要檢查，之後開始 F0.1
+
+## 2026-12-19 — F0.0 追加：環境類項目
+- 分支／PR：`feat/F0.0-ai-pr-workflow` → `develop`（PR #2）
+- 完成：依擁有者授權以 `gh` 為 `develop` 建立 ruleset（禁止刪除與強制推送、不設繞過，必要檢查為 `gitleaks`、`Workflow lint`、`Dependency review`、`Analyze (actions)`、`CodeQL`），並關閉 repo 的「Automatically delete head branches」；新增前端 Docker 開發環境 `compose.yaml`、`vercel.json`（SPA fallback 與依 Host 區分的 CSP、安全標頭、非正式網域 `noindex`）、`.gitattributes`（統一 LF）、`.gitignore`、`.env.example`，以及 `local`、`finish-task`、`open-pr` 三個專案 skill（F0.8 完成）；`deployment.md` 寫入 Vercel 後台設定步驟
+- 未完成／已知限制：Vercel 專案與網域需擁有者建立，`package.json` 進入 `master` 前部署會失敗；`vercel.json` 的 Host 條件、CSP 與 Demo 網域是否受 Deployment Protection 影響，部署後核對；Docker 在 Windows bind mount 的熱更新未實測；`vercel.json` 的標頭斷言單元測試延到 F0.6 補上（目前沒有 `package.json`）
+- 做了哪些小型決定（已寫進哪份文件）：本 repo 不放後端設定或腳本，本機後端依後端 repo 啟動（擁有者決定，`local` skill、`deployment.md`）；Docker 只提供前端開發伺服器，Node 使用 `node:lts-slim` 不固定版本（`compose.yaml`）；自動合併會等 `develop` 必要檢查通過（`conventions/testing.md`）
+- 下一步：PR #2 通過必要檢查與 AI 審查後自動合併，擁有者建立 Vercel 專案並安裝 `oneshort-autofix` App，之後開始 F0.1
+
+## 2026-12-19 — Vercel 跳過無 package.json 的建置
+- 分支／PR：`fix/vercel-ignore-build` → `develop`
+- 完成：PR #2 的 Vercel Preview 與合併後 `develop` 的部署都因 repo 尚無 `package.json` 而建置失敗；`vercel.json` 加上 `ignoreCommand`（`test ! -f package.json`），沒有 `package.json` 的分支跳過建置，F0.1 後自動恢復建置；`deployment.md` 同步
+- 未完成／已知限制：`Vercel` 不是必要檢查，失敗不擋合併；跳過的行為待下一次推送後的部署狀態核對
+- 做了哪些小型決定（已寫進哪份文件）：以 `ignoreCommand` 取代「部署失敗屬預期」（`conventions/deployment.md`）
+- 下一步：合併後確認 Vercel 部署顯示為取消而非失敗；擁有者安裝 `oneshort-autofix` App、建立 Vercel 正式與 Demo 網域，之後開始 F0.1
+
+## 2026-12-19 — Vercel 跳過建置的實測結果
+- 分支／PR：`fix/vercel-ignore-build` → `develop`（PR #3）
+- 完成：PR #3 的部署實測顯示為 Ignored（Skipped Deployment），不是失敗，上一筆列的「待核對」已完成；`deployment.md` 已寫入實測結果；移除 `ignoreCommand` 排在 F0.5（`package.json` 進入 `develop`、`demo`、`master` 後）
+- 未完成／已知限制：無
+- 做了哪些小型決定（已寫進哪份文件）：部署狀態一律以 Vercel 顯示的 Ignored 描述（`conventions/deployment.md`）
+- 下一步：PR #3 合併；擁有者安裝 `oneshort-autofix` App、建立 Vercel 正式與 Demo 網域，之後開始 F0.1
+
+## 2026-12-19 — 名詞表與設計稿索引
+- 分支／PR：`docs/glossary-and-design-gaps`（以 `develop` 為基底）
+- 完成：新增 `docs/glossary.md`，定義身分、隊伍、公會、溝通四類名詞，並對照畫面用語與契約值（例如房間＝隊伍、房主＝隊長、空位與缺額的差別）；新增 `docs/conventions/design.md`，記錄 Penpot 設計檔的位置、版本 A.4、畫板命名，並依 YouTrack `OS-A-1` 的需求索引整理 Roadmap、需求與畫板對照、核准狀態與設計缺口；設計缺口整理成表格，並寫進 Roadmap F0.4、F1、F2、F5 的設計前置；`testing.md` 更新後端種子資料子指令現況、契約快照的 SHA-256 註明以 LF 計算（`roadmap.md`、`decisions/contract-from-backend-openapi.md`、`deployment.md`）；`AGENTS.md` 路由表、`README.md`、`architecture.md` 與 `testing.md` 補上連結並重建文件索引
+- 未完成／已知限制：已改用 Penpot 雲端 MCP 端點並核對畫板（與 2026-12-17 快照相同）；`UI-001` 只有在線人數，跑馬燈與最新公告彈窗仍沒有畫板；各畫板的核准狀態待擁有者確認；登入、404／離線、跑馬燈與公告、管理後台沒有畫板
+- 做了哪些小型決定（已寫進哪份文件）：公開 repo 不記錄 Penpot 工作區連結，改指向 `OS-A-1`；Penpot MCP 改用雲端代管端點，權杖只存在個人設定（`docs/conventions/design.md`）；隊伍類型畫面文字依 `UI-001` 篩選列（`docs/glossary.md`）；`A.3 · ` 前綴的 30 個編號不在 A.4 需求索引內，視為舊版畫面不實作；`UI-032 通知偏好`被 `OS-34` 取代不實作（`docs/conventions/design.md`）；規則與程式用「隊伍」，「房間」只用於畫面空間說法（`docs/glossary.md`）
+- YouTrack 同步：`OS-30` 的第一則留言誤以為進房端點只適用快速隊伍，已再留言更正（後端 `ea9b3ef` 的進房條件是公開範圍，一般與快速隊伍都適用；operationId 沿用舊名、後端種類規則表仍寫只有快速隊伍有看房者，請後端修正）；新增後端議題 `OS-38`（契約標頭）、`OS-39`（欄位限制）、`OS-40`（席位條件語意），皆已讀回確認，並寫回 Roadmap「待後端定案」
+- 下一步：擁有者確認核准狀態與設計缺口的排程；合併 PR #3 後開始 F0.1
+
+## 2026-12-19 — Penpot MCP 雲端連線規範
+- 分支／PR：`docs/party-chat-notification-specs`
+- 完成：在 `AGENTS.md` 與 `docs/conventions/design.md` 明定 Penpot MCP 一律使用雲端。Codex 只用 `penpot-cloud`，已移除本機連線設定並驗證雲端工具清單。
+- 未完成／已知限制：操作畫板前仍須連線到目標檔案的 MCP 外掛。
+- 做了哪些小型決定（已寫進哪份文件）：連線失敗時檢查外掛與雲端設定，不切換到本機伺服器（`docs/conventions/design.md`）。
+- 下一步：沿用前一筆的設計核准與排程安排。
+
+## 2026-12-19 — OneShort 設計稿讀取與驗收
+- 分支／PR：`docs/party-chat-notification-specs`
+- 完成：移除兩份本機 Penpot MCP 副本，新增專案 `penpot-design` skill。用 `penpot-cloud` 讀取「所有房間」手機與桌機畫板的尺寸、圖層和文字樣式，並匯出手機版 PNG。
+- 未完成／已知限制：目前停在手機頁，桌機版匯出回傳空資料。專案尚無 `package.json`，無法執行 `pnpm check` 或實際前端截圖比對。
+- 做了哪些小型決定（已寫進哪份文件）：`AGENTS.md` 與測試規範指向 skill，設計稿索引保留需求對照與核准狀態。缺少對照圖時不判定外觀驗收通過。
+- 下一步：在 Penpot 桌機頁重試桌機版 PNG 匯出。
+
+## 2026-12-19 — 大廳、入席、隊聊與通知的前端規格
+- 分支／PR：`docs/party-chat-notification-specs`（PR #8）
+- 完成：更新 flows 的加入流程、房內管理、聊天與通知，以及名詞表、模組相依與 Roadmap F2.3、F3。後端 `OS-30`、`OS-31`、`OS-33` 已實作，前端待開發；更正先前的看房說明，契約進房端點 `partyEnterQuickParty` 同時適用公開的一般與快速隊伍。前端契約快照與後端匯出檔統一換行後一致，未更新契約。
+- 未完成／已知限制：`OS-32`（沿用大廳篩選的跨房快速加入）與 `OS-34`（站內通知全部接收）規則已定案，後端本機已實作、待合併，合併後須同步契約並驗收，Roadmap「待後端定案」保留這兩項。YouTrack 未寫入，待同步 `OS-30`、`OS-31`、`OS-33` 的後端進度與 `OS-A-1`、`OS-1`、`OS-13`、`OS-32`、`OS-34` 的規則。
+- 做了哪些小型決定（已寫進哪份文件）：閒置確認資格由後端判斷，前端只依收到的提醒顯示（`docs/flows/party-room.md`）；本次只改文件，依規範免跑程式測試。
+- 下一步：`OS-32`、`OS-34` 合併後同步契約；同步 YouTrack。
+
+## 2026-12-19 — OS-32、OS-34 後端合併後的文件狀態
+- 分支／PR：`docs/os32-os34-backend-merged`
+- 完成：`OS-32`（跨房快速加入、移除 `show_channel_on_card`）與 `OS-34`（站內通知全部接收、移除通知偏好端點）後端已合併至 `develop`，flows、名詞表、模組文件與 Roadmap 的狀態由「後端本機已實作、待合併」改為「後端已合併、待前端同步契約」。後端契約已有 `POST /parties/quick-join`，並移除 `/me/notification-preferences` 與 `show_channel_on_card`；前端快照仍是舊版。YouTrack 已同步：`OS-34` 改為 Complete，`OS-A-1` 補上合併紀錄，`OS-1` 補上沿用大廳篩選與兩種 409 的處理，`OS-30`、`OS-31`、`OS-33` 補上前端同步留言。
+- 未完成／已知限制：前端契約快照尚未同步（同步腳本屬 F0.2），Roadmap「待後端定案」暫留這兩項，同步後移除。
+- 做了哪些小型決定（已寫進哪份文件）：無。
+- 下一步：F0.2 建立同步腳本後同步契約，並移除「待後端定案」的 `OS-32`、`OS-34`。
+
+## 2026-12-19 — 設計稿索引對齊 Penpot 與 `OS-A-1`
+- 分支／PR：`docs/design-index-penpot-v132` → `develop`
+- 完成：用 Penpot 雲端 MCP 列出兩頁畫板，兩頁各有 454 張 `UI-` 畫板（含 13 張驗收索引 `UI-501`～`UI-513`），另有 30 張隱藏的 A.3 畫板與 8 塊桌機席位比較稿。依 `OS-A-1` 與各 `OS-*` 議題的設計稿、補圖、原型三段表格，把補圖與原型畫板補進 `docs/conventions/design.md` 的對照表。441 個產品畫板都有議題引用，議題沒有引用不存在的畫板。`OS-3` 拆成 F1.1～F1.4 四列，新增 `OS-37` 一列。設計缺口刪除建立訪客一列，縮減 F1.2、F1.3、F1.4；Roadmap F1 的設計前置同步改寫。
+- 未完成／已知限制：404／離線／全站錯誤、註冊與 PIN 倒數、Discord 回呼與登出、PIN 更新、Discord 綁定與合併、401／403、跑馬燈與公告、系統公告與回報、管理後台仍沒有畫板。補圖與原型畫板沒有核准紀錄，一律待確認。`UI-185` 只寫「訪客身分已結束」，沒有列出 `guest_ended` 要提示的隊伍與申請；`UI-014` 仍有已被 `OS-34` 取代的「通知偏好」入口，兩者待擁有者修正設計。`UI-141` 兼作建立訪客表單是推論，待確認。
+- 做了哪些小型決定（已寫進哪份文件）：對照表分「A.4 畫板」與「補圖與原型」兩欄，核准欄只記 A.4 畫板；驗收索引不實作；`UI-022` 是登入入口，原本的疑問結案；Penpot 版本號依 `OS-A-1` 記錄（`docs/conventions/design.md`）。YouTrack 未寫入。
+- 下一步：擁有者確認補圖與原型畫板的核准狀態，並排程補齊設計缺口。
+
+## 2026-12-19 — F0.1 專案骨架
+- 分支／PR：`feat/F0.1-project-skeleton` → `develop`
+- 完成：建立 Vite 8、React 19、TypeScript 6.0（strict 加上 `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`）、TanStack Router（File-based Routing、`autoCodeSplitting`，外掛在 react 之前，`*.test.tsx` 不當成路由）；`vite.config.ts` 的 dev 與 preview 固定 port 3000 並設 `strictPort`；首頁路由與根版面，首頁元件測試先紅後綠；`src/test-setup.ts` 在每個測試後清除 Testing Library 的 DOM（Vitest 未開 globals 時不會自動清除，以「開始時 DOM 為空」的測試先紅後綠）；ESLint（typescript-eslint `strictTypeChecked`、react-hooks）、Prettier（單引號、寬 100，不排版 Markdown 與產生碼）；`pnpm check` 依序跑格式、建置、lint、型別、Vitest，另有 `pnpm test:watch`；CI 新增 `pnpm audit` job（`actions/setup-node` 安裝 `lts/*`），CodeQL 加入 `javascript-typescript`，Dependabot 加入 `npm`；三個 YAML 依 Prettier 改為單引號。以 `node:lts-slim`（Node 26.15.1、pnpm 12.30.1）容器跑 `pnpm check` 全部通過，`pnpm audit --audit-level high` 無發現。容器內實測：`vite build` 把首頁路由拆成獨立的 `routes-*.js`（0.15 KB），主 chunk 不含首頁元件；`pnpm dev` 在 `http://localhost:3000/` 回應 200，同一專案再啟動第二個 dev 伺服器會直接失敗（Vite 偵測到已有的 dev 程序）。
+- 未完成／已知限制：本機 Node 22.13.1 低於 jsdom 31 要求的版本，Vitest 在本機無法執行，改用容器；首頁初始 JavaScript 經 gzip 約 95 KB（預算 200 KB），大小檢查腳本在 F0.6；port 3000 與程式分割的設定目前只有上述實測，自動化檢查在 F0.6 的端對端與建置大小檢查；`routeTree.gen.ts` 進版控，與路由檔一致的檢查在 F0.2 的產生碼一致檢查一併加入；`pnpm audit` 與 CodeQL `javascript-typescript` 尚未設為 `develop` 必要檢查（F0.7）；Docker 熱更新仍未實測。
+- 做了哪些小型決定（已寫進哪份文件）：TypeScript 鎖 `~6.0.3`，因 typescript-eslint 只支援 < 6.1，Dependabot 忽略 6.1 以上（`conventions/tech-stack.md`、`.github/dependabot.yml`）；瀏覽器最低版本依 Vite 8 預設的 Baseline Widely Available（`conventions/tech-stack.md`）；watch 模式改名為 `pnpm test:watch`（`conventions/testing.md`、`AGENTS.md`、`local` skill）；`pnpm check` 先建置再跑 lint 與型別檢查，讓路由外掛先產生路由樹（`conventions/testing.md`）；`pnpm audit` 依 tech-stack 用最新版 pnpm，列為「掃描工具固定版本」的例外（`conventions/security.md`）。YouTrack 沒有對應 F0.1 的議題，未寫入。
+- 下一步：F0.1 合併後做 F0.2 契約同步（同步後移除「待後端定案」的 `OS-32`、`OS-34`、`OS-38`）；擁有者確認 `oneshort-autofix` App 與 Vercel 網域後勾選 F0.0。
+
+## 2026-12-19 — F0.2 契約同步
+- 分支／PR：`feat/F0.2-contract-sync` → `develop`
+- 完成：新增 `scripts/contract.ts` 與 `pnpm contract:sync`（`--commit <sha>`）、`contract:gen`、`contract:check`。同步以 GitHub API 把 `source.json` 的 `ref` 解析成完整 commit，從公開的後端 repo 下載 `api/openapi.json`，換行統一為 LF 後存成快照，把 `commit` 與 `sha256` 寫回 `source.json`，再以 openapi-typescript 產生 `src/contract/openapi.gen.ts`。`contract:check` 不連網，檢查快照 SHA-256、型別與 `src/routeTree.gen.ts` 是否與來源一致，排在 `pnpm check` 最前面，CI 新增 `Contract check` job。路由產生設定移到 `tsr.config.json`，Vite 外掛與檢查共用。契約已同步到後端 `7db6073`（含 `OS-32`、`OS-34`、`OS-38`），快照與後端檔案以 `sha256sum` 另算一致。腳本判斷邏輯（含三項檢查的修正指令提示）20 個單元測試先紅後綠；手改快照、型別、路由樹三種情況實測 `contract:check` 都失敗並提示修正指令；容器內 `pnpm check` 全部通過。
+- 未完成／已知限制：腳本以 Node 直接執行 TypeScript，本機 Node 22.13 不支援，需用容器或最新 LTS；`Contract check` 尚未設為 `develop` 必要檢查（F0.7）；GitHub API 未帶權杖時每小時 60 次請求的上限只影響 `contract:sync`。
+- 做了哪些小型決定（已寫進哪份文件）：產生的型別命名為 `src/contract/openapi.gen.ts`（`architecture.md`、`decisions/contract-from-backend-openapi.md`）；`source.json` 的 repository、commit、path 先驗證格式再組下載網址（`scripts/contract-lib.ts`）；openapi-typescript 的 TypeScript 5 peer 警告可忽略、路由樹比對用 `@tanstack/router-generator`（`conventions/tech-stack.md`）；Roadmap「待後端定案」移除 `OS-32`、`OS-34`、`OS-38`，`backend-contract.md` 改寫成契約已宣告的標頭；Dependabot 把 TanStack Router 的套件放同一組升級，讓 router-generator 與 router-plugin 版本一致（`.github/dependabot.yml`、`conventions/tech-stack.md`）。YouTrack 沒有對應 F0.2 的議題，未寫入。
+- 下一步：F0.2 合併後做 F0.3 `src/shared/api`。
+
+## 2026-12-19 — F0.2 依 CodeQL 提醒固定下載來源
+- 分支／PR：`fix/contract-download-source` → `develop`（PR #15 合併後提出的 CodeQL 修正）
+- 完成：CodeQL 對 `scripts/contract-lib.ts` 提醒「檔案資料用在對外請求」兩則（下載網址用到 `source.json` 的 `repository`、`path`、`ref`）。後端 repo 與契約路徑改為程式內的常數，`source.json` 的 `repository`、`path` 與常數不同時拒絕；`pnpm contract:sync` 預設追後端 `develop`，`--commit` 指定版本，`source.json` 的 `ref` 改為只記錄這次用的值，決定 ref 與寫回紀錄抽成 `syncedSource`。來源限制與 `syncedSource` 的單元測試先紅後綠；`rawContractUrl` 拒絕非完整 commit 的測試是回歸保護。
+- 未完成／已知限制：CodeQL 另一則「網路資料寫進檔案」（`scripts/contract.ts` 寫入快照）是同步腳本的本意，程式無法在保留功能下消除，待擁有者決定處理方式。後端 `develop` 已前進到 `7af5486`（`OS-39` 欄位限制已合併），本 PR 維持同步到 `7db6073`，之後另外同步。
+- 做了哪些小型決定（已寫進哪份文件）：下載來源固定在腳本內（`conventions/testing.md`、`decisions/contract-from-backend-openapi.md`）。
+- 下一步：PR #15 合併後同步後端 `7af5486`（`OS-39`），再開始 F0.3。
+
+## 2026-12-19 — 同步 OS-39 契約與 F0.3 `src/shared/api`
+- 分支／PR：`feat/F0.3-shared-api` → `develop`
+- 完成：契約同步到後端 `7af5486`（`OS-39`：請求欄位補上 68 個 `maxLength`、27 個 `minLength`、50 個 `minimum`、44 個 `maximum`、4 組 `minItems`／`maxItems`，建房席位陣列為 1～6 席；`ModerationPutContentRequest` 拆成公告與跑馬燈兩個請求型別），Roadmap「待後端定案」移除 `OS-39`，`flows/party-room.md` 與決策文件同步。新增 openapi-fetch 與 TanStack Query；`src/shared/api` 建立唯一的 client（`credentials: 'include'`，`VITE_API_BASE_URL` 沒設定時啟動即報錯）、problem+json 轉 `ApiError`（含 `Retry-After` 秒數）與 `NetworkError`、session 事件（標頭 `changed` 廣播到 `BroadcastChannel('oneshort-session')`，其他分頁收到不轉送；讀取 401 `ACCESS_SESSION_REQUIRED` 發 `changed`，使用者寫入發 `expired`，`asBackgroundWrite` 改發 `changed`，`withoutSessionEvents` 不發；同一種原因 100 毫秒內只通知一次；`notifySessionChanged()` 給 WebSocket 4401 用）、`useIdempotencyKey()`、查詢預設值（5xx 與網路錯誤最多重試 3 次、4xx 與寫入不重試）、`errorMessage()`。`src/shared/i18n` 為 16 個跨功能錯誤碼寫文案，其餘 86 個列為顯示 `detail`，測試直接讀契約確認每個錯誤碼都歸到一邊。`main.tsx` 掛上 `QueryClientProvider`。各模組單元測試先紅後綠，容器內 `pnpm check` 全部通過（75 個測試）。
+- 未完成／已知限制：沒有接真實後端驗證（端對端在 F0.6），跨來源讀取 `X-Oneshort-Session`、`Retry-After` 仍依賴後端 CORS 暴露標頭；`api` 尚未被任何功能引用，Vercel 的 `VITE_API_BASE_URL` 在第一個功能（F1）引用前要設定好，否則頁面載入就會報錯；首頁 JavaScript 經 gzip 約 103 KB（預算 200 KB）。
+- 做了哪些小型決定（已寫進哪份文件）：單一請求的 session 處理用 openapi-fetch 的單一請求 middleware（`withoutSessionEvents`、`asBackgroundWrite`），寫進 `architecture.md`；client 的錯誤丟出方式與 `useIdempotencyKey()` 寫進 `conventions/backend-contract.md`；`errorMessage()` 放 `src/shared/api`，`src/shared/i18n` 只放對照表。YouTrack 沒有對應 F0.3 的議題，未寫入。
+- 下一步：F0.3 合併後做 F0.4 UI 基礎（需先有 Penpot 設計 token 與 404／離線／全站錯誤畫面）。
+
+## 2026-12-19 — F0.3 依 code review 修正
+- 分支／PR：`feat/F0.3-shared-api` → `develop`
+- 完成：冪等鍵改由 `settle()` 依結果決定沿用或換新（擁有者確認的新規則：網路失敗、5xx、429、401 `ACCESS_SESSION_REQUIRED`、409 `REQUEST_IN_PROGRESS` 沿用，成功與其他 4xx 換新），原本「成功後才換新」會讓業務錯誤後的重送只拿到重放的錯誤。session 事件改成第一個事件開始計 100 毫秒、時間到才通知一次，期間有 `expired` 就通知 `expired`，晚到的登入標頭不會被丟掉。`toApiError` 只把 `application/problem+json` 當成後端錯誤（契約 231 個錯誤回應都是這個格式）。`main.tsx` 改從 `shared/api` 入口匯入，啟動時就建立 client；測試環境以 `test.env` 提供假網址。通用錯誤文案（網路、5xx、未預期）移到 `src/shared/i18n`，i18n 的範圍改為錯誤碼文案加上沒有錯誤碼時的通用文案。TanStack Query 改用已過 pnpm 發布冷卻期的 5.108.8，移除自動產生的 `pnpm-workspace.yaml` 例外。補上 client 與 session 事件串接、503 HTML 到文案、401 其他錯誤碼不發事件、`notifySessionChanged()` 的測試；冪等鍵規則與 session 合併的測試先紅後綠。
+- 未完成／已知限制：Vercel Preview 沒設定 `VITE_API_BASE_URL` 時，部署的頁面會在啟動時報錯；client 在啟動時載入後，首頁 JavaScript 經 gzip 約 106 KB（預算 200 KB）。
+- 做了哪些小型決定（已寫進哪份文件）：冪等鍵規則與例子寫進 `conventions/backend-contract.md` 與 `conventions/testing.md`；session 合併方式寫進 `architecture.md`；`Idempotency-Key` 由功能放進 `params.header`、middleware 只讀 `X-Oneshort-Session` 與 `Retry-After`（`conventions/backend-contract.md`）。
+- 下一步：F0.3 合併後做 F0.4 UI 基礎。
+
+## 2026-12-19 — F0.3 依 security review 修正
+- 分支／PR：`feat/F0.3-shared-api` → `develop`
+- 完成：`ApiError` 讀出 `Idempotent-Replayed`；冪等鍵遇到重放的 429／503 換新（契約宣告這兩種回應也可能是已記錄結果的重放），請求被取消（`AbortError`）視同沒收到回應而沿用。`errorMessage()` 只查對照表自己的鍵，異常的 `code`（例如 `__proto__`）不會查到原型屬性。對應的測試先紅後綠。
+- 未完成／已知限制：前端要讀到 `Idempotent-Replayed`，後端 CORS 須暴露這個標頭，F0.6 端對端時核對。
+- 做了哪些小型決定（已寫進哪份文件）：擁有者確認在冪等鍵規則加上兩條例外：帶 `Idempotent-Replayed: true` 的錯誤一律換新、請求被取消時沿用（`conventions/backend-contract.md`、`conventions/testing.md`）。
+- 下一步：F0.3 合併後做 F0.4 UI 基礎。
+
+## 2026-12-19 — F0.3 PR 的 gitleaks 誤判
+- 分支／PR：`feat/F0.3-shared-api` → `develop`（PR #21）
+- 完成：gitleaks 把 `src/shared/api/client.test.ts` 的測試用冪等 UUID 判為 `generic-api-key`。測試改用低熵 UUID 後，PR 範圍內的舊 commit `3690bcc` 仍含原字串，CI 繼續失敗；不改寫已推送的歷史，改照後端 repo 的做法新增 `.gitleaks.toml`，只核准該測試檔中這一行。本機以 gitleaks v8.30.1 重掃 PR 的兩個 commit 無發現；同一行放到其他檔案仍會被擋下。
+- 未完成／已知限制：無。
+- 做了哪些小型決定（已寫進哪份文件）：gitleaks 白名單的寫法（限定規則、路徑與整行，每筆寫理由）寫進 `conventions/security.md`。
+- 下一步：PR #21 合併後做 F0.4 UI 基礎。
+
+## 2026-12-20 — F0.0 勾選與 F0.4 設計前置草稿
+- 分支／PR：`docs/roadmap-f0.0-done` → `develop`
+- 完成：擁有者確認 `oneshort-autofix` App 與 Vercel 網域已設定，Roadmap 勾選 F0.0。Penpot 起草 F0.4 設計前置：設計 token（基礎 31 個，五款主題各 17 個色彩，Penpot 主題「主題／預設」等五款）、新頁「03  設計系統（草稿）」的 token 一覽、手機與桌機版面外框、彈出層規格，以及 `UI-514`～`UI-516` 找不到頁面、離線提示、全站錯誤的手機與桌機畫板，皆待核准。擁有者決定全站字型用 Noto Sans TC，寫成決策文件 `decisions/web-font-noto-sans-tc.md`，同步 `ui-stack-mobile-first.md`、`conventions/security.md`、`conventions/tech-stack.md`、`conventions/design.md`。
+- 未完成／已知限制：Penpot 畫板字型並存（手機頁、草稿頁與桌機頁前 95 張已改 Noto Sans TC，其餘為 Source Sans Pro），擁有者決定不再逐張修改；修改前的版本快照為「換字型 Noto Sans TC 前」。四款主題的導覽列與即時底色為推定值；手機篩選改抽屜、平板斷點、恢復連線提示、錯誤代碼、圓角收斂待擁有者確認；`UI-514`～`UI-516` 待登記到 `OS-A-1`。
+- 做了哪些小型決定（已寫進哪份文件）：字型以 `@fontsource/noto-sans-tc` 自架、只載 400 與 700、`font-display: swap`（`decisions/web-font-noto-sans-tc.md`）。
+- 下一步：擁有者核准設計草稿與待決事項後，把畫板登記到 `conventions/design.md` 並開始 F0.4。
+
+## 2026-12-20 — 對照後端近期變更調整前端文件
+- 分支／PR：`docs/backend-review-followups`（尚未 commit）
+- 完成：對照後端 `develop`（`OS-40`～`OS-42`，`7aac8ff`）與後端工作區尚未合併的架構審查修正，更新 flows（角色頭像與公會圖示改走代理、PIN 變更須舊 PIN 並重新登入、快速登入可能沒有目前角色、第一個角色自動選用、移除帳號合併、席位條件不依轉職線、大廳篩選限制、空白聊天 ack、resync 隨機延遲、預約改立即、私訊離開後已讀、公會配對數量上限、停用最後一個角色前確認、快速加入最多試 20 間、WebSocket 訂閱頻率限制與每帳號連線上限的握手 429）、`backend-contract`、`security`、`design` 設計缺口、模組文件與 Roadmap；新增 F0.9 契約同步與 FQ10。
+- 未完成／已知限制：契約仍停在 `7af5486`；後端架構審查修正尚未合併到 `develop`，相關規則都標「後端已定案、尚未合併」，F0.9 同步後核對。頭像版本欄位、移除帳號合併、歷史只保留 7 天由後端另開 PR，列在 Roadmap「待後端定案才排入」。
+- 做了哪些小型決定（已寫進哪份文件）：頭像在版本欄位上線前沿用代理加 404 fallback（`flows/characters.md`）；CSP `img-src` 是否收緊留給擁有者決定（Roadmap `FQ10`）。
+- 下一步：後端合併架構審查修正後做 F0.9；之後照原順序做 F0.4。
+
+## 2026-12-20 — 後端 #161 合併後更新同步狀態
+- 分支／PR：`docs/backend-review-followups`
+- 完成：後端 `develop` 合併架構審查的身分、session、私訊與即時連線修正（`523dbfb`），flows 與 `backend-contract` 中這些規則改標為已合併；更正 `party.status_changed`：契約移除的是站內通知類型，同名即時事件仍在，`modules/party.md` 恢復該事件。
+- 未完成／已知限制：契約仍停在 `7af5486`；隊伍與公會的審查修正尚未合併，相關規則仍標「尚未合併」。
+- 做了哪些小型決定（已寫進哪份文件）：無。
+- 下一步：F0.9 同步契約到 `523dbfb`，隊伍與公會修正合併後再同步一次。
+
+## 2026-12-20 — 快速加入嘗試上限改為 10 間
+- 分支／PR：`docs/quick-join-cap-10`
+- 完成：後端修正 PR #164 把快速加入的候選上限由 20 間改為 10 間（決策 C172），`flows/party-join.md` 與 Roadmap 同步改為 10 間，並寫明前 10 間都被搶先佔位時回 409 `PARTY_NO_COMPATIBLE_SLOT`。
+- 未完成／已知限制：#164 尚未合併，規則仍標「尚未合併」，契約同步後核對。
+- 做了哪些小型決定（已寫進哪份文件）：無。
+- 下一步：#164 合併後由 F0.9 同步契約。
+
+## 2026-12-20 — CSP img-src 只放行後端網域（FQ10）
+- 分支／PR：`fix/csp-img-src-backend-only`
+- 完成：擁有者決定 FQ10 收緊 `img-src`。`vercel.json` 正式與非正式 Host 的 `img-src` 由 `https:` 改為只放行各自的後端網域（另保留 `'self'`、`data:`、`blob:`）；`conventions/security.md`、`conventions/testing.md` 與 Roadmap F0.6 同步，端對端測試的 CSP 要連同 `img-src` 一起換成本機後端；Roadmap 移除 FQ10。
+- 未完成／已知限制：新增 `scripts/vercel-headers.test.ts` 斷言兩種 Host 的 `connect-src` 與 `img-src`，其他標頭的斷言在 F0.6 補齊；部署後需在 Demo 讀回應標頭核對。
+- 做了哪些小型決定（已寫進哪份文件）：顯示與預覽都不直接載入使用者圖片網址（`conventions/security.md`）；系統公告不放圖片，Markdown 圖片不渲染、只顯示替代文字（2026-12-20 擁有者確認公告不會放圖片，不做後端公告圖片代理；`conventions/security.md`、`flows/system-announcements.md`）。
+- 下一步：F0.6 補上 `X-Robots-Tag` 與其他安全標頭的斷言，以及端對端測試的 CSP 與 `vercel.json` 只差 `connect-src`、`img-src` 的斷言。
+
+## 2026-12-20 — F0.4 UI 基礎，開始確認全站狀態設計
+- 分支／PR：`feat/F0.4-ui-foundation`，由已合併 #32 的 `develop` 建立。
+- 完成：Roadmap 已區分後端 #161、#164、#166 合併進度與前端 F0.9 待同步事項。核對 OS-36、Penpot 預設主題和既有版面，準備 404、離線與全站錯誤的手機及桌機草稿，尺寸分別為 390×844 與 1440×960。
+- 未完成／已知限制：Penpot「03  設計系統（草稿）」已回傳 UI-514-M 的建立結果，匯出與後續讀取逾時。UI-516-M 的寫入結果未確認，其餘四張尚待建立。OS-36 仍為 To Do，未更新 YouTrack，未開始程式實作。
+- 做了哪些小型決定（已寫進哪份文件）：暫用 UI-514（404）、UI-515（離線）、UI-516（全站錯誤）作為草稿編號。離線保留大廳內容與未送出的文字，停用寫入。以上均待確認。
+- 下一步：恢復 Penpot 連線後先核對現有圖層，只補缺少的畫板，完成讀回與預覽檢查再更新設計稿索引。待擁有者核准後才實作 F0.4。
+
+## 2026-12-21 — F0.4 全站狀態畫板待確認
+- 分支／PR：`feat/F0.4-ui-foundation`，尚未開 PR。
+- 完成：在 Penpot 手機與桌機頁各補上 UI-514 找不到頁面、UI-515 離線提示、UI-516 全站錯誤，已核對六張畫板的尺寸、文字、圖層位置與圖像。更新 Roadmap 及設計稿索引。
+- 未完成／已知限制：五張已檢視 Penpot 匯出圖。UI-515-M 中文已使用 Noto Sans TC，讀回文字與圖層正確，PNG 匯出仍缺字，確認頁暫用本機預覽，待核對 Penpot 實際顯示。畫面尚待核准，未實作前端互動，未寫入 YouTrack。
+- 做了哪些小型決定（已寫進哪份文件）：依擁有者指示保留全部舊稿，以裝置頁 UI-513 右側的三張畫板供確認（`conventions/design.md`）。只評估拆頁，未移動既有畫板或更改原型連結。
+- 下一步：確認全站狀態、版面、設計 token 與五款主題後再實作 F0.4。待授權後同步 OS-A-1 的畫板索引及 OS-36 進度。
+
+## 2026-12-21 — 清理 Penpot 舊稿，改為原畫板更新
+- 分支／PR：`feat/F0.4-ui-foundation`，尚未開 PR。
+- 完成：先建立並讀回版本快照「OneShort｜清理 A.3、席位比較與重複畫板前 2026-12-21」。移除 60 張隱藏的 A.3 畫板、8 張席位比較稿、8 張重複的全站狀態畫板，以及 148 個只連往舊稿的隱藏點擊區。保留手機與桌機各 457 張畫板和設計系統 6 張規格畫板。讀回比對保留的畫板 ID，檢查 12,708 條原型連結，均有同頁目標。
+- 未完成／已知限制：未逐一操作原型，未量測清理後效能，未寫入 YouTrack。
+- 做了哪些小型決定（已寫進哪份文件）：依擁有者指示在原位置改稿，用快照保存歷史。核准狀態記在 `conventions/design.md`，不另建副本。「03  設計系統」只保留共用規格。
+- 下一步：等待 F0.4 設計確認。
+
+## 2026-12-21 — Penpot 查找與分批修改規則
+- 分支／PR：`feat/F0.4-ui-foundation`，尚未開 PR。
+- 完成：更新 `penpot-design`，先定位頁面與畫板再讀圖層。修改按畫板分批，每批讀回核對，逾時先查重再補差異。
+- 未完成／已知限制：這次未修改 Penpot 設計稿，未重新量測逾時頻率，未寫入 YouTrack。
+- 做了哪些小型決定（已寫進哪份文件）：依擁有者指示維持現有分頁。改稿沿用原畫板，寫入結果不明時停止並回報（`.agents/skills/penpot-design/SKILL.md`）。
+- 下一步：等待 F0.4 設計確認。
+
+## 2026-12-21 — F0.4 實作 UI 基礎與主題
+- 分支／PR：`feat/F0.4-ui-foundation`，尚未開 PR。
+- 完成：依核准的 22 張畫板導入五款主題、Noto Sans TC、共用外框與彈出層、404、全站錯誤及離線提示。同步 OS-36 為 Processing 並讀回留言。Docker 內 `pnpm check` 127 項測試、`pnpm test:e2e` 三種裝置共 12 項通過。比對手機與桌機截圖，另用 Chromium 和 WebKit 測試單層抽屜與全螢幕覆蓋層的尺寸、關閉操作及焦點歸還。
+- 未完成／已知限制：大廳與社群欄目前呈現空狀態，未接入後續里程碑的資料或即時功能。裝置採模擬，未實機測試返回鍵。尚待 PR 和 CI，Roadmap 暫不勾選。
+- 做了哪些小型決定（已寫進哪份文件）：沿用 1024px 斷點，彈出層使用原生 dialog 和靜態 CSS（`decisions/ui-stack-mobile-first.md`）。提前建立 F0.4 用的 Playwright 測試，套用正式 CSP，關閉字型內嵌（`conventions/testing.md`、`decisions/web-font-noto-sans-tc.md`）。
+- 下一步：完成分支審查與 CI 後再確認里程碑狀態，F0.6 補後端整合。
+
+## 2026-12-21 — F0.4 審查修正與裝置驗證
+- 分支／PR：`feat/F0.4-ui-foundation`，尚未開 PR。
+- 完成：修正主題焦點與斷點切換的導覽語意。補測離線復原時重新讀取、下拉臨界值和彈出層，三種裝置共 15 項端對端測試通過。核准範圍限本次確認的 22 張設計圖。
+- 未完成／已知限制：未實測舊版 Firefox 與實體手機。先前的 OS-36 同步已完成，未變更其他議題。
+- 做了哪些小型決定（已寫進哪份文件）：共用彈出層的瀏覽器測試頁獨立輸出，不進正式部署目錄（`conventions/testing.md`）。
+- 下一步：完成複審與完整檢查，等 PR、CI 後核對里程碑。
+
+## 2026-12-21 — F0.4 UI 基礎送審
+- 分支／PR：`feat/F0.4-ui-foundation`，目標分支為 `develop`。
+- 完成：獨立複審通過。補測瀏覽器忽略 `:has()` 時的鍵盤焦點與主題選取色。最終 `pnpm check` 通過 127 項測試，`pnpm test:e2e` 通過 18 項測試。
+- 未完成／已知限制：尚待 CI，未在實體手機或舊版 Firefox 上驗證。
+- 做了哪些小型決定（已寫進哪份文件）：保留[手機主題設定](f0.4/iphone-theme.png)與[桌機大廳](f0.4/desktop-layout.png)作為本次送審的畫面紀錄。
+- 下一步：核對 PR 檢查與審查結果，再更新 Roadmap 完成狀態。
+
+## 2026-12-21 — F0.5 核對 Demo PR 審查意見
+- 分支／PR：`develop` → `demo`，[PR #37](https://github.com/tian841224/oneshort-frontend/pull/37)，來源 `abb71e5`、目標 `c6992dc`。
+- 完成：確認目標提交是來源提交的祖先，沒有檔案衝突。核對架構文件列出的 11 個路徑，補齊 F0.4 共用元件、主題初始化與端對端測試範圍。比對後端 `7af5486` 的 OpenAPI、前端快照與來源紀錄，換行統一為 LF 後內容與 SHA-256 均相符。
+- 未完成／已知限制：檢查時 `demo` 要求所有討論結案，仍有一則關於契約同步寫入快照的 CodeQL 留言。Demo 尚未部署驗收。
+- 做了哪些小型決定（已寫進哪份文件）：在 `architecture.md` 分開記錄已建立的 UI 與尚待建立的目錄，區分現有的靜態畫面測試和 F0.6 的後端整合測試。
+- 下一步：核對審查討論與合併條件。經核准合併後再驗收 Demo。
+- 審查補記：已在 [#37 的 CodeQL 討論](https://github.com/tian841224/oneshort-frontend/pull/37#discussion_r4996745821) 回覆驗證結果並結案，警示 #4 仍開啟。GitHub 已顯示 `CLEAN`。架構文件由 `docs/pr-37-ui-architecture` 分支另送 `develop` 審查。

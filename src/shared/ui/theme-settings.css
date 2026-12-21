@@ -1,0 +1,67 @@
+.theme-trigger {
+  padding: 0;
+}
+
+.theme-choice {
+  color: var(--title);
+  border-color: var(--divider);
+  background: var(--nav);
+}
+
+.theme-choice[data-checked='false'] svg {
+  color: var(--muted);
+}
+
+.theme-choice[data-checked='true'] {
+  color: var(--accent);
+  border-color: var(--primary);
+  background: var(--selected);
+}
+
+.theme-choice:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.theme-choice [data-palette] {
+  --offset: calc(var(--spacing) * 6.5);
+  flex: none;
+  width: calc(var(--spacing) * 5);
+  aspect-ratio: 1;
+  margin-inline: auto calc(var(--offset) + var(--spacing) * 6);
+  border-radius: 50%;
+  background: var(--swatch-center);
+  box-shadow:
+    calc(-1 * var(--offset)) 0 var(--swatch-left),
+    var(--offset) 0 var(--swatch-right);
+}
+
+[data-palette='default'] {
+  --swatch-left: #ff8a32;
+  --swatch-center: #ffb566;
+  --swatch-right: #9ae67b;
+}
+
+[data-palette='night'] {
+  --swatch-left: #827bea;
+  --swatch-center: #c4abff;
+  --swatch-right: #7ebdf5;
+}
+
+[data-palette='henesys'] {
+  --swatch-left: #ee9f34;
+  --swatch-center: #ffd580;
+  --swatch-right: #94b95a;
+}
+
+[data-palette='ellinia'] {
+  --swatch-left: #72b188;
+  --swatch-center: #a9d19b;
+  --swatch-right: #eec476;
+}
+
+[data-palette='orbis'] {
+  --swatch-left: #67c2fb;
+  --swatch-center: #a5def4;
+  --swatch-right: #ffbe8a;
+}

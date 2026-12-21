@@ -48,7 +48,7 @@ doc_type: module
 | F4.3 | 公會公告（Tiptap）、整合 `messaging` 公會聊天 | `OS-15`、`OS-17` |
 | F4.4 | 公會隊伍、公會行事曆 | `OS-15`、`OS-18` |
 | F4.5 | 配對偏好、BOSS 設定、候選、試算、生成、紀錄 | `OS-19`、`OS-20` |
-| 待後端定案 | 公會圖示 | `OS-37` |
+| F4.1 | 公會圖示（`GET /guilds/{guildId}/icon`、`POST /media/previews`；等圖片版本欄位） | `OS-37` |
 
 ## Unverified
 

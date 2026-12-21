@@ -1,0 +1,23 @@
+# 以容器執行前端開發伺服器，不需在本機安裝 Node 與 pnpm。
+# 用法：先建立 .env.local（見 .env.example），再執行 docker compose up web。
+# 只開在 127.0.0.1:3000：後端本機設定只允許 http://localhost:3000 來源。
+services:
+  web:
+    # Node 與 pnpm 依專案規定使用最新 LTS 與最新版，不固定版本。
+    image: node:lts-slim
+    working_dir: /app
+    # pnpm store 與 node_modules 放在同一個 volume，避免寫進主機的 repo 目錄；
+    # 容器沒有 TTY，pnpm 升級後需要重建 node_modules 時不詢問，直接重裝。
+    command: sh -c "npm install -g pnpm@latest && pnpm install --store-dir /app/node_modules/.pnpm-store --config.confirm-modules-purge=false && pnpm dev --host 0.0.0.0"
+    ports:
+      - '127.0.0.1:3000:3000'
+    env_file:
+      - path: .env.local
+        required: false
+    volumes:
+      - .:/app
+      # node_modules 放在容器內，避免與主機作業系統的原生模組混用。
+      - node_modules:/app/node_modules
+
+volumes:
+  node_modules:

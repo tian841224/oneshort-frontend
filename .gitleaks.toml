@@ -1,0 +1,13 @@
+# gitleaks 設定：沿用內建規則，只把確定不是機密的字串加進白名單，每一筆都要寫理由。
+[extend]
+useDefault = true
+
+# client 測試曾用固定的冪等 UUID 驗證 Idempotency-Key 標頭（commit 3690bcc），被 generic-api-key 誤判。
+# 此 UUID 沒有登入或授權用途；之後的版本已改用低熵 UUID，這筆只核准該測試檔中的這一行。
+[[allowlists]]
+description = "Fixed idempotency UUID used only in the shared/api client test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^src/shared/api/client\.test\.ts$''']
+regexTarget = "line"
+regexes = ['''^\s*params: \{ header: \{ 'Idempotency-Key': '6f1c2c8e-1f7b-4c5d-9a3e-2b8d7c6e5f4a' \} \},\s*$''']

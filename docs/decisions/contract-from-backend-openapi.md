@@ -16,11 +16,11 @@ doc_type: decision
 
 ## Decision
 
-- 以同步腳本依 `src/contract/source.json` 指定的後端 commit 下載 `api/openapi.json`，存成 `src/contract/openapi.json`，再用 openapi-typescript 產生型別到 `src/contract/`；契約快照、來源紀錄與產生的型別都提交在本 repo，禁止手改。
+- 以同步腳本下載後端 `api/openapi.json`（預設 `develop` 的最新 commit，或指定的 commit），後端 repo 與契約路徑固定在腳本內，`src/contract/source.json` 只記錄來源，存成 `src/contract/openapi.json`，再用 openapi-typescript 產生型別到 `src/contract/openapi.gen.ts`；契約快照、來源紀錄與產生的型別都提交在本 repo，禁止手改。
 - 以 openapi-fetch 建立唯一的 API client（`src/shared/api`），依路徑與方法自動帶入請求、回應型別；`credentials: 'include'` 設在 client。
 - 即時事件型別使用 `RealtimeEvent`，依 `type` 縮小為單一事件；WebSocket 操作與回覆使用契約中的協定 schema；錯誤碼使用 `ErrorCode` 列舉。
 - 契約中標 `x-oneshort-dev: true` 的開發用路由只在端對端測試中呼叫。
-- 同步腳本把下載檔的 SHA-256 寫進 `source.json`。CI 不下載後端檔案、不需要後端 repo 的權杖，只做兩件事：確認 `openapi.json` 的 SHA-256 與 `source.json` 相同（快照沒有被手改），以及以它重新產生的型別與提交的型別相同（型別沒有被手改或漏產生）。
+- 同步腳本把下載檔的 SHA-256 寫進 `source.json`。SHA-256 一律以 LF 換行的內容計算：`.gitattributes` 把文字檔固定為 LF，但 Windows 本機的工作副本可能是 CRLF，直接對檔案算雜湊會和 CI 不同。CI 不下載後端檔案、不需要後端 repo 的權杖，`pnpm contract:check` 只做三件事：確認 `openapi.json` 的 SHA-256 與 `source.json` 相同（快照沒有被手改）、以它重新產生的型別與提交的型別相同（型別沒有被手改或漏產生），以及重新產生的 `src/routeTree.gen.ts` 與提交的相同。
 
 ## Alternatives
 
@@ -33,5 +33,5 @@ doc_type: decision
 - F0 的前置條件是後端提供 `api/openapi.json`；在那之前前端不能開始串接 API。
 - 契約中標 `x-oneshort-mounted: false` 的路由在後端尚未開放，前端可以先開發，但要等後端開放後才能上線。
 - 前端 CI 不需要後端 repo 的權杖；本機執行同步腳本時才需要能讀取後端 repo。
-- 契約目前沒有宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 等標頭，也沒有「角色是否可入某席」的欄位；這些缺口已列入 Roadmap「待後端定案」，補上後重新同步。
+- 契約已宣告 `Idempotency-Key`、`X-Oneshort-Session`、`Retry-After` 等標頭（`OS-38`）；欄位限制（`OS-39`）也已宣告；席位條件語意（`OS-40`）仍列在 Roadmap「待後端定案」，補上後重新同步。
 - 後端宣告的回應型別與實際回應不一致時，型別檢查擋不住，要靠端對端測試發現；發現時回後端修正。

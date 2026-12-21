@@ -18,7 +18,9 @@ doc_type: flow
 ## Steps
 
 - 站內：需要身分的操作 > `identity` 開啟「建立訪客或登入」對話框 > `POST /guest-sessions` 或 `POST /auth/quick-login` > `shared/api` 偵測 `X-Oneshort-Session: changed`，發出 `changed` 事件並通知其他分頁 > `identity` 讓 `/me` 失效、`RealtimeClient` 重建 > 接續原操作
-- Discord 登入或綁定 > `GET /auth/discord/authorize` 帶 `intent=login` 或 `intent=link` > 整頁前往回應中的 `authorize_url` > 回到 `/auth/discord/callback` > 讀取 `code`、`state` 並立即清除網址參數 > 依[登入或綁定流程](../conventions/backend-contract.md)完成授權
+- Discord 登入或綁定 > `GET /auth/discord/authorize` 帶 `intent=login` 或 `intent=link` > 整頁前往回應中的 `authorize_url` > 回到 `/auth/discord/callback` > 讀取 `code`、`state` 並立即清除網址參數 > 依發起授權時的用途完成[後端請求](../conventions/backend-contract.md)。
+  - 登入（`intent=login`）> `GET /auth/discord/callback` 成功 > 依驗證過的 `returnTo` 回到原頁面。
+  - 綁定（`intent=link`）> `POST /me/identities/discord` 成功 > 依驗證過的 `returnTo` 回到原綁定入口，顯示更新後的綁定狀態。
 - 退出訪客 > 確認影響 > `POST /auth/logout` > 重新讀取 `/me`，更新為未登入
 - session 失效：401 `ACCESS_SESSION_REQUIRED` 或 WebSocket 4401 > `shared/api` 依 [architecture](../architecture.md) 的 session 事件規則分類為 `changed` 或 `expired` > `identity` 讓 `/me` 失效重讀；只有 `expired` 開啟登入對話框
 
@@ -27,8 +29,8 @@ doc_type: flow
 - 〔前端〕進站、瀏覽大廳、篩選房間、看公開詳情 → 不建立訪客，也不要求身分。
 - 〔前端〕未登入時進入需要 session 的頁面（例如 `/me/applications`、`/notifications`）→ 頁面顯示「建立訪客或登入」的引導，不送出需要 session 的讀取，也不自動開對話框。
 - 〔前端〕第一次觸發需要身分的操作 → 在原畫面開啟「建立訪客或登入」對話框；站內完成建立訪客或代碼登入後關閉對話框，接續原操作。
-- 〔前端〕以 Discord 整頁跳轉登入 → 登入後只依驗證過的 `returnTo` 回到原頁面，不自動重送原本的寫入。
-- 〔前端〕`returnTo` 不是以單一 `/` 開頭的站內路徑 → 改回 `/`（規則見 [security](../conventions/security.md)）。
+- 〔前端〕發起 Discord 登入時，`returnTo` 指向原頁面。發起綁定時，`returnTo` 指向原綁定入口。完成授權後不自動重送原本的寫入。
+- 〔前端〕依 `returnTo` 返回時，先依[返回位置規則](../conventions/security.md)驗證站內路徑。缺少或不合法時回首頁 `/`，例如 `//example.com` 不可作為返回位置。
 - 〔後端〕訪客做會員操作 → 403 `ACCESS_MEMBER_REQUIRED`；前端顯示升級引導（代碼＋PIN 註冊或綁定 Discord），不顯示一般錯誤。
 - 〔後端〕session 不存在或過期 → 401 `ACCESS_SESSION_REQUIRED`（WebSocket 為 4401）。
 - 〔前端〕使用者觸發的寫入（送出、建立、申請等）回 401 `ACCESS_SESSION_REQUIRED` → 開啟登入對話框；`GET /me` 回 401、其他讀取或自動送出的背景寫入回 401 `ACCESS_SESSION_REQUIRED`，或 WebSocket 以 4401 關閉 → 只把身分狀態更新為未登入，不打斷使用者；錯誤碼不是 `ACCESS_SESSION_REQUIRED` 的 401 依該錯誤碼的文案處理，不影響身分狀態。分類的實作方式見 [architecture](../architecture.md)。
@@ -43,7 +45,9 @@ doc_type: flow
 
 - 站內操作途中 session 過期 → 依 401 重新登入；站內完成後若重送原操作，只有宣告 `Idempotency-Key` 的路由才沿用原鍵。
 - 另一個分頁登入、登出或變更既有 PIN → 本分頁經 `BroadcastChannel` 收到通知，讓 `/me` 失效並重建 WebSocket（[backend-contract](../conventions/backend-contract.md)）。
-- Discord 回呼失敗 → 以錯誤碼查文案顯示，回到登入頁；網址參數已先清除，重新整理不會重送授權碼。
+- Discord 登入回呼失敗（`intent=login`）→ 回到登入頁 `/auth/login`，顯示錯誤碼對應的文案。
+- Discord 綁定回呼失敗（`intent=link`）→ 依驗證過的 `returnTo` 回到原綁定入口，顯示錯誤碼對應的文案。返回位置無效時在首頁顯示錯誤。
+- 兩種回呼都在送出請求前清除網址參數，重新整理不會再次送出授權碼。
 
 ## Unverified
 

@@ -109,7 +109,7 @@ doc_type: module
 | Roadmap | 缺少的畫面 | 規則來源 |
 |---|---|---|
 | F1.2 | 代碼＋PIN 註冊、PIN 錯誤節流倒數（`UI-183` 只有資料錯誤） | [identity-session](../flows/identity-session.md) |
-| F1.3 | Discord 登入回呼頁、會員登出。退出訪客前在 `UI-184` 告知會離開目前隊伍且不保留訪客資料，確認文案後再實作。退出後不另顯示提示。 | [identity-session](../flows/identity-session.md) |
+| F1.3 | Discord 登入回呼頁、會員登出。`UI-184` 需補齊退出訪客前的確認畫面，另補登入其他帳號前的告知畫面。兩者文案已定案，依右欄規則呈現。退出後不另顯示提示。 | [identity-session](../flows/identity-session.md) |
 | F1.4 | PIN 更新：第一次設定、輸入舊 PIN 變更、變更後導向重新登入；沒有目前角色時引導重新啟用或建立角色；停用最後一個啟用角色前的確認視窗 | [characters](../flows/characters.md)、[identity-session](../flows/identity-session.md) |
 | F1.5 | Discord 綁定與解除、Discord 已被其他帳號綁定的提示（`UI-014` 只有 Discord 綁定狀態與「管理」入口；帳號合併已移除） | [identity-session](../flows/identity-session.md) |
 | F1.6 | 401 登入對話框、403 無權限提示 | [identity-session](../flows/identity-session.md) |

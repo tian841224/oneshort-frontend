@@ -45,7 +45,8 @@ src/
 ├─ test-setup.ts        Vitest 的共用設定（每個測試後清除 Testing Library 渲染的 DOM），正式程式不引用
 ├─ mocks/               MSW 的共用 handler 與 server／browser 設定，只供測試與本機開發
 └─ contract/            後端契約快照（openapi.json）、來源紀錄（source.json）與產生的型別（openapi.gen.ts），禁止手改
-e2e/                    Playwright 端對端測試，接本機後端
+e2e/                    Playwright 端對端測試，目前涵蓋靜態畫面與共用元件
+playwright.config.ts    桌機、Android 與 iPhone 模擬設定及本機預覽啟動指令
 scripts/                同步契約等開發腳本（contract.ts：pnpm contract:sync／gen／check）
 tsr.config.json         TanStack Router 路由產生設定，Vite 外掛與 pnpm contract:check 共用
 vite.config.ts          Vite 設定（固定本機 port 3000、TanStack Router 與 Tailwind 外掛）
@@ -143,5 +144,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 ## Unverified
 
-- 全部分層、目錄與路由都是 2026-12-18 定案的規劃。目前已建立 `src/main.tsx`、`src/routes/`、`src/routeTree.gen.ts`、`src/test-setup.ts`（F0.1）與 `src/shared/api`、`src/shared/i18n`（F0.3）；`src/features` 與其他 `src/shared` 目錄在後續項目建立時依實際程式核對本文件。
+- 已核對的項目包括應用程式入口 `src/main.tsx`、`src/routes/`、`src/routeTree.gen.ts`、`src/test-setup.ts`（F0.1）、`src/contract/` 與契約同步腳本（F0.2）、`src/shared/api/` 和 `src/shared/i18n/`（F0.3）。
+- F0.4 已建立 `src/shared/ui/` 的共用元件與主題樣式，並以 `public/theme-init.js` 在畫面顯示前套用主題。`e2e/` 與 `playwright.config.ts` 已涵蓋靜態畫面和共用元件，預計於 F0.6 串接本機後端。
+- `src/features/` 與其餘規劃中的 `src/shared/` 目錄待建立時再核對。
 - 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），預定的檢查指令寫在 `AGENTS.md` §5 與 [conventions/testing](conventions/testing.md)，F0.1、F0.2 已建立 `pnpm check` 與契約一致性檢查，F0.6 補齊的項目依實作核對。

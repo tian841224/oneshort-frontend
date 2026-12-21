@@ -293,3 +293,11 @@
 - 未完成／已知限制：尚待 CI，未在實體手機或舊版 Firefox 上驗證。
 - 做了哪些小型決定（已寫進哪份文件）：保留[手機主題設定](f0.4/iphone-theme.png)與[桌機大廳](f0.4/desktop-layout.png)作為本次送審的畫面紀錄。
 - 下一步：核對 PR 檢查與審查結果，再更新 Roadmap 完成狀態。
+
+## 2026-12-21 — F0.5 核對 Demo PR 審查意見
+- 分支／PR：`develop` → `demo`，[PR #37](https://github.com/tian841224/oneshort-frontend/pull/37)，來源 `abb71e5`、目標 `c6992dc`。
+- 完成：確認目標提交是來源提交的祖先，沒有檔案衝突。核對架構文件列出的 11 個路徑，補齊 F0.4 共用元件、主題初始化與端對端測試範圍。比對後端 `7af5486` 的 OpenAPI、前端快照與來源紀錄，換行統一為 LF 後內容與 SHA-256 均相符。
+- 未完成／已知限制：檢查時 `demo` 要求所有討論結案，仍有一則關於契約同步寫入快照的 CodeQL 留言。Demo 尚未部署驗收。
+- 做了哪些小型決定（已寫進哪份文件）：在 `architecture.md` 分開記錄已建立的 UI 與尚待建立的目錄，區分現有的靜態畫面測試和 F0.6 的後端整合測試。
+- 下一步：核對審查討論與合併條件。經核准合併後再驗收 Demo。
+- 審查補記：已在 [#37 的 CodeQL 討論](https://github.com/tian841224/oneshort-frontend/pull/37#discussion_r4996745821) 回覆驗證結果並結案，警示 #4 仍開啟。GitHub 已顯示 `CLEAN`。架構文件由 `docs/pr-37-ui-architecture` 分支另送 `develop` 審查。

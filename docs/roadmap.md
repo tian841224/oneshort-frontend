@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-21）**　F0 已完成 9／10 項，剩下 F0.5 部署驗收。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
+**目前狀態（2026-12-21）**　F0 已完成 10／10 項。F0.5 已驗收 Demo 公開存取與分支專屬設定。正式部署驗收與移除過渡設定排在 F6.3。下一步為 F1.1 訪客身分與建立流程的設計確認。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
 
 ## 使用規則
 
@@ -30,7 +30,9 @@
 - [x] F0.2 契約同步：同步腳本（下載後端 `develop` 或指定 commit 的契約，把 `ref`、`commit`、SHA-256 寫回 `source.json`）、openapi-typescript 產生型別、CI 比對快照的 SHA-256 並以快照重新產生型別比對；SHA-256 一律以 LF 換行的內容計算（`.gitattributes` 固定 LF，Windows 本機的工作副本可能是 CRLF）
 - [x] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案
 - [x] F0.4 UI 基礎已依[核准畫板](conventions/design.md#f04-全站狀態)實作。手機優先的版面外框、桌機右欄、單層抽屜與多步驟全螢幕彈出層沿用[元件與樣式決策](decisions/ui-stack-mobile-first.md)。五款主題支援預覽、取消與本機儲存（`OS-36`），由 `public/theme-init.js` 讀取 `localStorage` 偏好並在首次繪製前套用。全站錯誤、404、離線提示及正式 CSP 已通過端對端測試。
-- [ ] F0.5 部署：擁有者依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 靜態 SPA 專案（`master` 為 Production、`demo` 分支指定 Demo 自訂網域、分 Production 與 Preview 的 `VITE_*` 環境變數）；`package.json` 進入各分支後，核對實際部署的 SPA fallback、CSP 與安全標頭（`vercel.json` 已於 F0.0 建立）；`package.json` 進入 `develop`、`demo`、`master` 三個分支後，移除 `vercel.json` 的 `ignoreCommand`（F0 過渡期設定，會覆蓋後台的 Ignored Build Step）
+- [x] F0.5 [Vercel Demo 部署與驗收](conventions/deployment.md)
+  - [x] Demo（[PR #37](https://github.com/tian841224/oneshort-frontend/pull/37)，`caf7248`）已核對分支與自訂網域、公開存取、API 與 WebSocket 網址、SPA 深層連結與重新整理、CSP 及安全標頭。
+  - [x] 已設定並讀回 `demo` 分支專屬的 `VITE_API_BASE_URL` 與 `VITE_WS_URL`，網址與現行 Demo 建置產物一致。其他分支保留 Preview 共用值。
 - [x] F0.6 測試基礎：依 [conventions/testing](conventions/testing.md) 建立五層測試，沿用 F0.4 的三種 Playwright 裝置、axe、CSP 違規偵測與 `pnpm test:e2e`。本機與 [CI](https://github.com/tian841224/oneshort-frontend/actions/runs/50764674420/job/156652329806) 都使用 `source.json` 指定的後端版本，三種裝置共 27 項測試全數通過。
   - [x] [Catalog 資料層](modules/catalog.md)與整合測試：三類主檔查詢、快取與 ID 對照，Testing Library 搭配 MSW 驗證查詢，測試專用頁面以三種裝置連接本機後端。預覽固定 port 3000，僅將正式 CSP 的 `connect-src` 與 `img-src` 後端來源換成本機。
   - [x] 三種裝置以本機 HTTPS 呼叫 `POST /dev/sessions` 取得測試 session，驗證瀏覽器跨來源帶同一個 `Secure` cookie 呼叫 `GET /me`。桌機、Android 與 iPhone WebKit 模擬均通過。
@@ -113,6 +115,8 @@
 - [ ] F6.1 核對本 Roadmap 各里程碑的完成標準、無障礙與效能檢查；確認前端已全面使用 `/api/v3`，沒有呼叫舊 API
 - [ ] F6.2 前端監控：Grafana Faro（瀏覽器錯誤與 Web Vitals）
 - [ ] F6.3 Demo 與正式環境部署（在後端兩個環境上線後），配合壓測與回滾演練
+  - [ ] 依[部署規範](conventions/deployment.md)核對 `master` 的正式自訂網域、Production 環境變數、公開存取、SPA 路由、CSP 與安全標頭。
+  - [ ] 確認 `develop`、`demo`、`master` 都有 `package.json` 後，移除 `vercel.json` 的 `ignoreCommand`，核對後續建置正常。
 
 **完成標準**：正式環境以種子資料走完主要流程一次。
 

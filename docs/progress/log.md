@@ -394,3 +394,18 @@
 - 未完成／已知限制：F0.4 未實測實體手機返回鍵與舊版 Firefox。F1.3 的退出訪客確認及登入其他帳號前的告知畫面仍待補齊。這次只改文件，未重跑前端測試。
 - 做了哪些小型決定：[身分流程](../flows/identity-session.md)分開說明 Discord 登入與綁定的成功及失敗去向。[設計索引](../conventions/design.md)沿用已定案的訪客文案。現行文件直接描述契約行為，版本以 [source.json](../../src/contract/source.json) 為準。
 - 下一步：F0.5 確認 Demo 存取範圍，驗收部署後的網域、API 網址、SPA 路由與安全標頭。
+
+## 2026-12-21 — F0.5 Demo 公開存取與部署驗收
+- 分支／PR：`docs/f0.5-demo-acceptance`，記錄 [PR #37](https://github.com/tian841224/oneshort-frontend/pull/37) 合併至 `demo`（`caf7248`）後的驗收結果。
+- 完成：未登入 Vercel 的瀏覽器開啟 Demo 首頁、直接進入 `/f05/route-check` 及重新整理均收到 HTTP 200。未知路徑顯示站內「找不到這個頁面」，可回到大廳。同一部署的預覽網址仍導向 Vercel 登入頁。兩個網域均已核對 CSP、安全標頭與禁止索引設定。
+- 驗證：比對線上 JavaScript 的 API 與 WebSocket 網址。以 curl 首次查詢職業時收到 429，隨後從 Demo 頁面直接查詢職業、地圖與副本主檔均收到 200，匿名 WebSocket 交握成功。這次只改文件，依規範免跑本機測試。
+- 未完成／已知限制：公開網址目前沿用共用 Preview 變數。正式分支仍缺 `package.json`，正式部署與移除 `ignoreCommand` 尚待處理。
+- 做了哪些小型決定：依擁有者確認，只對 Demo 自訂網域開放外部存取（[部署規範](../conventions/deployment.md)）。
+- 下一步：核對 `demo` 分支專屬變數，確認正式發版時點。
+
+## 2026-12-21 — F0.5 Demo 分支設定與正式部署時程
+- 分支／PR：`docs/f0.5-demo-acceptance`，接續同一項目的公開存取驗收。
+- 完成：在 Vercel 的 Preview 環境為 `demo` 設定專屬的 API 與 WebSocket 網址，逐一讀回確認值和分支。共用變數的識別碼與更新時間均未改變。匿名複查首頁與深層連結均回傳 200，預覽網址仍回傳 302。
+- 未完成／已知限制：新設定與現行產物的網址相同，本次未重新部署。下次更新 Demo 時再核對新產物。
+- 做了哪些小型決定：依擁有者確認，正式環境驗收與移除 `ignoreCommand` 移至 [F6.3](../roadmap.md#f6--上線)。保留現有正式分支與部署設定。
+- 下一步：本項目合併後核對 F1.1 的身分契約、建立訪客設計及 YouTrack 前置狀態。

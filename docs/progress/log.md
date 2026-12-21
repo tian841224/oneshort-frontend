@@ -409,3 +409,11 @@
 - 未完成／已知限制：新設定與現行產物的網址相同，本次未重新部署。下次更新 Demo 時再核對新產物。
 - 做了哪些小型決定：依擁有者確認，正式環境驗收與移除 `ignoreCommand` 移至 [F6.3](../roadmap.md#f6--上線)。保留現有正式分支與部署設定。
 - 下一步：本項目合併後核對 F1.1 的身分契約、建立訪客設計及 YouTrack 前置狀態。
+
+## 2026-12-21 — Demo 部署驗收追蹤與職業主檔 429 複查
+- 分支／PR：`docs/demo-verification-follow-up`，處理 [PR #51](https://github.com/tian841224/oneshort-frontend/pull/51) 的 [#52](https://github.com/tian841224/oneshort-frontend/issues/52) 與 [#53](https://github.com/tian841224/oneshort-frontend/issues/53)。
+- 完成：複查期間三次匿名 curl 查詢職業主檔，從第一次起均收到 429。其中兩次已確認 `x-render-routing: hibernate-rate-limited`。帶 Demo Origin 的回應為純文字，沒有 `Retry-After` 或 `Access-Control-Allow-Origin`，符合 Render 休眠時的入口限流，未取得後端的 `REQUEST_RATE_LIMITED` 錯誤碼。
+- 驗證：Demo 首頁可開啟。瀏覽器直接開啟職業主檔時先顯示 Render 正在喚醒服務，隨後取得清單。喚醒後以 Demo Origin 查詢職業、地圖及副本主檔均收到 200，回應允許該來源與憑證。這次只改文件，依規範免跑本機程式測試。
+- 未完成／已知限制：[首頁不預載主檔](../modules/catalog.md)，直接開啟 API 不能驗證跨來源請求在服務休眠時的畫面。若回應缺少跨來源許可，前端只會收到網路錯誤。已核對共用查詢最多自動重試三次網路錯誤，能讀到的 429 不自動重試，有 `Retry-After` 時依秒數等待。
+- 做了哪些小型決定：在 [Roadmap](../roadmap.md) 的 F1.1 追蹤建立訪客時的職業載入錯誤與重試，F6.3 追蹤下次 Demo 建置的兩個公開網址。未變更主機方案或重試規則。
+- 下一步：F1.1 核對身分契約與建立訪客畫板。

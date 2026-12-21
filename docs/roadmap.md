@@ -54,6 +54,7 @@
 **設計前置**：建立訪客、代碼＋PIN 登入、結束訪客與角色切換已有畫板（`OS-3`），待核准。Penpot 另須補上代碼＋PIN 註冊、PIN 錯誤倒數、Discord 回呼、會員登出、PIN 更新（第一次設定與輸入舊 PIN 變更兩種，變更後重新登入）、Discord 綁定與解除、沒有目前角色時的引導、401／403 的畫面並核准（見 [conventions/design](conventions/design.md#設計缺口)）。
 
 - [ ] F1.1 `/me` 與身分狀態、建立訪客流程（暱稱、職業、等級），第一次需要身分時才建立
+  - [ ] 建立訪客時驗收[職業主檔](modules/catalog.md)載入失敗與重試。分別模擬跨來源請求失敗、後端回傳 429 且附 `Retry-After`，確認錯誤提示與可重試時點符合[重試規則](conventions/backend-contract.md)。
 - [ ] F1.2 代碼 + PIN 登入與註冊、PIN 錯誤節流的倒數提示
 - [ ] F1.3 Discord 登入與回呼頁、[退出訪客前確認](flows/identity-session.md)、登出
 - [ ] F1.4 角色新增、更新、刪除、切換目前角色、角色頭像（等頭像版本欄位，見「待後端定案才排入」）、PIN 更新（已有 PIN 時須輸入舊 PIN，變更成功後須重新登入）
@@ -115,6 +116,7 @@
 - [ ] F6.1 核對本 Roadmap 各里程碑的完成標準、無障礙與效能檢查；確認前端已全面使用 `/api/v3`，沒有呼叫舊 API
 - [ ] F6.2 前端監控：Grafana Faro（瀏覽器錯誤與 Web Vitals）
 - [ ] F6.3 Demo 與正式環境部署（在後端兩個環境上線後），配合壓測與回滾演練
+  - [ ] 下次部署 `demo` 時，比對新建置產物中的 API 與 WebSocket 網址和該分支的 `VITE_API_BASE_URL`、`VITE_WS_URL`，記錄部署版本及結果。若在 F6.3 前已驗收，當次即可勾選。
   - [ ] 依[部署規範](conventions/deployment.md)核對 `master` 的正式自訂網域、Production 環境變數、公開存取、SPA 路由、CSP 與安全標頭。
   - [ ] 確認 `develop`、`demo`、`master` 都有 `package.json` 後，移除 `vercel.json` 的 `ignoreCommand`，核對後續建置正常。
 

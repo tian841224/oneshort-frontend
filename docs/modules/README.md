@@ -49,4 +49,4 @@ none
 
 ## Unverified
 
-- 已建立 `src/features/catalog/` 的唯讀查詢與對照功能，其餘功能模組依各里程碑核對。
+- 已建立 `src/features/catalog/` 的唯讀查詢與對照功能，以及 `src/features/identity/` 的身分查詢與訪客建角流程。正式視窗接入情形見 [identity](identity.md)。

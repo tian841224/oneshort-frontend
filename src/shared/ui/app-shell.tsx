@@ -56,14 +56,25 @@ const sections = [
   { label: '聊天', icon: MessagesSquare },
 ];
 
-export function AppShell({ children, panel }: { children: ReactNode; panel: ReactNode }) {
+export function AppShell({
+  children,
+  panel,
+  account,
+}: {
+  children: ReactNode;
+  panel: ReactNode;
+  account?: ReactNode;
+}) {
   const [chatSelected, setChatSelected] = useState(false);
   const isDesktop = useSyncExternalStore(subscribeLayout, () => window.innerWidth >= 1024);
   const showChat = !isDesktop && chatSelected;
   return (
     <div className="app-shell" data-chat={showChat}>
       <TopBar>
-        <ThemeSettings />
+        <div className="flex min-w-0 items-center gap-2 pl-2">
+          <ThemeSettings />
+          {account}
+        </div>
       </TopBar>
       <Connectivity />
       <div className="workspace">

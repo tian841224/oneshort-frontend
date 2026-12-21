@@ -1,8 +1,21 @@
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { http } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { server } from '../mocks/server';
+import { base, problem } from '../features/identity/fixtures';
 import { routeTree } from '../routeTree.gen';
+
+beforeEach(() => {
+  // jsdom 沒有視窗捲動，實際捲動位置由瀏覽器測試驗證。
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function FreshQuery() {
   const { data } = useQuery({

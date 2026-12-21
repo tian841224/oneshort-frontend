@@ -64,8 +64,9 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - session 事件由 `src/shared/api` 統一發出，帶原因、不認得任何查詢鍵：
   - `changed`：回應標頭 `X-Oneshort-Session: changed`、其他分頁經 `BroadcastChannel` 的通知、`src/shared/realtime` 收到關閉碼 4401 後呼叫 `src/shared/api` 匯出的通知函式，或 `GET /me` 以外的讀取（GET）回 401 `ACCESS_SESSION_REQUIRED`。只有標頭觸發的 `changed` 會再廣播給其他分頁。短時間內的多次事件合併成一次處理（只讓 `/me` 失效一次、只重建一次 WebSocket）：第一個事件開始計 100 毫秒，時間到才通知，期間有 `expired` 就通知 `expired`，否則通知 `changed`。
   - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`。只有這個原因會開登入對話框。不是使用者直接觸發的背景寫入，呼叫時加上單一請求的 middleware `asBackgroundWrite`，改發 `changed`。
-  - `GET /me` 沒有 session 時本身就回 401：`src/shared/api` 提供單一請求的 middleware `withoutSessionEvents`，讓這個請求不發出 session 事件；`identity` 呼叫 `GET /me` 時使用，並把 401 轉成「未登入」的查詢結果（`null`）。
-  - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）以 `/me` 不為 `null` 作為查詢的 `enabled` 條件；`/me` 變成 `null` 後這些查詢停止，不再回 401，也不會反覆發出事件。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。
+  - `identity` 查詢 `GET /me` 使用 `src/shared/api` 的 `withoutSessionEvents`，這次請求不再發出 session 事件。只有 401 `ACCESS_SESSION_REQUIRED` 轉成代表未登入的 `null`，其他 401 保留錯誤碼。
+  - 接續操作或送出建角時，`identity` 會即時檢查查詢和 `isSessionEventPending()`。事件還在合併、查詢重讀或因離線暫停時，先前的身分與期間抵達的舊回應都不能用來授權操作。重新確認後仍以後端判斷為準。
+  - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）只在 `/me` 已成功確認身分時啟用。未登入的 `null` 和尚未取得或正在重新確認身分的 `undefined` 都不啟用。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。
   - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：兩種原因都讓 `/me` 查詢失效並重建 WebSocket；只有 `expired` 開啟登入對話框。
 - 業務規則與功能流程寫在 `docs/flows/`；`docs/modules/` 只寫模組定位、契約範圍與技術限制。
 - 某功能專用的 API 呼叫、查詢 hook、事件處理、元件放 `src/features/<功能>/`，檔名慣例：`api.ts`（呼叫）、`queries.ts`（查詢鍵與 hook）、`events.ts`（即時事件處理：預設讓查詢鍵失效，例外情況直接更新快取）、`components/`、`hooks/`。
@@ -116,7 +117,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [API 型別只從後端匯出的 OpenAPI 產生](decisions/contract-from-backend-openapi.md)：為什麼 API 型別只從後端匯出的 OpenAPI 產生、如何同步與呼叫；改 API 呼叫方式或契約同步前先讀（covers: src/contract/, src/shared/api/, scripts/）
 - [REST 資料經 TanStack Query，WebSocket 事件只讓查詢失效](decisions/realtime-query-invalidation.md)：為什麼 REST 資料一律經 TanStack Query、WebSocket 事件只讓查詢失效，以及單一 RealtimeClient 的責任；改資料快取或即時事件處理前先讀（covers: src/shared/realtime/, src/features/）
 - [Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP](decisions/spa-vite-tanstack-router.md)：為什麼選 Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP；改建置工具、路由架構或 CSP 策略前先讀（covers: src/routes/, src/routeTree.gen.ts, vite.config.ts, vercel.json, src/features/catalog/）
-- [補充依賴：Valibot、TanStack Virtual、@axe-core/playwright](decisions/supplementary-dependencies.md)：為什麼在技術棧補上 Valibot（只驗證網址搜尋參數）、TanStack Virtual 與 @axe-core/playwright；改搜尋參數驗證、長列表或無障礙檢查方式前先讀（covers: src/routes/, src/features/messaging/, src/features/party/, src/features/stats/, e2e/）
+- [表單、搜尋參數、長列表與無障礙檢查的依賴選擇](decisions/supplementary-dependencies.md)：表單、網址搜尋參數、長列表與無障礙檢查的套件分工，調整這些工具前先讀（covers: src/routes/, src/features/identity/, src/features/messaging/, src/features/party/, src/features/stats/, e2e/）
 - [Tailwind CSS v4 + shadcn/ui，手機優先](decisions/ui-stack-mobile-first.md)：為什麼選 Tailwind CSS v4 + shadcn/ui、手機優先，以及 Penpot 設計 token 的對應方式；加元件、改樣式或主題前先讀（covers: src/shared/ui/, src/routes/）
 - [全站字型使用自架的 Noto Sans TC](decisions/web-font-noto-sans-tc.md)：為什麼全站字型用自架的 Noto Sans TC、怎麼載入，以及 Penpot 設計稿字型與實作不同時以哪個為準；加字型、改字重或調整字型載入前先讀（covers: src/main.tsx, src/shared/ui/, package.json）
 - [角色管理與頭像](flows/characters.md)：角色新增、編輯、刪除、切換目前角色與角色頭像的流程與業務規則；改角色管理或頭像前先讀（covers: src/features/identity/）

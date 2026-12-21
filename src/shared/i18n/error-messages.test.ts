@@ -9,6 +9,11 @@ const contract = JSON.parse(contractText) as {
 const contractCodes = contract.components.schemas.ErrorCode.enum;
 
 describe('錯誤碼文案', () => {
+  it('建立訪客時提供角色資料與已登入的對應提示', () => {
+    expect(ERROR_MESSAGES.IDENTITY_PROFILE_INVALID).toBe('請確認暱稱、職業和等級');
+    expect(ERROR_MESSAGES.IDENTITY_ALREADY_AUTHENTICATED).toBe('你已經登入，請確認目前的身分');
+  });
+
   it('契約的每個錯誤碼不是有文案，就是明確走 detail', () => {
     const covered = new Set([...Object.keys(ERROR_MESSAGES), ...DETAIL_FALLBACK_CODES]);
 

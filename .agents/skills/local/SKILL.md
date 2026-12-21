@@ -45,7 +45,7 @@ $env:NODE_EXTRA_CA_CERTS = Join-Path (mkcert -CAROOT) 'rootCA.pem'
 
 ### 主檔與 session 整合測試
 
-1. 全套測試與 `@smoke` 會讀取主檔，並透過 `POST /dev/sessions` 建立測試身分。依上述步驟準備 HTTPS，使用測試專用的 PostgreSQL 與 Redis。後端需支援本機 TLS。合併並更新 `src/contract/source.json` 前，使用含此變更的後端工作樹進行整合驗證。
+1. 全套測試與 `@smoke` 會讀取主檔，並透過 `POST /dev/sessions` 建立測試身分。依上述步驟準備 HTTPS，使用測試專用的 PostgreSQL 與 Redis。使用 `src/contract/source.json` 指定的後端 commit，與 CI 的 HTTPS 驗證版本一致。
 2. 在後端目錄依序執行 `make db-start`、`make migrate`、`go run ./cmd/oneshort seed-catalog`、`make run`。已另外啟動一次性資料庫與 Redis 時略過 `make db-start`。
 3. 確認執行 Playwright 的環境能以 `https://localhost:8080` 連線到該後端，保留連接埠 3000 給 Playwright，再回前端執行 `pnpm test:e2e --grep '@catalog|@session'` 或 `pnpm test:e2e`。前後端使用不同容器時共用網路命名空間，讓瀏覽器可透過 localhost 連線。
 4. 測試結束後停止本次啟動的後端，清除本次建立的容器與暫存資料。

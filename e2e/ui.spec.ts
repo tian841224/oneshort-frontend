@@ -1,46 +1,13 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import { localConnection } from '../scripts/local-https';
+import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 import { cumulativeLayoutShift, readHomeMetrics } from './home-metrics';
-import { sessionCookieChecks } from './session-cookie';
 
 const { frontend, backend } = localConnection(process.env);
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    document.addEventListener('securitypolicyviolation', (event) => {
-      document.documentElement.dataset.cspViolation = event.effectiveDirective;
-    });
-    new MutationObserver((records) => {
-      if (records.some((r) => Array.from(r.addedNodes).some((n) => n.nodeName === 'STYLE'))) {
-        document.documentElement.dataset.insertedStyle = 'true';
-      }
-    }).observe(document, { childList: true, subtree: true });
-  });
-});
-
-async function visit(page: Page, path: string) {
-  const response = await page.goto(path);
-  expect(response?.headers()['content-security-policy']).toContain("style-src 'self';");
-}
-
-async function verifyPage(page: Page) {
-  await page.evaluate(() => document.fonts.ready.then(() => true));
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
-  const result = await new AxeBuilder({ page }).analyze();
-  expect(
-    result.violations
-      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-      .map((v) => [v.id, v.nodes.map((n) => [n.target, n.failureSummary])]),
-  ).toEqual([]);
-}
-
-async function checkPolicy(page: Page) {
-  expect(await page.locator('html').getAttribute('data-csp-violation')).toBeNull();
-  expect(await page.locator('html').getAttribute('data-inserted-style')).toBeNull();
-}
+// 只有不建立登入身分的公開頁面才保留失敗時的 trace。
+test.use({ trace: process.env.CI === 'true' ? 'retain-on-failure' : 'off' });
+test.beforeEach(watchPolicy);
 
 async function openTheme(page: Page) {
   await page.getByRole('button', { name: '設定' }).click();
@@ -65,56 +32,6 @@ test('@smoke @catalog 匿名跨來源讀取職業、地圖與副本／BOSS 主�
   await expect(page.getByLabel('地圖')).toHaveText('大菇菇');
   await expect(page.getByLabel('BOSS')).toHaveText('拉圖斯');
   await expect(page.getByLabel('組隊任務')).toHaveText('月妙組隊任務');
-  await verifyPage(page);
-  await checkPolicy(page);
-});
-
-test('@smoke @session 建立測試身分後跨來源讀回相同帳號與角色', async ({ page, context }) => {
-  await visit(page, '/e2e/session.html');
-  expect(new URL(page.url()).origin, 'session 驗收需設定本機 HTTPS 憑證與私鑰').toBe(
-    'https://localhost:3000',
-  );
-  expect(backend, 'session 驗收需使用本機 HTTPS 後端').toBe('https://localhost:8080');
-  await expect(page.getByRole('button', { name: '建立測試身分' })).toBeEnabled();
-  const [session, me] = await Promise.all([
-    page
-      .waitForResponse(
-        (res) =>
-          res.url() === backend + '/api/v3/dev/sessions' && res.request().method() === 'POST',
-      )
-      .then((response) => {
-        expect(response.status(), 'POST /dev/sessions').toBe(200);
-        return response;
-      }),
-    page.waitForResponse(backend + '/api/v3/me'),
-    page.getByRole('button', { name: '建立測試身分' }).click(),
-  ]);
-  expect(me.request().method()).toBe('GET');
-  for (const response of [session, me]) {
-    expect(await response.request().headerValue('origin')).toBe(frontend);
-    expect(await response.headerValue('access-control-allow-origin')).toBe(frontend);
-    expect(await response.headerValue('access-control-allow-credentials')).toBe('true');
-    const exposed = await response.headerValue('access-control-expose-headers');
-    expect(exposed?.toLowerCase().split(/,\s*/)).toEqual(
-      expect.arrayContaining(['x-oneshort-session', 'retry-after', 'idempotent-replayed']),
-    );
-  }
-  expect(await session.headerValue('x-oneshort-session')).toBe('changed');
-  await expect(page.getByLabel('Session 事件')).toHaveText('changed');
-  const { issuedSecurely, sentSameCookie } = sessionCookieChecks(
-    await session.headerValues('set-cookie'),
-    await me.request().headerValue('cookie'),
-  );
-  expect(issuedSecurely, '建立身分時應核發 Secure、HttpOnly 的 session cookie').toBe(true);
-  const stored = (await context.cookies()).find(({ name }) => name === 'oneshort_session');
-  expect(stored !== undefined, '瀏覽器應儲存 oneshort_session cookie').toBe(true);
-  expect(stored?.secure).toBe(true);
-  expect(stored?.httpOnly).toBe(true);
-  expect(sentSameCookie, 'GET /me 應送出建立身分時核發的同一個 cookie').toBe(true);
-  expect(me.status()).toBe(200);
-  await expect(page.getByLabel('帳號比對')).toHaveText('一致');
-  await expect(page.getByLabel('帳號類型')).toHaveText('MEMBER');
-  await expect(page.getByLabel('角色比對')).toHaveText('一致');
   await verifyPage(page);
   await checkPolicy(page);
 });

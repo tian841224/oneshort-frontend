@@ -2,9 +2,14 @@ import { defineConfig, devices } from '@playwright/test';
 import { localConnection } from './scripts/local-https';
 
 const { frontend: baseURL, backend, websocket } = localConnection(process.env);
+const ci = process.env.CI === 'true';
 
 export default defineConfig({
   testDir: './e2e',
+  forbidOnly: ci,
+  retries: ci ? 1 : 0,
+  failOnFlakyTests: ci,
+  reporter: ci ? [['line'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL },
   projects: [
     {

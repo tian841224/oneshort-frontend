@@ -147,4 +147,4 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - 已核對的項目包括應用程式入口 `src/main.tsx`、`src/routes/`、`src/routeTree.gen.ts`、`src/test-setup.ts`（F0.1）、`src/contract/` 與契約同步腳本（F0.2）、`src/shared/api/` 和 `src/shared/i18n/`（F0.3）。
 - F0.4 已建立 `src/shared/ui/` 的共用元件與主題樣式，並以 `public/theme-init.js` 在畫面顯示前套用主題。
 - 唯讀功能可參照 `src/features/catalog/` 的 `api.ts`、`queries.ts`、`index.ts` 與 `catalog.test.tsx`。`e2e/catalog.tsx` 僅供本機後端整合測試使用。其餘功能與共用目錄待建立時再核對。
-- `pnpm check` 已包含契約、建置大小與覆蓋率檢查。CI 的 `check` 與 `e2e` 工作待 F0.7 設定，詳見 [測試規範](conventions/testing.md)。
+- `pnpm check` 已包含契約、建置大小與覆蓋率檢查。CI 的 `check` 驗證前端，`e2e` 依固定版本啟動後端並跑三種裝置，詳見 [測試規範](conventions/testing.md)。

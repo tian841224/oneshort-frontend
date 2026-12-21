@@ -88,11 +88,10 @@ jobs:
       - name: pnpm audit (high and above)
         run: npx --yes pnpm@latest audit --audit-level high
 
-  # 不下載後端檔案、不需要後端 repo 的權杖：只確認快照沒被手改、產生的型別與路由樹與來源一致。
-  contract:
-    name: Contract check
+  check:
+    name: check
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,14 +101,118 @@ jobs:
         with:
           node-version: lts/*
 
-      - name: Install pnpm
-        run: npm install --global pnpm@latest
-
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: |
+          npm install --global pnpm@latest
+          pnpm install --frozen-lockfile
 
-      - name: pnpm contract:check
-        run: pnpm contract:check
+      # pnpm check 的第一步就是離線的 pnpm contract:check。
+      - run: pnpm check
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: frontend
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+
+      - name: Read pinned backend commit
+        id: source
+        run: |
+          node --input-type=module >> "$GITHUB_OUTPUT" <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { parseSource } from './scripts/contract-lib.ts';
+          const { commit } = parseSource(readFileSync('src/contract/source.json', 'utf8'));
+          console.log('commit=' + commit);
+          NODE
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tian841224/oneshort-backend
+          ref: ${{ steps.source.outputs.commit }}
+          path: backend
+          persist-credentials: false
+
+      - name: Compare backend contract with snapshot
+        run: cmp ../backend/api/openapi.json src/contract/openapi.json
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+
+      - name: Install dependencies and browsers
+        run: |
+          npm install --global pnpm@latest
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium webkit
+          sudo apt-get install -y libnss3-tools
+
+      - name: Issue localhost certificate
+        run: bash scripts/ci-https.sh
+
+      - name: Trust the test CA on this runner
+        run: |
+          sudo install -m 0644 "$NODE_EXTRA_CA_CERTS" /usr/local/share/ca-certificates/oneshort-ci.crt
+          sudo update-ca-certificates
+
+      - name: Run HTTPS integration tests
+        id: integration
+        working-directory: backend
+        env:
+          APP_ENV: local
+          DB_URL: postgres://oneshort:oneshort@localhost:54329/oneshort?sslmode=disable
+          REDIS_URL: redis://localhost:6379/0
+        run: |
+          make db-start
+          go build -o "$RUNNER_TEMP/oneshort" ./cmd/oneshort
+          for attempt in {1..30}; do
+            if docker compose -f deploy/compose.local.yaml exec -T postgres pg_isready -h 127.0.0.1 -U oneshort &&
+               docker compose -f deploy/compose.local.yaml exec -T redis redis-cli ping | grep -q PONG; then
+              break
+            fi
+            if (( attempt == 30 )); then exit 1; fi
+            sleep 1
+          done
+          "$RUNNER_TEMP/oneshort" migrate up
+          "$RUNNER_TEMP/oneshort" seed-catalog
+          # 本機模式仍會檢查這些欄位。一次性值只交給後端，測試不連線到 Discord。
+          PIN_PEPPER="$(openssl rand -hex 32)" \
+          PARTY_PASSWORD_KEYS="k1:$(openssl rand -base64 32)" \
+          DISCORD_CLIENT_ID=local-ci \
+          DISCORD_CLIENT_SECRET="$(openssl rand -hex 32)" \
+          "$RUNNER_TEMP/oneshort" all &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 \
+            --max-time 3 --cacert "$NODE_EXTRA_CA_CERTS" https://localhost:8080/readyz
+          cd ../frontend
+          pnpm test:e2e
+
+      - name: Upload Playwright report and public traces
+        if: failure() && steps.integration.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 3
+          if-no-files-found: warn
+
+      - name: Remove test databases
+        if: always() && steps.integration.outcome && steps.integration.outcome != 'skipped'
+        working-directory: backend
+        run: docker compose -f deploy/compose.local.yaml down --volumes
 
   dependency-review:
     name: Dependency review

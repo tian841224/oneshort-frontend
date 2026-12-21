@@ -67,10 +67,13 @@ describe('createApiClient', () => {
   });
 
   it('寫入時把 Idempotency-Key 放進標頭', async () => {
-    const { client, requests } = setup(() => json(200, {}));
+    const { client, requests } = setup(() => new Response(null, { status: 204 }));
 
-    await client.POST('/auth/logout', {
-      params: { header: { 'Idempotency-Key': '00000000-0000-4000-8000-000000000001' } },
+    await client.POST('/parties/{partyId}/liveness', {
+      params: {
+        path: { partyId: '0b9c6b8e-1f7b-4c5d-9a3e-2b8d7c6e5f4a' },
+        header: { 'Idempotency-Key': '00000000-0000-4000-8000-000000000001' },
+      },
     });
 
     expect(requests[0]?.headers.get('Idempotency-Key')).toBe(

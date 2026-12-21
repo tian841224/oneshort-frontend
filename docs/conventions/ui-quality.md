@@ -46,7 +46,7 @@ none
 
 **效能預算**
 
-- 首頁（大廳）首次載入的 JavaScript 經 gzip 後不超過 200 KB；Tiptap、DOMPurify、react-markdown、`/admin/*` 不進入首頁 bundle（[tech-stack](tech-stack.md)）。
+- 首頁（大廳）首次載入的 JavaScript 經 gzip 後不超過 200 KB（200,000 位元組）；Tiptap、DOMPurify、react-markdown、`/admin/*` 不進入首頁 bundle（[tech-stack](tech-stack.md)）。
 - 以手機網路為準：Web Vitals 目標 LCP ≤ 2.5 秒、INP ≤ 200 毫秒、CLS ≤ 0.1，F6 起以 Faro 實際量測。
 - 長列表使用虛擬捲動。
 
@@ -56,4 +56,4 @@ none
 
 ## Unverified
 
-- 首頁 bundle 上限是依目前技術棧估計的起始值，F0 建立骨架後依實際大小調整並寫回本檔。
+- F0.6 的首頁骨架符合 200 KB 上限。大廳功能接入後仍需以 `pnpm check` 持續驗證。

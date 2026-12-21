@@ -6,6 +6,7 @@ covers:
   - scripts/
   - vercel.json
   - vite.config.ts
+  - playwright.config.ts
   - .github/workflows/
 doc_type: module
 ---
@@ -26,20 +27,23 @@ doc_type: module
 
 ## Entrypoints
 
-`pnpm check`、`pnpm test`、`pnpm test:watch` 已於 F0.1 建立，`pnpm contract:*` 於 F0.2 建立，端對端指令於 F0.4 建立，名稱以此為準：
+所有檢查指令以 `package.json` 為準。
 
 | 指令 | 內容 | 何時跑 |
 |---|---|---|
 | `pnpm check` | ESLint、Prettier 檢查、`tsc --noEmit`、契約一致性、產生碼一致、Vitest（單元＋元件，含覆蓋率門檻）、`vite build`、建置大小檢查 | 每次推送前；AI PR 自動修正的驗證 |
 | `pnpm test <路徑或名稱>` | 只跑一次指定的 Vitest 測試；開發中持續跑用 `pnpm test:watch` | 開發中 |
+| `pnpm test:coverage` | 跑全部 Vitest 測試並檢查 v8 覆蓋率 | 含在 `pnpm check`；單獨檢查覆蓋率時 |
 | `pnpm contract:sync`（`--commit <sha>`） | 預設下載後端 `develop` 的最新 commit，或 `--commit` 指定的版本；寫回 `ref`、`commit` 與 `sha256`，產生型別。後端 repo 與契約路徑固定在 `scripts/contract-lib.ts`，`source.json` 的 `repository`、`path` 不同時拒絕 | 後端契約變更後 |
 | `pnpm contract:check` | 不連網：快照 SHA-256 與 `source.json` 相同、重新產生的型別與 `src/routeTree.gen.ts` 與提交的相同 | 含在 `pnpm check`；CI 的 `Contract check` job |
 | `pnpm test:e2e` | 全部 Playwright 測試，三種裝置 | 依下方改動對照表；CI 每個 PR |
 | `pnpm test:e2e --grep <標籤>` | 只跑某標籤（`@smoke`、`@realtime`、`@<功能>`）的端對端測試 | 依下方改動對照表 |
 
-`pnpm check` 目前依序跑 `pnpm contract:check`、Prettier 檢查、`vite build`、ESLint、`tsc --noEmit`、Vitest。`pnpm contract:check` 排在最前面，比對的是提交的 `src/routeTree.gen.ts`；`vite build` 排在 ESLint 與型別檢查之前，因為兩者都依賴路由樹的型別，路由外掛建置時會先重新產生它。覆蓋率門檻與建置大小檢查在 F0.6 加入。
+`pnpm check` 依序跑 `pnpm contract:check`、Prettier 檢查、`pnpm build --manifest`、`node scripts/check-size.ts`、ESLint、`tsc --noEmit`、`pnpm test:coverage`。先比對提交的 `src/routeTree.gen.ts`，再建置，避免路由外掛重寫檔案而掩蓋差異。ESLint 與型別檢查都依賴建置時產生的路由型別。
 
-先以 `pnpm exec playwright install --with-deps chromium webkit` 安裝測試瀏覽器。F0.4 的 `e2e/ui.spec.ts` 只操作本機靜態頁，不需要後端。`e2e/vite.config.ts` 沿用正式建置設定，另外編譯抽屜與全螢幕覆蓋層的測試頁，輸出在 `node_modules/.cache/oneshort-ui`，不放入部署用的 `dist`。F0.6 起涉及 API 的端對端測試需要本機後端：在後端 repo 依序執行 `make db-start`、`make migrate`、`make run`（`http://localhost:8080`）。前端由 Playwright 的 `webServer` 建置後以 `vite preview` 啟動在 `http://localhost:3000`（後端本機唯一允許的來源）；建置時由 `webServer` 的 `env` 設定 `VITE_API_BASE_URL=http://localhost:8080/api/v3`、`VITE_WS_URL=ws://localhost:8080/ws`，本機與 CI 相同，不依賴 `.env.local`。
+先以 `pnpm exec playwright install --with-deps chromium webkit` 安裝測試瀏覽器。`e2e/vite.config.ts` 沿用正式建置設定，另外編譯彈出層、遊戲主檔與 session 測試頁，輸出在 `node_modules/.cache/oneshort-ui`。靜態 UI 案例可用 `pnpm test:e2e --grep-invert '@catalog|@session'` 獨立執行，未指定憑證時走 HTTP。
+
+全套測試與 `@smoke` 包含 `@catalog` 和 `@session`。先依 [local](../../.agents/skills/local/SKILL.md) 設定兩端的 TLS 憑證路徑、讓瀏覽器和 Node 信任測試 CA，啟動含主檔的本機 HTTPS 後端。Playwright 的 `webServer` 自動指定 `VITE_API_BASE_URL=https://localhost:8080/api/v3`、`VITE_WS_URL=wss://localhost:8080/ws`，建置後以 `vite preview` 在 `https://localhost:3000` 提供測試頁，不依賴 `.env.local`。不可忽略憑證錯誤、注入 cookie 或略過 WebKit。
 
 ## Flow
 
@@ -48,8 +52,9 @@ doc_type: module
 
 ## Shared state
 
-- 端對端測試共用本機後端與資料庫：每個測試以 `POST /dev/sessions` 建立自己的身分與資料，不依賴其他測試留下的狀態，不呼叫種子資料初始化以外的全域重置。
-- MSW 的共用 handler 放 `src/mocks/`，個別測試以 `server.use(...)` 覆寫，測試結束重設。
+- 端對端測試共用本機後端與資料庫。需要身分的案例各自以 `POST /dev/sessions` 建立身分與資料，`@catalog` 使用匿名情境，不建立 session。各案例不依賴其他測試留下的狀態，不呼叫種子資料初始化以外的全域重置。
+- `@session` 在建立身分前先核對前端實際來源與 API 目的地，任一端未使用指定的 HTTPS 網址時立即失敗。即使瀏覽器允許 localhost 在 HTTP 儲存 `Secure` cookie，也無法用 HTTP 通過驗收。
+- 使用 MSW 的測試檔先匯入 `src/mocks/server.ts`，再匯入會建立 API client 的模組。client 會在建立時保留當下的 `fetch`。個別測試以 `server.use(...)` 設定回應，測試結束重設。
 
 ## Invariants and gotchas
 
@@ -90,14 +95,17 @@ doc_type: module
 - 每個 flows 文件的主要流程至少一條「成功路徑」；失敗分支交給元件測試，不在端對端重複。
 - 即時功能用兩個瀏覽器情境（例如兩人互收聊天、房主踢人後對方畫面退出）；跨分頁 session 同步用同一情境的兩個分頁。
 - 在三種裝置專案執行：桌機 Chromium、手機 Chrome 模擬、iPhone WebKit。
-- 標籤：`@smoke`（首頁讀到 catalog、登入、建房與加入，保持在 5 分鐘內跑完）、`@realtime`（含即時事件）、`@<功能>`（例如 `@party`）。
+- 標籤：`@smoke`（測試專用頁面跨來源讀取三類遊戲主檔、登入、建房與加入，保持在 5 分鐘內跑完）、`@realtime`（含即時事件）、`@<功能>`（例如 `@party`）。
+- `pnpm test:e2e --grep '@catalog'` 在三種裝置以匿名身分開啟 `/e2e/catalog.html`，透過正式的查詢 hook 讀取本機後端，核對職業、地圖與副本／BOSS 的種子資料。測試前在一次性本機後端執行 migration 與 `seed-catalog`。測試頁只由 `e2e/vite.config.ts` 建置，不放入部署用的 `dist`。
+- `pnpm test:e2e --grep '@session'` 在三種裝置開啟測試專用的 `/e2e/session.html`，透過共用 API client 跨來源呼叫 `POST /dev/sessions`，由瀏覽器帶同一個 cookie 呼叫 `GET /me`。檢查核發時的 `Secure`、`HttpOnly` 屬性，比對 `/me` 實際送出的 cookie、帳號與角色代碼，並驗證允許憑證的 CORS 標頭與 session 變更事件。cookie 比對只回傳布林結果。每個案例使用獨立的瀏覽器情境與隨機代碼。
 
 *非功能*
 
 - 無障礙：端對端測試走過的每個主要頁面都跑 axe，serious、critical 違規為 0。
 - 版面：三種裝置專案都要通過；畫面變更的 PR 附手機與桌機截圖（PR 範本「驗證」區段）。
-- 效能預算：`pnpm check` 的建置大小檢查（`scripts/` 內的腳本，不新增依賴）確認首頁初始 JavaScript 經 gzip 不超過 [ui-quality](ui-quality.md) 的上限，超過即失敗。
-- 安全標頭與 CSP：單元測試（`scripts/vercel-headers.test.ts`，目前斷言兩種 Host 的 `connect-src` 與 `img-src`，F0.6 補齊其他標頭）解析 `vercel.json`，斷言正式與非正式 Host 的 CSP、`X-Robots-Tag` 與其他標頭。端對端測試在 `vite preview`（`preview.port = 3000`、`preview.strictPort = true`）上執行，F0.4 直接套用 `vercel.json` 的正式 CSP。F0.6 串接本機後端時只把 `connect-src` 與 `img-src` 的後端網域換成本機後端（`connect-src` 為 `http://localhost:8080`、`ws://localhost:8080`，`img-src` 為 `http://localhost:8080`）；標頭單元測試同時斷言兩者只差這兩項，正式 `vercel.json` 不得加入 localhost。頁面發生 `securitypolicyviolation` 即失敗。F0.5 部署後在 Demo 讀回應標頭核對一次。
+- 效能預算：`scripts/check-size.ts` 核對建置後的 `index.html` 和 Vite 建置清單，計入直接載入的腳本（含 `theme-init.js`）、入口、首頁路由及遞迴靜態匯入。同檔只計一次，逐檔 gzip 後加總。必要檔案缺失、來源無法核對或超過 [200 KB 上限](ui-quality.md) 即失敗。一般 `pnpm build` 不額外輸出清單。
+- 首頁字型與效能：`pnpm test:e2e --grep '@performance'` 在首次進入首頁、尚未互動時確認 [Noto Sans TC](../decisions/web-font-noto-sans-tc.md) 字重 400 和 700 已載入，檢查導覽開始至字型就緒後的 LCP（≤ 2,500 毫秒）與 CLS（≤ 0.1）。Chromium 必須取得兩項指標。WebKit 依支援的指標檢查，缺少的指標記為 `null`。本機測試不代表正式環境的手機網路量測。
+- 安全標頭與 CSP：`scripts/vercel-headers.test.ts` 檢查 `vercel.json` 對所有路徑的 `X-Content-Type-Options`、`Referrer-Policy`、依 Host 區分的完整 CSP，以及只適用非正式 Host 的 `X-Robots-Tag`。端對端預覽的 CSP 只把正式環境的 `connect-src` 與 `img-src` 後端來源換成本機後端（HTTPS／WSS 或 HTTP／WS）。測試比對兩種模式，正式 `vercel.json` 不得加入 localhost。頁面發生 `securitypolicyviolation` 即失敗。F0.5 部署後另外核對 Demo 的實際回應標頭。
 
 **改動對照表**（改到什麼要補什麼測試、本機要跑什麼）
 
@@ -149,13 +157,13 @@ doc_type: module
 - 倒數、退避、節流使用假計時器；端對端測試不寫固定等待，改用會自動重試的斷言。
 - MSW 只用在元件測試；mock 回應的型別取自 `src/contract/`，不手寫回應型別。端對端測試不 mock 後端。
 - 不 mock TanStack Query 與 React；需要替身時用手寫 fake（例如假 WebSocket），不引入 mock 產生工具。
-- 覆蓋率門檻（Vitest 的 v8 覆蓋率，屬 Vitest 官方擴充）：`src/features/*/rules.ts` 分支 100%；`src/shared/{api,realtime,text,time,i18n}/**` 行數 90%。`src/shared/ui/`、`src/shared/monitoring/` 與元件不設百分比，以上列必測場景為準。
+- 覆蓋率門檻：Vitest v8 計入未被測試匯入的檔案。`src/features/*/rules.ts` 分支須達 100%，`src/shared/{api,realtime,text,time,i18n}/` 下的共用邏輯（含子目錄的 `.ts`，排除測試與型別宣告）整體行數須達 90%。`src/shared/ui/`、`src/shared/monitoring/` 與元件（`.tsx`）不設百分比，以上列必測場景為準。
 - 不穩定的測試：本機不重試；CI 端對端重試 1 次並保留 trace。重試才通過的測試視為不穩定，在同一個 Roadmap 項目內修好；暫時無法修好時標 `test.fixme` 並開 Issue 記錄，不直接刪除。
 
 **CI 關卡**（所有 PR 與 push 到 `develop`、`master` 時執行；`develop` 的 ruleset 列為必要檢查的 job 全部通過才能合併，AI PR 的自動合併也會等它們通過）
 
 1. `check` job：`pnpm check`（靜態檢查、契約一致性、單元與元件測試含覆蓋率、建置與大小檢查）。契約一致性不需要後端 repo 權杖，見 [contract-from-backend-openapi](../decisions/contract-from-backend-openapi.md)。
-2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 後端 repo，以後端的 `deploy/compose.local.yaml` 起資料庫、執行 migrate 後啟動後端，再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）；失敗時上傳 Playwright 報告與 trace。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
+2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 支援本機 HTTPS 的後端，以後端的 `deploy/compose.local.yaml` 起資料庫，執行 migrate 與 seed-catalog。在隔離環境簽發 localhost 測試憑證，僅在該環境讓 Node 和測試瀏覽器信任簽發 CA。設定兩端的 TLS 路徑後啟動後端，再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）。失敗時上傳 Playwright 報告與 trace，排除私鑰、cookie 與其他敏感資料。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
 3. 資安檢查（`ci.yml` 的 `gitleaks`、`Workflow lint`、`Dependency review`、`pnpm audit`，以及 `codeql.yml`）見 [security](security.md) 的「供應鏈與 CI 檢查」；F0.0 建立，`pnpm audit` 於 F0.1 補上。
 
 另有 AI PR 審查：`.github/workflows/ai-pr.yml` 呼叫共用流程 `tian841224/ai-pr-workflow`（固定完整 SHA），負責 Claude PR 審查、自動修正、逐項開 Issue、自動合併與分支清理。它**不是**必過檢查，不列入分支保護；審查 verdict 為 pass 時才啟用 auto-merge，且自動合併前會先等 `develop` 的必要檢查全部通過；它不取代本機 `/security-review`。自動修正由 `oneshort-autofix[bot]` 推送，例外規則見 `AGENTS.md` §6、§7。
@@ -184,6 +192,7 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 
 ## Unverified
 
-- F0.1 已建立專案骨架與 `pnpm check`，F0.4 加入主題、全站狀態與版面測試，以及三種裝置的 Playwright、axe、CSP 檢查。CI 已有 AI PR 審查與資安掃描（`ci.yml`、`codeql.yml`），`develop` 已設定 ruleset 與現有資安掃描為必要檢查；`check`、`e2e` job 尚未建立，也還不是必要檢查（F0.7）。`pnpm audit` job 與 CodeQL `javascript-typescript` 是否設為必要檢查由擁有者在 ruleset 決定。後端整合、覆蓋率門檻、建置大小腳本與本機後端 CSP 設定於 F0.6 建立後依實作核對。
-- 種子資料：後端已提供建立 catalog 的 `seed-catalog` 與建立示範資料的 `seed` 子指令（`seed` 只允許在 local 與 demo 環境執行；2026-12-19 依後端 `develop` 的 `ea9b3ef` 核對）。F0.6 依後端 repo 的說明確認端對端測試環境的初始化步驟，並寫進 [local](../../.agents/skills/local/SKILL.md)；端對端測試不自行寫入資料庫。
+- [FQ11](../roadmap.md#待確認事項) 已用支援本機 HTTPS 的後端工作樹通過三種裝置的 session 驗收。現有 `src/contract/source.json` 指定的版本尚未包含此能力，待後端合併、同步版本後再以固定版本驗證 CI。
+- F0.1 已建立專案骨架與 `pnpm check`，F0.4 加入主題、全站狀態與版面測試，以及三種裝置的 Playwright、axe、CSP 檢查。CI 已有 AI PR 審查與資安掃描（`ci.yml`、`codeql.yml`），`develop` 已設定 ruleset 與現有資安掃描為必要檢查；`check`、`e2e` job 尚未建立，也還不是必要檢查（F0.7）。`pnpm audit` job 與 CodeQL `javascript-typescript` 是否設為必要檢查由擁有者在 ruleset 決定。
+- 遊戲主檔僅需 `seed-catalog`，不依賴示範帳號或隊伍。CI 啟動後端時也須在 migration 後執行此步驟。端對端測試不自行寫入資料庫。
 - 後端 repo 目前公開，CI 取得後端不需權杖；若改為私有，Dependabot 開的 PR 在 GitHub Actions 無法讀取一般 repo Secrets，須一併處理（例如 Dependabot secrets 或調整觸發條件）。

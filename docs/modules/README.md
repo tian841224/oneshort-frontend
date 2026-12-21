@@ -49,4 +49,4 @@ none
 
 ## Unverified
 
-- 尚無程式；F0 建立骨架後依實際目錄核對。
+- 已建立 `src/features/catalog/` 的唯讀查詢與對照功能，其餘功能模組依各里程碑核對。

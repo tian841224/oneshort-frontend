@@ -22,7 +22,7 @@ doc_type: decision
 
 - 2026-12-18 定案：採用 **Vite + React + TypeScript（strict）+ TanStack Router** 建置為**純靜態 SPA**，部署於 Vercel 靜態託管（HTML、JS、CSS 全由 CDN 提供）。
 - 路由採用 TanStack Router 的 **File-based Routing**（`@tanstack/router-plugin`）：路由檔置於 `src/routes/`，外掛自動產生型別安全的 `src/routeTree.gen.ts`（禁止手改，與 `src/contract/` 同原則）。根路由 `src/routes/__root.tsx` 負責全站外框、Provider、跨頁持續訂閱與監控初始化。
-- 本機開發於 `vite.config.ts` 固定 `server.port = 3000`、`server.strictPort = true`，維持 `http://localhost:3000` 以符合後端本機來源白名單。
+- 本機開發於 `vite.config.ts` 固定 `server.port = 3000`、`server.strictPort = true`。前後端同時啟用本機 TLS 時使用 `https://localhost:3000`，未設定時使用 `http://localhost:3000`，後端每次只允許其中一個來源。
 - Vercel 透過 `vercel.json` 設定 SPA fallback rewrite（非靜態資源導向 `/index.html`）與靜態安全標頭。
 - **靜態嚴格 CSP**：純靜態 SPA 不會產生框架 inline script，不需動態 nonce。`script-src` 設為 `'self'`（正式與 Demo 不含 `'unsafe-inline'` 與 `'unsafe-eval'`）。
 - catalog（地圖、BOSS、職業）由瀏覽器以 TanStack Query 抓取；後端已提供 `Cache-Control: public, max-age=300`，查詢設較長的 `staleTime`。

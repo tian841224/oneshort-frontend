@@ -30,14 +30,16 @@ doc_type: module
 ## Invariants and gotchas
 
 - 主檔一律由瀏覽器以 TanStack Query 向後端抓取，不寫死在前端程式（[client-side-data](../decisions/client-side-data.md)）。
-- 後端回應 `Cache-Control: public, max-age=300`，查詢設較長的 `staleTime`，避免切換頁面或視窗時重複請求。
-- ID 在對照資料中查不到（載入中或後端新增項目）→ 顯示原始值或安全 fallback，畫面不報錯。
+- 查詢的 `staleTime` 為 5 分鐘，與後端的 `Cache-Control: public, max-age=300` 一致。依各功能需要分開查詢，保留後端回傳的欄位與順序。副本與 BOSS 共用未指定 `kind` 的完整清單。
+- 依 ID 查名稱時，職業與地圖使用數字，副本與 BOSS 使用 UUID。找不到時（例如尚未載入）回傳原始 ID 的字串。職業 ID `0` 也是有效值。
+- 收到 429 且有 `Retry-After` 時，該主檔在期限內不因重新掛載、視窗聚焦或恢復連線而自動重抓。三個固定查詢在同一個 QueryClient 中保留（`gcTime: Infinity`），卸載超過 5 分鐘後仍保有限流期限。資料是否要重讀仍由 `staleTime` 決定。其他主檔可獨立讀取。畫面提供手動重試時也須依[後端契約](../conventions/backend-contract.md)等待倒數結束。
 
 ## 開發內容與對照
 
-- F0：作為 Demo 自訂網域跨來源公開讀取的驗證項目；之後供 F1（建角職業）、F3（建房與篩選）、F4（BOSS 設定）、F5（線上成員職業篩選）使用。
+- F0 僅建立資料層，以測試專用頁面驗證匿名跨來源讀取三類主檔。測試頁不進入部署產物，不在首頁預載主檔。
+- 畫面隨各功能實作，包括 F1（建角職業）、F3（建房與篩選）、F4（BOSS 設定）、F5（線上成員職業篩選）。
 - YouTrack：無獨立議題。
 
 ## Unverified
 
-- 尚無程式；F0 依實作核對查詢鍵。
+- `src/features/catalog/index.ts` 匯出 `useJobClasses`、`useMaps`、`useRaidTargets`、`catalogKeys` 與 `catalogName`。實際功能畫面的整合與 Demo 環境驗證留待各功能開發時進行。

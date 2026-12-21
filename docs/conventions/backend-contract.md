@@ -37,6 +37,7 @@ none
 - token 換發或清除：回應帶 `X-Oneshort-Session: changed`（登入、建立訪客、升級、合併、登出，以及變更既有 PIN）→ 重抓 `/me` 並重建 WebSocket。滑動延展與切換目前角色不帶這個標頭，切換角色不需要重建 WebSocket。變更既有 PIN 與切換角色的行為已在後端 `develop`（`523dbfb`），F0.9 同步契約後核對。
 - 多分頁：cookie 由所有分頁共用，但每個分頁各有自己的 `/me` 快取與 WebSocket。任一分頁偵測到 `X-Oneshort-Session: changed` 時，經 `BroadcastChannel`（頻道名固定，例如 `oneshort-session`）通知其他分頁；收到通知的分頁讓 `/me` 失效並重建 WebSocket。訊息只帶「已變更」，不帶任何資料。
 - 跨來源標頭與 cookie 前提：前後端為同站跨來源（含本機 `localhost:3000` ↔ `localhost:8080`），後端 CORS 須於 `Access-Control-Expose-Headers` 暴露 `X-Oneshort-Session`、`Retry-After` 與 `Idempotent-Replayed`，前端才讀得到這些標頭；cookie 的 `SameSite` 須容許跨子網域與本機跨埠攜帶。
+- 本機 session 驗收使用 HTTPS。API 與 WSS 握手只允許 `https://localhost:3000` 來源。瀏覽器必須能儲存及送出後端核發的 `Secure`、`HttpOnly` cookie，前端不改寫 cookie。
 - 訪客身分結束：登入回應的 `guest_ended` 不為 `null` 時，只提示一次離開的隊伍與取消的申請。
 - 不在進站時就建立訪客；第一次需要身分的操作才走「建立訪客或登入」流程。
 - Discord 回呼頁接收 `code`、`state` 後，以 `credentials: 'include'` 呼叫後端 `GET /api/v3/auth/discord/callback`；state 與 PKCE 的 cookie 在後端網域，前端不讀寫。

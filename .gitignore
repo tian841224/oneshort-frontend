@@ -8,6 +8,8 @@ blob-report/
 .vercel/
 .env.local
 .env.*.local
+*.pem
+*.key
 *.log
 .DS_Store
 # pnpm contract:check 比對路由樹時的暫存檔

@@ -1,6 +1,6 @@
-# 以容器執行前端開發伺服器，不需在本機安裝 Node 與 pnpm。
+# 以容器執行前端開發伺服器，預設 HTTP 不需在主機安裝 Node 與 pnpm。
 # 用法：先建立 .env.local（見 .env.example），再執行 docker compose up web。
-# 只開在 127.0.0.1:3000：後端本機設定只允許 http://localhost:3000 來源。
+# 僅開放 127.0.0.1:3000。HTTPS 請在主機執行 node scripts/compose-https.ts，先檢查掛載來源。
 services:
   web:
     # Node 與 pnpm 依專案規定使用最新 LTS 與最新版，不固定版本。

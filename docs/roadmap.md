@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-21）**　F0 已完成 10／10 項。F0.5 已驗收 Demo 公開存取與分支專屬設定。正式部署驗收與移除過渡設定排在 F6.3。下一步為 F1.1 訪客身分與建立流程的設計確認。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
+**目前狀態（2026-12-21）**　F0 已完成 10／10 項。F0.5 已驗收 Demo 公開存取與分支專屬設定。正式部署驗收與移除過渡設定排在 F6.3。F1.1 已完成訪客建角、分頁間的身分同步與手機、桌機畫面驗收。下一項為 F1.2 快速登入與註冊。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
 
 ## 使用規則
 
@@ -51,10 +51,10 @@
 
 ## F1 — 身分
 
-**設計前置**：建立訪客、代碼＋PIN 登入、結束訪客與角色切換已有畫板（`OS-3`），待核准。Penpot 另須補上代碼＋PIN 註冊、PIN 錯誤倒數、Discord 回呼、會員登出、PIN 更新（第一次設定與輸入舊 PIN 變更兩種，變更後重新登入）、Discord 綁定與解除、沒有目前角色時的引導、401／403 的畫面並核准（見 [conventions/design](conventions/design.md#設計缺口)）。
+**設計前置**：已核對第 282 版的訪客流程，擁有者確認在原頁選擇加入方式並接續建角。代碼＋PIN 登入、結束訪客與角色切換已有畫板（`OS-3`），待核准。Penpot 另須補上代碼＋PIN 註冊、兩種升級的角色確認與玩家代碼、PIN 錯誤倒數、Discord 回呼、會員登出、PIN 更新（第一次設定與輸入舊 PIN 變更兩種，變更後重新登入）、Discord 綁定與解除、沒有目前角色時的引導、401／403 的畫面並核准（見 [conventions/design](conventions/design.md#設計缺口)）。
 
-- [ ] F1.1 `/me` 與身分狀態、建立訪客流程（暱稱、職業、等級），第一次需要身分時才建立
-  - [ ] 建立訪客時驗收[職業主檔](modules/catalog.md)載入失敗與重試。分別模擬跨來源請求失敗、後端回傳 429 且附 `Retry-After`，確認錯誤提示與可重試時點符合[重試規則](conventions/backend-contract.md)。
+- [x] F1.1 `/me` 與身分狀態、建立訪客流程（暱稱、職業、等級），第一次需要身分時才建立
+  - [x] 建立訪客時驗收[職業主檔](modules/catalog.md)載入失敗與重試。分別模擬跨來源請求失敗、後端回傳 429 且附 `Retry-After`，確認錯誤提示與可重試時點符合[重試規則](conventions/backend-contract.md)。
 - [ ] F1.2 代碼 + PIN 登入與註冊、PIN 錯誤節流的倒數提示
 - [ ] F1.3 Discord 登入與回呼頁、[退出訪客前確認](flows/identity-session.md)、登出
 - [ ] F1.4 角色新增、更新、刪除、切換目前角色、角色頭像（等頭像版本欄位，見「待後端定案才排入」）、PIN 更新（已有 PIN 時須輸入舊 PIN，變更成功後須重新登入）
@@ -136,5 +136,6 @@ FQ10（CSP `img-src` 只放行後端網域，見 [conventions/security](conventi
 
 ## 待後端定案才排入
 
+- 會員[玩家代碼](flows/characters.md)待同步後端契約。F1.2 快速註冊、F1.3 Discord 升級與 F1.4 角色管理均要支援，F1.1 訪客維持免填。
 - 頭像與公會圖示的版本欄位（`OS-37`）尚未納入契約。F1.4 [頭像](flows/characters.md)與 F4.1 [公會圖示](flows/guild.md)須等後端提供欄位，版本為 `null` 時不發出圖片請求。
 - 攻略（guide）不在本 Roadmap

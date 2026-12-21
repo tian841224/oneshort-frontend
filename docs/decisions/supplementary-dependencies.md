@@ -1,7 +1,8 @@
 ---
-description: 為什麼在技術棧補上 Valibot（只驗證網址搜尋參數）、TanStack Virtual 與 @axe-core/playwright；改搜尋參數驗證、長列表或無障礙檢查方式前先讀
+description: 表單、網址搜尋參數、長列表與無障礙檢查的套件分工，調整這些工具前先讀
 covers:
   - src/routes/
+  - src/features/identity/
   - src/features/messaging/
   - src/features/party/
   - src/features/stats/
@@ -9,7 +10,7 @@ covers:
 doc_type: decision
 ---
 
-# 補充依賴：Valibot、TanStack Virtual、@axe-core/playwright
+# 表單、搜尋參數、長列表與無障礙檢查的依賴選擇
 
 ## Context
 
@@ -17,15 +18,18 @@ doc_type: decision
   - 技術棧禁止 schema 驗證函式庫，但大廳篩選、線上成員搜尋都把條件放在網址搜尋參數，這是使用者可任意改寫的不可信輸入。
   - 聊天紀錄、大廳房間列表、線上成員都可能有大量項目，手機上一次渲染全部會卡頓。
   - Roadmap F6 要做無障礙檢查，但沒有指定工具，等到上線前才檢查會累積大量返工。
+- 訪客表單需要保留輸入、處理欄位錯誤，並依職業主檔及後端契約做格式預檢。相同欄位也會用在角色管理。
 
 ## Decision
 
+- **React Hook Form** 沿用技術棧選定的表單工具，負責欄位狀態、驗證提示及送出流程。型別取自契約，預檢呼叫功能的 `rules.ts`，請求與重試交給 TanStack Query。
 - **Valibot**：只用在 TanStack Router 的 `validateSearch`，無效值改用預設值。Valibot 1.x 實作 Standard Schema，可直接傳給 `validateSearch`，體積小且可 tree-shake。
 - **TanStack Virtual**：用於可能超過一百筆的列表，與 TanStack Query 的游標分頁搭配。
 - **@axe-core/playwright**：在端對端測試中檢查主要頁面，從 F0 起每個里程碑都跑。
 
 ## Alternatives
 
+- **另外維護表單 schema** 會重複定義契約的限制，且仍須另外處理主檔選項與後端欄位錯誤。
 - **手寫搜尋參數驗證函式**：每個路由各寫一套，容易漏掉型別轉換與預設值，且沒有型別推導。不採用。
 - **Zod**：同樣支援 Standard Schema，但完整版體積較大；本專案只用來驗證搜尋參數，選較小的 Valibot。
 - **不做虛擬捲動、只靠分頁**：聊天要保留往上捲的歷史，分頁載入越多 DOM 越大，仍會卡頓。不採用。
@@ -33,6 +37,6 @@ doc_type: decision
 
 ## Consequences
 
-- Valibot 的用途限定在搜尋參數；API 型別仍只來自 `src/contract/`，表單仍只用 React Hook Form 內建規則。
+- Valibot 的用途限定在搜尋參數。表單使用 React Hook Form 內建規則，遇到 Unicode 字數等特殊限制時由 `validate` 呼叫共用預檢函式。
 - 虛擬捲動的列表要處理動態高度與「新訊息時保持在底部」的捲動行為，F2.4 實作時一併測試。
 - 端對端測試多一項 axe 檢查；違規項目在該里程碑內修正，不累積到 F6。

@@ -33,7 +33,7 @@ doc_type: module
 | 路由搜尋參數驗證 | Valibot（只用於 `validateSearch`） | F0 |
 | 長列表虛擬捲動 | TanStack Virtual | F2 |
 | 無障礙自動檢查 | `@axe-core/playwright` | F0 |
-| 表單 | React Hook Form | F1 |
+| 表單 | [React Hook Form](../decisions/supplementary-dependencies.md) | F1 |
 | Markdown | react-markdown | F2 |
 | HTML 清洗 | DOMPurify | F4 |
 | 富文字編輯器 | Tiptap | F4 |
@@ -59,7 +59,7 @@ none
 
 - **不新增表外的依賴**：狀態管理（Redux、Zustand 等）、日期函式庫、i18n 函式庫都不在表內，需要時先寫決策文件。補充依賴的理由見 [decisions/supplementary-dependencies](../decisions/supplementary-dependencies.md)。
 - **Valibot 只用於網址搜尋參數**：路由的 `validateSearch` 直接傳 Valibot schema（Valibot 1.x 實作 Standard Schema，不需要 adapter）；不用它驗證 API 回應或表單，API 型別仍只來自 `src/contract/`。
-- **表單驗證以後端為準**：React Hook Form 只管表單狀態與即時的格式提示（使用內建驗證規則，不接 Valibot；限制值取自契約，〔共用〕規則呼叫該功能的 `rules.ts`；契約的 `maxLength` 以 Unicode code point 計數，`rules.ts` 以 `[...value].length` 計算，不直接用以 UTF-16 計數的內建 `maxLength` 規則，輸入框也不設 HTML `maxlength` 屬性）；送出後依後端錯誤碼與 `errors` 欄位標示欄位錯誤，不在前端另寫一套業務驗證規則。
+- **表單驗證以後端為準**。React Hook Form 只管理表單狀態與即時格式提示，使用內建驗證規則，不接 Valibot。限制值取自契約，〔共用〕規則呼叫該功能的 `rules.ts`。契約的 `maxLength` 以 Unicode 碼位計數，使用 `Array.from(value).length` 計算，避免內建 `maxLength` 和 HTML `maxlength` 以 UTF-16 計數。送出後依後端錯誤碼與 `errors` 欄位標示欄位錯誤。
 - **程式分割**：`@tanstack/router-plugin` 開啟 `autoCodeSplitting`，且在 `vite.config.ts` 的外掛順序中放在 `@vitejs/plugin-react` 之前；Tiptap、DOMPurify、react-markdown 只在需要的路由或元件以動態載入引用，不進入首頁的 bundle。
 - **執行環境版本**：Node 與 pnpm 一律使用最新版本，不在 `package.json`（`packageManager`、`engines`）或 `.nvmrc` 固定。Node 用最新的 LTS（Vercel 只提供 LTS 版本），CI 以 `lts/*` 安裝；`scripts/` 的腳本以 Node 直接執行 TypeScript，至少需要 Node 22.18（或 23.6 以上）；pnpm 用最新版。套件依賴的版本仍由 `pnpm-lock.yaml` 鎖定。
 - **瀏覽器支援**：以 Vite 預設的 `build.target` 為準，手機優先，必測 iOS Safari 與 Android Chrome 的最新兩個大版本。Vite 8 的預設值是 Baseline Widely Available，最低版本為 Chrome 111、Edge 111、Firefox 114、Safari 16.4、iOS Safari 16.4；升級 Vite 大版本時重新核對。
@@ -76,6 +76,7 @@ none
 
 ## Unverified
 
+- F1.1 訪客表單已加入 React Hook Form。
 - 已安裝：F0.1 的骨架套件（Vite、React、TypeScript、TanStack Router、ESLint、Prettier、Vitest、Testing Library）、F0.2 的 openapi-typescript，F0.3 的 openapi-fetch 與 TanStack Query，以及 F0.4 的 Tailwind CSS v4 與 Vite 外掛、shadcn/ui Button（class-variance-authority）、lucide-react、@fontsource/noto-sans-tc、Playwright 與 @axe-core/playwright。F0.6 加入 MSW 與 Vitest 官方的 @vitest/coverage-v8，後者與 Vitest 使用相同版本。
 - openapi-typescript 7.13 的 peer dependency 宣告 TypeScript 5，本 repo 用 TypeScript 6.0；F0.2 實測產生的型別通過 `tsc --noEmit`，pnpm 安裝時的 peer 警告可忽略。`pnpm contract:check` 以 `@tanstack/router-generator`（TanStack Router 官方套件，路由外掛也依賴它）重新產生路由樹比對；它的版本要和 `@tanstack/router-plugin` 依賴的版本相同，否則兩邊產生的路由樹可能不同，`contract:check` 會一直失敗且 `pnpm build` 修不好。Dependabot 把 TanStack Router 的套件放在同一組升級，只降低不一致的機會；手動升級或兩者發版節奏不同時，先以 `pnpm why @tanstack/router-generator` 確認只有一個版本，不同時手動對齊。
 - ESLint 使用 typescript-eslint 與 `eslint-plugin-react-hooks`。這兩個是 TypeScript 與 React 規則的必要擴充，視為「ESLint」一項。元件測試以 jsdom 作為 Vitest 的 DOM 環境，視為 Vitest 的官方擴充。

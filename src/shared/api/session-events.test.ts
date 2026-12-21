@@ -99,22 +99,29 @@ describe('createSessionEvents', () => {
     expect(channel.sent).toEqual([]);
   });
 
-  it('收到其他分頁的變更訊號時通知 changed，但不再轉送', () => {
-    setup();
+  it('收到其他分頁的變更訊號時立即標示待處理，合併後通知 changed 且不再轉送', () => {
+    const events = setup();
 
+    expect(events.isPending()).toBe(false);
     channel.receive({ type: 'changed' });
-    vi.advanceTimersByTime(100);
+    expect(events.isPending()).toBe(true);
+    vi.advanceTimersByTime(99);
+    expect(events.isPending()).toBe(true);
+    expect(received).toEqual([]);
+    vi.advanceTimersByTime(1);
 
+    expect(events.isPending()).toBe(false);
     expect(received).toEqual(['changed']);
     expect(channel.sent).toEqual([]);
   });
 
   it('忽略格式不符的跨分頁訊息', () => {
-    setup();
+    const events = setup();
 
     channel.receive({ type: 'expired' });
     channel.receive('changed');
     channel.receive(null);
+    expect(events.isPending()).toBe(false);
     vi.advanceTimersByTime(100);
 
     expect(received).toEqual([]);

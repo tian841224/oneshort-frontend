@@ -13,7 +13,13 @@ export default function preview(env: ConfigEnv) {
       ...app.build,
       outDir: 'node_modules/.cache/oneshort-ui',
       rolldownOptions: {
-        input: ['index.html', 'e2e/dialog.html', 'e2e/catalog.html', 'e2e/session.html'],
+        input: [
+          'index.html',
+          'e2e/dialog.html',
+          'e2e/catalog.html',
+          'e2e/session.html',
+          'e2e/guest.html',
+        ],
       },
     },
   } satisfies UserConfig;

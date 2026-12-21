@@ -52,7 +52,7 @@ doc_type: module
 
 ## Shared state
 
-- 端對端測試共用本機後端與資料庫。需要身分的案例各自以 `POST /dev/sessions` 建立身分與資料，`@catalog` 使用匿名情境，不建立 session。各案例不依賴其他測試留下的狀態，不呼叫種子資料初始化以外的全域重置。
+- 端對端測試共用本機後端與資料庫。測試建角流程用正式的 `POST /guest-sessions`，其他需要預備身分的案例各自以 `POST /dev/sessions` 建立身分與資料。`@catalog` 使用匿名情境，不建立 session。各案例不依賴其他測試留下的狀態，不呼叫種子資料初始化以外的全域重置。
 - `@session` 在建立身分前先核對前端實際來源與 API 目的地，任一端未使用指定的 HTTPS 網址時立即失敗。即使瀏覽器允許 localhost 在 HTTP 儲存 `Secure` cookie，也無法用 HTTP 通過驗收。
 - 使用 MSW 的測試檔先匯入 `src/mocks/server.ts`，再匯入會建立 API client 的模組。client 會在建立時保留當下的 `fetch`。個別測試以 `server.use(...)` 設定回應，測試結束重設。
 
@@ -70,7 +70,7 @@ doc_type: module
 
 - 各功能 `rules.ts`：flows 文件中該〔共用〕規則的**每一個例子**都是一個測試案例，含邊界與 `null`。
 - 各功能 `events.ts`：每種事件讓哪些查詢鍵失效；例外直接寫快取的事件（`chat.message_created`）的去重與寫入。
-- `src/shared/api`：problem+json 轉 `ApiError`；session 事件分類（多個讀取同時回 401 `ACCESS_SESSION_REQUIRED` 只讓 `/me` 失效一次、只重建一次 WebSocket；讀取回 401 但錯誤碼不同時不發事件；使用者觸發的寫入回 401 `ACCESS_SESSION_REQUIRED` 才開登入對話框；寫入回 401 但錯誤碼不同（例如登入失敗）時不發事件、不開對話框；帶背景選項的寫入回 401 `ACCESS_SESSION_REQUIRED` 只發 `changed`，錯誤碼不同時不發事件；`GET /me` 回 401 轉為 `null` 不發事件）；讀取重試（4xx 不重試，只有 5xx 與網路錯誤重試）；`Idempotency-Key` 在網路失敗（含取消）、不是重放的 5xx 與 429、401 `ACCESS_SESSION_REQUIRED`、409 `REQUEST_IN_PROGRESS` 後沿用同一把，成功、其他 4xx 與重放的錯誤後換新；`BroadcastChannel` 只傳變更訊號。
+- `src/shared/api`：problem+json 轉 `ApiError`；session 事件分類（多個讀取同時回 401 `ACCESS_SESSION_REQUIRED` 只讓 `/me` 失效一次、只重建一次 WebSocket；讀取回 401 但錯誤碼不同時不發事件；使用者觸發的寫入回 401 `ACCESS_SESSION_REQUIRED` 才開登入對話框；寫入回 401 但錯誤碼不同（例如登入失敗）時不發事件、不開對話框；帶背景選項的寫入回 401 `ACCESS_SESSION_REQUIRED` 只發 `changed`，錯誤碼不同時不發事件；`GET /me` 不發事件，僅 401 `ACCESS_SESSION_REQUIRED` 轉為 `null`，其餘 401 保留錯誤碼）；讀取重試（4xx 不重試，只有 5xx 與網路錯誤重試）；`Idempotency-Key` 在網路失敗（含取消）、不是重放的 5xx 與 429、401 `ACCESS_SESSION_REQUIRED`、409 `REQUEST_IN_PROGRESS` 後沿用同一把，成功、其他 4xx 與重放的錯誤後換新；`BroadcastChannel` 只傳變更訊號。
 - `src/shared/realtime`（以手寫假 WebSocket）：房間引用計數訂閱與退訂、`ref` 與 `ack` 對應、退避重連、關閉碼 4401／4429／1013／1009、`system.resync` 後重新訂閱並讓查詢失效、`subscription.revoked` 的 `room`／`rooms`／`room_prefixes`。
 - `src/shared/text`：XSS 樣本（`<script>`、事件屬性、`javascript:` 連結、SVG）被清除；只保留後端白名單標籤；Markdown 連結只放行 `http:`、`https:`；原始 HTML 不渲染；Markdown 圖片不產生 `<img>`，只留下替代文字。
 - `src/shared/time`：`Asia/Taipei` 換日邊界（UTC 15:59 與 16:00）、週起始、輸入轉 ISO 8601 帶 `+08:00`，不受執行環境時區影響（測試以不同 `TZ` 執行）。
@@ -97,7 +97,8 @@ doc_type: module
 - 在三種裝置專案執行：桌機 Chromium、手機 Chrome 模擬、iPhone WebKit。
 - 標籤：`@smoke`（測試專用頁面跨來源讀取三類遊戲主檔、登入、建房與加入，保持在 5 分鐘內跑完）、`@realtime`（含即時事件）、`@<功能>`（例如 `@party`）。
 - `pnpm test:e2e --grep '@catalog'` 在三種裝置以匿名身分開啟 `/e2e/catalog.html`，透過正式的查詢 hook 讀取本機後端，核對職業、地圖與副本／BOSS 的種子資料。測試前在一次性本機後端執行 migration 與 `seed-catalog`。測試頁只由 `e2e/vite.config.ts` 建置，不放入部署用的 `dist`。
-- `pnpm test:e2e --grep '@session'` 在三種裝置開啟測試專用的 `/e2e/session.html`，透過共用 API client 跨來源呼叫 `POST /dev/sessions`，由瀏覽器帶同一個 cookie 呼叫 `GET /me`。檢查核發時的 `Secure`、`HttpOnly` 屬性，比對 `/me` 實際送出的 cookie、帳號與角色代碼，並驗證允許憑證的 CORS 標頭與 session 變更事件。cookie 比對只回傳布林結果。每個案例使用獨立的瀏覽器情境與隨機代碼。
+- `pnpm test:e2e --grep '@session'` 涵蓋兩種身分案例。`/e2e/session.html` 透過共用 API client 跨來源呼叫 `POST /dev/sessions`，由瀏覽器帶同一個 cookie 呼叫 `GET /me`。檢查核發時的 `Secure`、`HttpOnly` 屬性，比對 `/me` 實際送出的 cookie、帳號與角色代碼，並驗證允許憑證的 CORS 標頭與 session 變更事件。cookie 比對只回傳布林結果。
+- `pnpm test:e2e --grep '@identity'` 從正式首頁驗證頂列登入、原地視窗、取消、離線與小螢幕。測試頁 `/e2e/guest.html` 掛載相同的身分元件，驗證延遲建角、保留篩選與所選對象、跨分頁同步及重新整理。三種裝置共用本機 IP，若後端回 429，測試須等 `Retry-After` 倒數結束才再次點擊。視窗另依核准的畫板驗收。
 
 *非功能*
 

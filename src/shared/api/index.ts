@@ -13,6 +13,7 @@ export { keepsIdempotencyKey, useIdempotencyKey } from './idempotency';
 export { errorMessage } from './messages';
 export { createQueryClient } from './query-client';
 export {
+  isSessionEventPending,
   notifySessionChanged,
   onSessionEvent,
   type SessionListener,

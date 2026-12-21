@@ -92,6 +92,7 @@ export function createSessionEvents({
 
   return {
     emit,
+    isPending: () => pending !== null,
     subscribe(listener: SessionListener) {
       getChannel();
       listeners.add(listener);
@@ -105,6 +106,7 @@ export function createSessionEvents({
 const sessionEvents = createSessionEvents();
 
 export const emitSessionEvent: SessionEmitter = sessionEvents.emit;
+export const isSessionEventPending = sessionEvents.isPending;
 export function onSessionEvent(listener: SessionListener) {
   return sessionEvents.subscribe(listener);
 }

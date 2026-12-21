@@ -4,7 +4,7 @@ import './dialog.css';
 interface ResponsiveDialogProps {
   open: boolean;
   onClose: () => void;
-  mode: 'drawer' | 'sheet' | 'settings';
+  mode: 'drawer' | 'sheet' | 'settings' | 'compact';
   title: string;
   subtitle?: string;
   children: ReactNode;

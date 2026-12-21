@@ -23,16 +23,20 @@ doc_type: module
 | 綁定 | `POST`／`DELETE /me/identities/discord` | 綁定使用 `intent=link` 取得的授權碼與 `state` |
 | 頭像 | `GET /characters/{characterId}/avatar`、`POST /media/previews` | 代理與預覽回傳圖片二進位 |
 | 即時事件 | `character.updated`、`subscription.revoked` | `account:{id}` 連線後自動訂閱 |
-| 對其他模組 | 目前帳號與角色的查詢 hook、開啟「建立訪客或登入」對話框的介面 | 由 `index.ts` 匯出 |
+| 對其他模組 | `useMe()` 取得目前帳號與角色，`useRequestIdentity()` 在需要身分時交給共用流程 | 與根層的 `IdentityProvider` 一起由 `index.ts` 匯出 |
 
 ## Flow
 
-- 身分：元件 > `useMe()` > `api.ts` > `src/shared/api`（`GET /me` 關閉 session 事件，401 轉為 `null` 表示未登入）
-- session 異動：`src/shared/api` 發出 session 事件（`changed`／`expired`）> identity 掛在 `__root.tsx` 的無畫面元件 > 讓 `['identity', 'me']` 失效、重建 WebSocket；`expired` 另開登入對話框
+- 身分查詢由 `useMe()` 經 `api.ts` 呼叫 `src/shared/api`。`GET /me` 關閉 session 事件，只有 401 `ACCESS_SESSION_REQUIRED` 轉為 `null`，其餘錯誤保留錯誤碼。
+- `useIdentityFlow()` 管理一次身分請求的來源與接續動作。`useGuestForm()` 在建角時讀取職業清單，以 React Hook Form 管理輸入，再透過 `useCreateGuest()` 送出。建立回應只供比對，完整身分以重讀的 `/me` 為準。
+- `__root.tsx` 只掛載一個 `IdentityProvider`。它接收 `src/shared/api` 發出的 `changed` 與 `expired` 事件，先清除舊身分再重讀 `/me`。`expired` 另啟動登入引導。來源元件卸載時取消該來源的接續動作。首次查詢期間收到身分變更、無法比對原帳號時也停止接續。
+- 根版面將 `IdentityEntry` 傳給 `AppShell` 的頂列。加入方式、建角與確認身分共用同一個 `IdentityDialog`，由 `IdentityProvider` 統一掛載。需要接回原操作時呼叫 `useRequestIdentity()` 傳回的函式並提供接續動作，私訊來源指定 `guest`。
 
 ## Shared state
 
-- `['identity', 'me']` 是全站唯一的身分來源，只由 identity 自己讓它失效；`src/shared/api` 不引用這個查詢鍵，只發出 session 變更事件（[architecture](../architecture.md)）。
+- `['identity', 'me']` 是全站唯一的身分來源，只由 identity 自己讓它失效。`src/shared/api` 提供 session 事件與是否正在合併事件的唯讀狀態，不引用查詢鍵。接續及建角前從 QueryClient 取最新狀態，避免誤用上一次渲染的身分（[architecture](../architecture.md)）。
+- 跨分頁通知與建角回覆 `IDENTITY_ALREADY_AUTHENTICATED` 共用重讀流程。清空查詢時，視窗只暫存比對所需的帳號 ID、身分類型與角色 ID，區分已確認未登入和原身分未知。重讀成功即清除暫存，接續動作只接收最新查詢結果。
+- `['identity', 'guest-retry-at']` 僅保存這個分頁收到 429 後可重新送出的時間，關閉視窗不會清除倒數。後端仍會依請求來源判斷是否限流。
 - `GET /me` 的 `character` 使用 `IdentityMeCurrentCharacter`，含 `updated_at`。Discord 登入仍用 `IdentityMeCharacter`，快速登入用 `IdentityQuickLoginCharacterItem`。三者都可能為 `null`，登入後重新讀取 `/me`。
 
 ## Invariants and gotchas
@@ -55,4 +59,4 @@ doc_type: module
 
 ## Unverified
 
-- 尚無程式；F1 依實作核對查詢鍵與匯出介面。
+- 已核對第 282 版六張原畫板與 PNG，桌機和手機均已驗收大廳入口、加入方式與訪客建角。測試頁使用相同元件驗證原對象與跨分頁同步。實際的私訊來源及 WebSocket 重建待後續功能接入。

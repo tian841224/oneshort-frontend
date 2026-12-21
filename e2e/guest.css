@@ -1,0 +1,9 @@
+.guest-members {
+  display: grid;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.guest-members p {
+  line-height: 24px;
+}

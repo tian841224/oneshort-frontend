@@ -372,3 +372,10 @@
 - 未完成／已知限制：本機結果不涵蓋 GitHub 必要檢查與自動修正設定。F0.9 的行為核對另行處理。
 - 做了哪些小型決定：沿用既有資安掃描與 Dependabot。端對端測試先核對後端快照，再用一次性 CA 驗證 HTTPS。登入案例獨立成檔，避免把 cookie 寫入 trace，見[測試規範](../conventions/testing.md)。
 - 下一步：核對最新提交的九項遠端檢查及 `develop` 規則，全部通過後才開啟自動修正。
+
+## 2026-12-21 — F0.6、F0.7 遠端驗收完成
+- 分支／PR：`docs/f0-ci-acceptance`，記錄 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 合併至 `develop`（`a4e9995`）後的結果。
+- 完成：`aad0445` 的九項必要檢查全數通過。[端對端測試](https://github.com/tian841224/oneshort-frontend/actions/runs/50764674420/job/156652329806) 使用固定後端 `1084102`，三種裝置共 27 項全數通過。合併後已確認 `develop` 的九項必要檢查生效，並設定及讀回 `AUTOFIX_ENABLED=true`。
+- 未完成／已知限制：尚未以需要修正的 PR 驗證自動修正機器人實際推送。[#44](https://github.com/tian841224/oneshort-frontend/issues/44) 追蹤如何避免日後將登入案例加入會保留 trace 的測試檔。
+- 做了哪些小型決定：保留原本五項檢查，新增 `check`、`e2e`、`pnpm audit`、`Analyze (javascript-typescript)`，見[測試規範](../conventions/testing.md)。
+- 下一步：F0.9 核對契約與行為，保留既有的部署驗收待辦。

@@ -31,7 +31,10 @@
 - [x] F0.3 `src/shared/api`：openapi-fetch client、problem+json 轉 `ApiError`、`Idempotency-Key`、`X-Oneshort-Session` 處理與跨分頁 `BroadcastChannel` 通知、5xx 與離線處理、錯誤碼文案
 - [ ] F0.4 UI 基礎（設計 token、手機版面、五款主題與[全站狀態 UI-514～516](conventions/design.md#f04-全站狀態) 已核准）：Tailwind CSS v4 + shadcn/ui、lucide-react、Penpot token 對應 CSS 變數、手機優先的版面外框（含桌機右欄持久面板；手機單層 Drawer／多步驟 Full-screen Sheet 分流）、全站錯誤邊界、404 頁與離線提示（[conventions/ui-quality](conventions/ui-quality.md)）、以正式 CSP 實測 shadcn/ui 元件是否插入 `<style>`、全站五款主題切換與 `localStorage` 偏好（`OS-36`，以 `public/theme-init.js` 外部腳本加 `try/catch` 與白名單驗證防閃爍，符合 `script-src 'self'`）
 - [ ] F0.5 部署：擁有者依 [conventions/deployment](conventions/deployment.md) 建立 Vercel 靜態 SPA 專案（`master` 為 Production、`demo` 分支指定 Demo 自訂網域、分 Production 與 Preview 的 `VITE_*` 環境變數）；`package.json` 進入各分支後，核對實際部署的 SPA fallback、CSP 與安全標頭（`vercel.json` 已於 F0.0 建立）；`package.json` 進入 `develop`、`demo`、`master` 三個分支後，移除 `vercel.json` 的 `ignoreCommand`（F0 過渡期設定，會覆蓋後台的 Ignored Build Step）
-- [ ] F0.6 測試基礎（沿用 F0.4 的 Playwright 三種裝置、axe、正式 CSP 檢查與 `pnpm test:e2e`）：依 [conventions/testing](conventions/testing.md) 建立五層測試——Vitest（含 v8 覆蓋率門檻）、Testing Library、MSW（型別取自 `src/contract/`）、Playwright 三種裝置專案接本機後端（以 `POST /dev/sessions` 取得測試 session）、`@axe-core/playwright`、`vite preview` 固定 port 3000 並套用由 `vercel.json` 產生、只把 `connect-src` 與 `img-src` 的後端網域換成本機後端的 CSP 與違規偵測、`vercel.json` 標頭斷言、建置大小檢查腳本、`pnpm test:e2e` 與標籤；第一批端對端測試覆蓋 F0 完成標準
+- [ ] F0.6 測試基礎：依 [conventions/testing](conventions/testing.md) 建立五層測試，沿用 F0.4 的三種 Playwright 裝置、axe、CSP 違規偵測與 `pnpm test:e2e`。本機驗收已通過，待後端合併、同步固定版本與 CI 驗證。
+  - [x] [Catalog 資料層](modules/catalog.md)與整合測試：三類主檔查詢、快取與 ID 對照，Testing Library 搭配 MSW 驗證查詢，測試專用頁面以三種裝置連接本機後端。預覽固定 port 3000，僅將正式 CSP 的 `connect-src` 與 `img-src` 後端來源換成本機。
+  - [x] 三種裝置以本機 HTTPS 呼叫 `POST /dev/sessions` 取得測試 session，驗證瀏覽器跨來源帶同一個 `Secure` cookie 呼叫 `GET /me`。桌機、Android 與 iPhone WebKit 模擬均通過。
+  - [x] Vitest v8 覆蓋率門檻、其餘 `vercel.json` 標頭斷言與建置大小檢查腳本。
 
 - [ ] F0.7 CI 與資安檢查：依 [conventions/testing](conventions/testing.md) 的 CI 關卡在 `ci.yml` 加入 `check` 與 `e2e` job（`e2e` 依 `source.json` 的 commit 起後端），補上 `pnpm audit`、Dependabot `npm` 與 CodeQL `javascript-typescript`（若 F0.1 尚未加入），並全部設為 `develop` 的必要檢查；分支保護依 security 文件由 repo 擁有者在 GitHub 後台設定；完成後依 testing 的 AI PR 分階段表設定 `AUTOFIX_ENABLED=true` 開啟自動修正
 - [x] F0.8 專案 skill：`local`、`finish-task`、`open-pr` 已於 F0.0 建立於 `.agents/skills/`（`youtrack-sync` 先前已建立）
@@ -40,7 +43,7 @@
   - 後端 #164：核對預約改立即開始、整隊編輯保留原 `is_open` 與快速加入最多試 10 間的行為。
   - 後端 #166：確認契約已移除帳號合併預覽與 `POST /me/account-merges`。
 
-**完成標準**：Demo 前端在自訂網域顯示 catalog；本機以 `/dev/sessions` 的 session 跨主機呼叫 `/me` 成功；CI 全綠。
+**完成標準**：本機端對端測試透過測試專用頁面，驗證前端可跨來源讀取[職業、地圖與副本／BOSS 主檔](modules/catalog.md)。正式首頁不加主檔畫面，顯示與操作由各功能實作。三種裝置均須透過本機 HTTPS 向後端發出 `POST /dev/sessions`，再由瀏覽器跨來源帶同一個 `Secure` session cookie 成功呼叫 `GET /me`。CI 全綠。
 
 ## F1 — 身分
 
@@ -118,6 +121,8 @@
 | # | 事項 | 目前建議 | 擋住 |
 |---|---|---|---|
 | FQ8 | 公開頁面 SEO／OG 預覽 | 先不做；需要時於邊緣層只對爬蟲導向後端輕量 OG 端點 | F3 |
+
+FQ11 已於 2026-12-21 定案並完成本機驗收。採用[前後端直接支援 HTTPS](decisions/client-side-data.md#consequences)，WebSocket 使用 WSS，保留 session cookie 的 `Secure` 屬性。未指定憑證時保留 HTTP 開發模式。
 
 FQ10（CSP `img-src` 只放行後端網域，見 [conventions/security](conventions/security.md)）已於 2026-12-20 定案。FQ6（只做 zh-TW）、FQ7（Grafana Faro）、FQ9（Tiptap）已於 2026-12-17 隨技術棧定案；2026-12-18 定案改採 Vite + React + TypeScript + TanStack Router 純 SPA 與靜態嚴格 CSP（[decisions/spa-vite-tanstack-router](decisions/spa-vite-tanstack-router.md)）。
 

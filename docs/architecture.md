@@ -45,9 +45,9 @@ src/
 ├─ test-setup.ts        Vitest 的共用設定（每個測試後清除 Testing Library 渲染的 DOM），正式程式不引用
 ├─ mocks/               MSW 的共用 handler 與 server／browser 設定，只供測試與本機開發
 └─ contract/            後端契約快照（openapi.json）、來源紀錄（source.json）與產生的型別（openapi.gen.ts），禁止手改
-e2e/                    Playwright 端對端測試，目前涵蓋靜態畫面與共用元件
+e2e/                    Playwright 端對端測試，涵蓋靜態畫面、共用元件、跨來源讀取主檔與 session 驗證
 playwright.config.ts    桌機、Android 與 iPhone 模擬設定及本機預覽啟動指令
-scripts/                同步契約等開發腳本（contract.ts：pnpm contract:sync／gen／check）
+scripts/                契約同步與檢查、首頁 JavaScript 大小檢查、部署標頭及主題初始化測試
 tsr.config.json         TanStack Router 路由產生設定，Vite 外掛與 pnpm contract:check 共用
 vite.config.ts          Vite 設定（固定本機 port 3000、TanStack Router 與 Tailwind 外掛）
 vercel.json             Vercel SPA fallback rewrite 與靜態安全標頭
@@ -105,12 +105,12 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 <!-- agent-workflow:doc-index:start -->
 - [後端契約的前端處理慣例](conventions/backend-contract.md)：前端必須照後端行為處理的跨功能規則：session、錯誤碼、冪等、限流、文字渲染、時間、分頁與 WebSocket；呼叫 API 或處理即時事件前先讀（covers: src/shared/api/, src/shared/realtime/, src/shared/text/, src/shared/time/, src/features/）
-- [部署、設定與本機開發](conventions/deployment.md)：前端的環境、分支與部署對應、Vercel 設定、環境變數與本機啟動步驟；改部署設定、環境變數或要在本機跑前端前先讀（covers: vite.config.ts, vercel.json, package.json, compose.yaml, .env.example, .github/workflows/）
+- [部署、設定與本機開發](conventions/deployment.md)：前端的環境、分支與部署對應、Vercel 設定、環境變數與本機啟動步驟；改部署設定、環境變數或要在本機跑前端前先讀（covers: vite.config.ts, vercel.json, package.json, compose.yaml, scripts/compose-https.ts, scripts/local-https.ts, .env.example, .github/workflows/）
 - [設計稿索引](conventions/design.md)：Penpot 設計稿的位置、版本與畫板命名、各 Roadmap 項目對應的需求與畫板、核准狀態與設計缺口；實作或驗收畫面前先讀（covers: src/routes/, src/features/, src/shared/ui/, public/theme-init.js）
 - [功能模組的寫法](conventions/feature-module.md)：功能目錄（src/features/&lt;功能&gt;）內部的檔案分工、命名與相依規則；新增或修改功能程式前先讀（covers: src/features/）
 - [前端資安規則](conventions/security.md)：前端的安全規則：CSP、網址與連結、登入後導向、機密、安全標頭與供應鏈檢查；改頁面設定、處理網址或開 PR 前先讀（covers: src/, vercel.json, vite.config.ts, .github/）
 - [技術棧](conventions/tech-stack.md)：前端允許使用的框架、函式庫與工具（2026-12-18 定案、2026-12-19 補充），以及各自的使用限制；新增依賴或選用套件前先讀（covers: package.json, src/, e2e/）
-- [測試、CI 與完成的定義](conventions/testing.md)：前端五層測試（靜態、單元、元件、端對端、非功能）各自必測的場景、改到什麼要補什麼測試與跑什麼指令、撰寫規則、CI 關卡與完成的定義；寫測試、收工或開 PR 前先讀（covers: src/, e2e/, scripts/, vercel.json, vite.config.ts, .github/workflows/）
+- [測試、CI 與完成的定義](conventions/testing.md)：前端五層測試（靜態、單元、元件、端對端、非功能）各自必測的場景、改到什麼要補什麼測試與跑什麼指令、撰寫規則、CI 關卡與完成的定義；寫測試、收工或開 PR 前先讀（covers: src/, e2e/, scripts/, vercel.json, vite.config.ts, playwright.config.ts, .github/workflows/）
 - [畫面狀態、無障礙與效能](conventions/ui-quality.md)：畫面的載入、空、錯誤與 404 狀態、無障礙標準、效能預算與瀏覽器支援；寫頁面、元件或收工驗收畫面前先讀（covers: src/routes/, src/features/, src/shared/ui/, e2e/）
 - [所有後端資料只在瀏覽器抓](decisions/client-side-data.md)：為什麼所有後端資料只在瀏覽器抓、不設前端伺服器或代理；修改資料取得方式前先讀（covers: src/routes/, src/shared/api/）
 - [API 型別只從後端匯出的 OpenAPI 產生](decisions/contract-from-backend-openapi.md)：為什麼 API 型別只從後端匯出的 OpenAPI 產生、如何同步與呼叫；改 API 呼叫方式或契約同步前先讀（covers: src/contract/, src/shared/api/, scripts/）
@@ -145,6 +145,6 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 ## Unverified
 
 - 已核對的項目包括應用程式入口 `src/main.tsx`、`src/routes/`、`src/routeTree.gen.ts`、`src/test-setup.ts`（F0.1）、`src/contract/` 與契約同步腳本（F0.2）、`src/shared/api/` 和 `src/shared/i18n/`（F0.3）。
-- F0.4 已建立 `src/shared/ui/` 的共用元件與主題樣式，並以 `public/theme-init.js` 在畫面顯示前套用主題。`e2e/` 與 `playwright.config.ts` 已涵蓋靜態畫面和共用元件，預計於 F0.6 串接本機後端。
-- `src/features/` 與其餘規劃中的 `src/shared/` 目錄待建立時再核對。
-- 技術棧已定案（[conventions/tech-stack](conventions/tech-stack.md)），預定的檢查指令寫在 `AGENTS.md` §5 與 [conventions/testing](conventions/testing.md)，F0.1、F0.2 已建立 `pnpm check` 與契約一致性檢查，F0.6 補齊的項目依實作核對。
+- F0.4 已建立 `src/shared/ui/` 的共用元件與主題樣式，並以 `public/theme-init.js` 在畫面顯示前套用主題。
+- 唯讀功能可參照 `src/features/catalog/` 的 `api.ts`、`queries.ts`、`index.ts` 與 `catalog.test.tsx`。`e2e/catalog.tsx` 僅供本機後端整合測試使用。其餘功能與共用目錄待建立時再核對。
+- `pnpm check` 已包含契約、建置大小與覆蓋率檢查。CI 的 `check` 與 `e2e` 工作待 F0.7 設定，詳見 [測試規範](conventions/testing.md)。

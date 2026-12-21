@@ -13,6 +13,7 @@ OneShort 遊戲組隊平台的前端（Vite + React + TypeScript + TanStack Rout
 
 | 環境 | 前端 | 後端 |
 |---|---|---|
-| 本機 | `http://localhost:3000` | `http://localhost:8080`（同站，後端只允許 `localhost:3000` 來源） |
+| [本機 HTTPS 與整合測試](.agents/skills/local/SKILL.md#本機-https) | `https://localhost:3000` | `https://localhost:8080` |
+| 本機未指定憑證 | `http://localhost:3000` | `http://localhost:8080` |
 | Demo | `https://oneshort-demo.tian1224.com` | `https://oneshort-demo-api.tian1224.com` |
 | 正式 | `https://oneshort.tian1224.com` | `https://oneshort-api.tian1224.com` |

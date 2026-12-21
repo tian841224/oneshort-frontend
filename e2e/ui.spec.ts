@@ -1,5 +1,10 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
+import { localConnection } from '../scripts/local-https';
+import { cumulativeLayoutShift, readHomeMetrics } from './home-metrics';
+import { sessionCookieChecks } from './session-cookie';
+
+const { frontend, backend } = localConnection(process.env);
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -45,6 +50,93 @@ async function openTheme(page: Page) {
   const viewport = page.viewportSize();
   expect((await dialog.boundingBox())?.width).toBe(Math.min(520, (viewport?.width ?? 0) - 32));
 }
+
+test('@smoke @catalog 匿名跨來源讀取職業、地圖與副本／BOSS 主檔', async ({ page }) => {
+  const responses = ['job-classes', 'maps', 'raid-targets'].map((resource) =>
+    page.waitForResponse(backend + '/api/v3/catalog/' + resource),
+  );
+  await visit(page, '/e2e/catalog.html');
+  for (const response of await Promise.all(responses)) {
+    expect(response.status()).toBe(200);
+    expect(await response.request().headerValue('origin')).toBe(frontend);
+    expect(await response.headerValue('access-control-allow-origin')).toBe(frontend);
+  }
+  await expect(page.getByLabel('職業')).toHaveText('初心者');
+  await expect(page.getByLabel('地圖')).toHaveText('大菇菇');
+  await expect(page.getByLabel('BOSS')).toHaveText('拉圖斯');
+  await expect(page.getByLabel('組隊任務')).toHaveText('月妙組隊任務');
+  await verifyPage(page);
+  await checkPolicy(page);
+});
+
+test('@smoke @session 建立測試身分後跨來源讀回相同帳號與角色', async ({ page, context }) => {
+  await visit(page, '/e2e/session.html');
+  expect(new URL(page.url()).origin, 'session 驗收需設定本機 HTTPS 憑證與私鑰').toBe(
+    'https://localhost:3000',
+  );
+  expect(backend, 'session 驗收需使用本機 HTTPS 後端').toBe('https://localhost:8080');
+  await expect(page.getByRole('button', { name: '建立測試身分' })).toBeEnabled();
+  const [session, me] = await Promise.all([
+    page
+      .waitForResponse(
+        (res) =>
+          res.url() === backend + '/api/v3/dev/sessions' && res.request().method() === 'POST',
+      )
+      .then((response) => {
+        expect(response.status(), 'POST /dev/sessions').toBe(200);
+        return response;
+      }),
+    page.waitForResponse(backend + '/api/v3/me'),
+    page.getByRole('button', { name: '建立測試身分' }).click(),
+  ]);
+  expect(me.request().method()).toBe('GET');
+  for (const response of [session, me]) {
+    expect(await response.request().headerValue('origin')).toBe(frontend);
+    expect(await response.headerValue('access-control-allow-origin')).toBe(frontend);
+    expect(await response.headerValue('access-control-allow-credentials')).toBe('true');
+    const exposed = await response.headerValue('access-control-expose-headers');
+    expect(exposed?.toLowerCase().split(/,\s*/)).toEqual(
+      expect.arrayContaining(['x-oneshort-session', 'retry-after', 'idempotent-replayed']),
+    );
+  }
+  expect(await session.headerValue('x-oneshort-session')).toBe('changed');
+  await expect(page.getByLabel('Session 事件')).toHaveText('changed');
+  const { issuedSecurely, sentSameCookie } = sessionCookieChecks(
+    await session.headerValues('set-cookie'),
+    await me.request().headerValue('cookie'),
+  );
+  expect(issuedSecurely, '建立身分時應核發 Secure、HttpOnly 的 session cookie').toBe(true);
+  const stored = (await context.cookies()).find(({ name }) => name === 'oneshort_session');
+  expect(stored !== undefined, '瀏覽器應儲存 oneshort_session cookie').toBe(true);
+  expect(stored?.secure).toBe(true);
+  expect(stored?.httpOnly).toBe(true);
+  expect(sentSameCookie, 'GET /me 應送出建立身分時核發的同一個 cookie').toBe(true);
+  expect(me.status()).toBe(200);
+  await expect(page.getByLabel('帳號比對')).toHaveText('一致');
+  await expect(page.getByLabel('帳號類型')).toHaveText('MEMBER');
+  await expect(page.getByLabel('角色比對')).toHaveText('一致');
+  await verifyPage(page);
+  await checkPolicy(page);
+});
+
+test('@performance 首頁載入 Noto Sans TC 後的 LCP 與 CLS', async ({
+  page,
+  browserName,
+}, testInfo) => {
+  await visit(page, '/');
+  await expect(page.getByRole('heading', { name: '所有房間' })).toBeVisible();
+  await verifyPage(page);
+  const { weights, lcpMs, shifts } = await page.evaluate(readHomeMetrics);
+  const cls = shifts === null ? null : cumulativeLayoutShift(shifts);
+  console.log(testInfo.project.name, { weights, lcpMs, cls });
+  expect(weights).toEqual(expect.arrayContaining(['400', '700']));
+  if (browserName === 'chromium' || lcpMs !== null) {
+    expect(lcpMs).toBeGreaterThan(0);
+    expect(lcpMs).toBeLessThanOrEqual(2500);
+  }
+  if (browserName === 'chromium' || cls !== null) expect(cls).toBeLessThanOrEqual(0.1);
+  await checkPolicy(page);
+});
 
 test('@smoke 外框、主題預覽、還原與重新載入', async ({ page, isMobile }) => {
   await visit(page, '/');

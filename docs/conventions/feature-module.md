@@ -44,4 +44,4 @@ doc_type: module
 
 ## Unverified
 
-- 尚無程式；第一個功能（F1 identity）實作後依實際寫法核對本文件，並在 [architecture](../architecture.md) 補上可照抄的參照檔案路徑。
+- 唯讀查詢與對照函式可參照 [catalog](../modules/catalog.md)。寫入與即時事件待對應功能實作後核對。

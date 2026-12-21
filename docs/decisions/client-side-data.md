@@ -30,4 +30,4 @@ doc_type: decision
 
 - 需要身分的頁面首屏由瀏覽器載入資料，要有載入狀態；公開頁面的 SEO 預覽目前不做，未來需要時由邊緣層針對爬蟲導向後端輕量 OG 端點，不換回 SSR 框架。
 - Vercel preview 部署無法登入，只能驗證公開頁面；登入流程在 Demo 環境驗證。
-- 本機前端必須跑在 `http://localhost:3000`，這是後端本機設定唯一允許的來源。
+- 本機前端固定在 `localhost:3000`，瀏覽器直接向 `localhost:8080` 發出跨來源請求。依 [FQ11](../roadmap.md#待確認事項)，session 驗收時兩端各自提供 HTTPS，WebSocket 同步使用 WSS。這樣能在 WebKit 實際驗證 `Secure` cookie 的儲存與傳送。使用代理會遮蔽跨來源行為，移除 `Secure` 會改變驗收條件，兩者均不採用。未指定憑證時保留 HTTP 供一般開發。

@@ -12,12 +12,13 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "contract:sync": "node scripts/contract.ts sync",
     "contract:gen": "node scripts/contract.ts gen",
     "contract:check": "node scripts/contract.ts check",
-    "check": "pnpm contract:check && pnpm format:check && pnpm build && pnpm lint && pnpm typecheck && pnpm test"
+    "check": "pnpm contract:check && pnpm format:check && pnpm build --manifest && node scripts/check-size.ts && pnpm lint && pnpm typecheck && pnpm test:coverage"
   },
   "dependencies": {
     "@fontsource/noto-sans-tc": "^5.3.2",
@@ -42,9 +43,11 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^31.3.0",
+    "msw": "^3.0.12",
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",

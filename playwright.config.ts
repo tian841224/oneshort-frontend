@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import { localConnection } from './scripts/local-https';
 
-const baseURL = 'http://localhost:3000';
+const { frontend: baseURL, backend, websocket } = localConnection(process.env);
 
 export default defineConfig({
   testDir: './e2e',
@@ -18,8 +19,8 @@ export default defineConfig({
     url: baseURL,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     env: {
-      VITE_API_BASE_URL: 'http://localhost:8080/api/v3',
-      VITE_WS_URL: 'ws://localhost:8080/ws',
+      VITE_API_BASE_URL: backend + '/api/v3',
+      VITE_WS_URL: websocket + '/ws',
     },
   },
 });

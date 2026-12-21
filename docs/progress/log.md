@@ -301,3 +301,60 @@
 - 做了哪些小型決定（已寫進哪份文件）：在 `architecture.md` 分開記錄已建立的 UI 與尚待建立的目錄，區分現有的靜態畫面測試和 F0.6 的後端整合測試。
 - 下一步：核對審查討論與合併條件。經核准合併後再驗收 Demo。
 - 審查補記：已在 [#37 的 CodeQL 討論](https://github.com/tian841224/oneshort-frontend/pull/37#discussion_r4996745821) 回覆驗證結果並結案，警示 #4 仍開啟。GitHub 已顯示 `CLEAN`。架構文件由 `docs/pr-37-ui-architecture` 分支另送 `develop` 審查。
+
+## 2026-12-21 — F0.6 Catalog 資料層與整合測試
+- 分支／PR：`feat/F0.6-catalog`，基底為 `origin/develop`（`ee0d803`），未開 PR。
+- 完成：職業、地圖與副本／BOSS 的唯讀查詢、快取及 ID 對照。以契約版本 `7af5486` 的一次性本機後端執行 migration 與 `seed-catalog`。`pnpm check` 通過 132 項測試，`pnpm test:e2e` 三種裝置共 21 項通過。核對部署產物不含測試頁，正式首頁不預載主檔。
+- 未完成／已知限制：未驗證 Demo 或遠端 CI。YouTrack 未查到 Catalog 獨立議題，未寫入。F0.5 的部署驗收另行處理。
+- 做了哪些小型決定：依擁有者決定將 F0 的主檔驗收改為測試專用頁面跨來源讀取，畫面隨各功能實作。查詢資料在 5 分鐘內保持有效，查無名稱時回傳 ID 字串。已同步 Roadmap、主檔模組、架構、測試與本機啟動說明。
+- 下一步：F0.6 尚有測試 session 與 `/me`、覆蓋率門檻、其餘安全標頭斷言與建置大小檢查。
+- 審查補記：修正 429 等待期間重新掛載會提前讀取的問題，補齊三類主檔快取邊界、503 重試、離線恢復測試及匿名案例說明。修正後 Catalog 的 6 項測試、型別檢查、ESLint、格式與建置通過。
+
+## 2026-12-21 — F0.6 Catalog 複審與最終驗證
+- 分支／PR：`feat/F0.6-catalog`，未開 PR。
+- 完成：程式與資安複審通過。`agent-workflow final-check` 通過，`pnpm check` 共 135 項測試（含 Catalog 7 項），`pnpm test:e2e` 共 21 項。三種裝置均驗證匿名跨來源讀取。正式建置產物沒有主檔測試頁。`pnpm audit --audit-level high` 未發現已知漏洞。
+- 未完成／已知限制：限流與離線由測試模擬，跨來源成功路徑使用一次性本機後端。未部署 Demo、執行遠端 CI 或寫入 YouTrack。
+- 做了哪些小型決定：三個固定查詢隨 QueryClient 保留，資料 5 分鐘後可更新，較長的限流期限仍有效（見 `modules/catalog.md`）。假計時器驗證 600 秒限流時，第 301 秒重新掛載不發請求，第 600 秒可讀取。
+- 下一步：繼續 F0.6 的 session 與 `/me` 測試、覆蓋率門檻、安全標頭及建置大小檢查。
+
+## 2026-12-21 — F0.6 測試門檻與跨來源 session
+- 分支／PR：`feat/F0.6-catalog`，未開 PR。
+- 完成：`pnpm check` 通過 147 項測試。共用邏輯行覆蓋率 97.05%，首頁 JavaScript 經 gzip 共 114,740 位元組。隔離副本驗證未測的規則分支與共用邏輯會觸發兩項門檻，錯誤的部署標頭會被測試攔下。正式建置不含測試頁或 `/dev/sessions`。套件稽核未發現已知漏洞。
+- 未完成／已知限制：`pnpm test:e2e` 以契約版本 `7af5486` 的一次性本機後端執行，23 項通過、1 項失敗。桌機及 Android 可讀回相同身分，iPhone WebKit 收到 `Secure` cookie 後未儲存，`GET /me` 回 401。未改動後端、部署環境、遠端 CI 或 YouTrack。
+- 做了哪些小型決定：首頁以 200,000 位元組為上限，計入主題初始化、入口、首頁路由與靜態依賴，逐檔壓縮且不重複計算（見 `conventions/testing.md`）。session 測試保留三種裝置相同的成功條件。
+- 下一步：確認本機連線方式與 cookie 設定（FQ11），重跑三種裝置的 session 與完整端對端測試。
+
+## 2026-12-21 — F0.6 本機 HTTPS 決議與效能檢查
+- 分支／PR：`feat/F0.6-catalog`，未開 PR。
+- 完成：依複審意見核對建置後 HTML 的直接載入腳本，補上首頁字型載入後的效能檢查，修正 PowerShell 測試指令的引號。另用隔離副本送出不合格式的代碼，確認建立 session 回 400 時會立即指出失敗的 POST，不等待 `/me` 逾時。
+- 未完成／已知限制：本機首次量測的 LCP 為桌機 624、Android 620、iPhone WebKit 1,032 毫秒。兩種 Chromium 的 CLS 均為 0，本次 WebKit 未提供版面位移紀錄，無法計算 CLS。
+- 做了哪些小型決定：FQ11 已定案。保留 `Secure`，本次記錄 WebKit session 驗收受阻，後續由前後端共同支援本機 HTTPS（見 `roadmap.md`、`conventions/deployment.md`、`conventions/testing.md`）。
+- 下一步：前後端本機 HTTPS 可用後重跑三種裝置的 session 與完整端對端測試。
+
+## 2026-12-21 — F0.6 複審與最終驗證
+- 分支／PR：`feat/F0.6-catalog`，未開 PR。
+- 完成：程式與資安複審通過。`pnpm check` 共 170 項通過，共用邏輯行覆蓋率 97.05%，首頁 JavaScript 經 gzip 共 114,740 位元組。三種裝置的首頁字型與效能檢查通過，WebKit 無法量測 CLS。已清除一次性容器、匿名磁碟區與後端暫存檔。
+- 未完成／已知限制：`pnpm test:e2e` 共 26 項通過、1 項失敗，`agent-workflow final-check` 未通過。唯一失敗為 FQ11 已記錄的 iPhone WebKit session 案例。本次未執行遠端 CI、部署或寫入 YouTrack。
+- 做了哪些小型決定：測試確認核發及儲存時的 `Secure`、`HttpOnly` 屬性，並比對 `GET /me` 實際送出的 cookie。斷言只顯示布林結果（見 `conventions/testing.md`）。
+- 下一步：F0.6 保持未完成。依 FQ11 另由前後端共同支援本機 HTTPS 後，再驗收三種裝置。
+
+## 2026-12-21 — F0.6 本機 HTTPS 與跨來源 session 驗收
+- 分支／PR：前端 `feat/F0.6-catalog`、後端 `feat/F0.6-local-https`，未開 PR。
+- 完成：前端開發、預覽及 Playwright 與本機後端直接使用 HTTPS。前端 `pnpm check` 179 項測試通過，全套端對端 27 項通過。桌機、Android 與 iPhone WebKit 模擬均能讀取三類主檔、儲存及送出同一個 `Secure`、`HttpOnly` cookie，並以 `GET /me` 讀回相同身分。另驗證 WSS 握手接受 HTTPS 來源（101）、拒絕 HTTP 來源（403）。
+- 未完成／已知限制：本機驗證使用含 HTTPS 修改的後端工作樹，`source.json` 指定的版本尚未支援。尚未跑遠端 CI 或實機 iPhone，未寫入 YouTrack。
+- 做了哪些小型決定：只在一次性測試環境信任測試 CA，保留憑證驗證與原始 cookie 屬性。兩端都未指定憑證時保留 HTTP。設定方式見 [local](../../.agents/skills/local/SKILL.md) 與[部署規範](../conventions/deployment.md)。
+- 下一步：待後端合併後依指定版本同步契約來源，再完成固定版本與 CI 驗證。
+
+## 2026-12-21 — F0.6 HTTPS 複審補測
+- 分支／PR：`feat/F0.6-catalog`，未開 PR。
+- 完成：`pnpm check` 181 項測試通過。分別驗證憑證或私鑰單獨位在專案內都會被拒絕。使用 HTTP 執行桌機 `@session` 時，測試在發出身分請求前如預期拒絕。改用 HTTPS 後，三種裝置皆通過。
+- 未完成／已知限制：本機預覽與後端使用測試憑證，未執行外部 Discord 登入。
+- 做了哪些小型決定：在 `@session` 獨立核對前後端的 HTTPS 網址，避免跟著開發設定退回 HTTP，見[測試規範](../conventions/testing.md)。
+- 下一步：後端合併後依 F0.9 同步版本，再以該版本跑 CI。
+
+## 2026-12-21 — F0.6 Docker 憑證掛載檢查
+- 分支／PR：`feat/F0.6-catalog`，未開 PR。
+- 完成：Docker 掛載前先在主機核對來源，原生啟動同樣檢查原始路徑與符號連結目標。12 項本機連線測試通過，已用 Windows 的 Compose 確認唯讀掛載與連接埠限制，並在隔離容器驗證開發伺服器的 HTTPS 回應與私鑰讀取限制。
+- 未完成／已知限制：Docker 的 HTTPS 啟動指令需要主機 Node，HTTP 仍可單用 Docker。
+- 做了哪些小型決定：掛載後無法從容器路徑判斷檔案原本是否位在專案內，由主機腳本驗證後將設定交給 Compose，見[本機啟動說明](../../.agents/skills/local/SKILL.md)。
+- 下一步：固定後端版本後在 CI 重跑三種裝置的完整驗收。

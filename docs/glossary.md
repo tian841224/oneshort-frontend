@@ -12,15 +12,15 @@ doc_type: glossary
 ### 身分
 
 - **帳號**（account）：代表一個人。`kind` 為 `MEMBER` 或 `GUEST`；`is_admin` 為 `true` 的帳號是管理員。
-- **會員**（`MEMBER`）：正式帳號，以角色代碼＋PIN 或 Discord 登入。路由存取等級 `member` 指的就是會員。
-- **訪客**（`GUEST`）：第一次需要身分時才建立的臨時帳號，只有一個角色，建角時免填角色代碼與玩家代碼。生命週期見[訪客、登入與 session](flows/identity-session.md)。
+- **會員**（`MEMBER`）：正式帳號，以登入帳號＋PIN 或 Discord 登入。路由存取等級 `member` 指的就是會員。
+- **訪客**（`GUEST`）：第一次需要身分時才建立的臨時帳號，只有一個角色，建角時免填登入帳號與角色代碼。生命週期見[訪客、登入與 session](flows/identity-session.md)。
 - **匿名使用者**：還沒有 session 的瀏覽者。`GET /me` 回 401 `ACCESS_SESSION_REQUIRED` 時，前端將目前身分記為 `null`。建立訪客後才是訪客。
 - **角色**（character）：遊戲角色，有暱稱、職業、等級。會員可以有多個角色，訪客只有一個。
-- **主角色**（`is_primary`）：帳號的主要角色，屬於帳號層級的設定。新增、刪除與切換見[角色管理](flows/characters.md)。
+- **主角色**（`is_primary`）：所有登入方式優先使用的角色。切換角色會同步更新主角色。新增、刪除與切換見[角色管理](flows/characters.md)。
 - **目前角色**（session 的 `current_character_id`）：這個 session 正在使用的角色，屬於 session 層級的設定，與主角色不一定相同。
 - **分身**：同一帳號在同一支隊伍裡的其他角色。
-- **角色代碼**（`code`）：角色登入用的代碼，與 PIN 一起使用。
-- **玩家代碼**：會員自行填寫的遊戲內角色識別碼，僅供本人查看，與站內登入分開。見[角色管理](flows/characters.md)。
+- **登入帳號**（`account_name`）為會員自訂的註冊帳號，限 4 至 16 碼半形英數字，不分大小寫，全站唯一，設定後不可改名。搭配 PIN 登入，只在本人查詢 `GET /me` 時顯示。
+- **角色代碼**（`player_code`）是遊戲內的角色識別碼，去除前後空白後限 6 至 8 碼半形英數字，統一大寫，全站唯一。與角色名稱一起顯示，無代碼就只顯示名稱。見[角色管理](flows/characters.md)。
 
 ### 隊伍
 

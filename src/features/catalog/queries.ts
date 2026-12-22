@@ -6,7 +6,7 @@ const catalogOptions = {
   staleTime: 5 * 60 * 1000,
   // 三個固定查詢隨 QueryClient 保留，避免卸載後遺失超過五分鐘的 Retry-After。
   gcTime: Infinity,
-  enabled({ state }: Pick<Query, 'state'>) {
+  enabled: ({ state }: Pick<Query, 'state'>) => {
     const { error, errorUpdatedAt } = state;
     if (!(error instanceof ApiError) || error.status !== 429 || !error.retryAfterSeconds) {
       return true;
@@ -21,10 +21,11 @@ export const catalogKeys = {
   raidTargets: () => ['catalog', 'raid-targets'] as const,
 };
 
-export function useJobClasses() {
+export function useJobClasses(enabled = true) {
   return useQuery({
     queryKey: catalogKeys.jobClasses(),
     ...catalogOptions,
+    enabled: enabled && catalogOptions.enabled,
     queryFn: ({ signal }) => getJobClasses(signal),
   });
 }

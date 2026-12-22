@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import type { components } from '../src/contract/openapi.gen';
 import { localConnection } from '../scripts/local-https';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 import { sessionCookieChecks } from './session-cookie';
@@ -71,7 +72,7 @@ test('@session @identity 正式大廳原地建角，橫向小螢幕與離線時�
   await visit(page, '/');
   const login = page.getByRole('banner').getByRole('button', { name: '登入' });
   await login.click();
-  await page.getByRole('button', { name: /訪客體驗/ }).click();
+  await page.getByRole('button', { name: /訪客登入/ }).click();
   const dialog = page.getByRole('dialog', { name: '建立角色' });
   const name = dialog.getByLabel('角色名稱');
   await name.fill('雨音');
@@ -80,7 +81,7 @@ test('@session @identity 正式大廳原地建角，橫向小螢幕與離線時�
   const submit = dialog.getByRole('button', { name: '建立角色' });
   await expect(submit).toBeEnabled();
   await verifyPage(page);
-  expect((await dialog.boundingBox())?.height).toBe(448);
+  expect((await dialog.boundingBox())?.height).toBe(444);
   for (const size of [
     { width: 320, height: 568 },
     { width: 568, height: 320 },
@@ -103,11 +104,11 @@ test('@session @identity 正式大廳原地建角，橫向小螢幕與離線時�
   await checkPolicy(page);
 });
 
-test('@smoke @session @identity 第一次操作才建立訪客，其他分頁與重新整理後讀回同一角色', async ({
+test('@smoke @session @identity 首次建角和原地升級，其他分頁及重新整理後讀回同一角色', async ({
   page,
   context,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(150_000);
   expect(backend).toBe('https://localhost:8080');
   expect(frontend).toBe('https://localhost:3000');
   let writes = 0;
@@ -127,7 +128,7 @@ test('@smoke @session @identity 第一次操作才建立訪客，其他分頁與
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const login = page.getByRole('banner').getByRole('button', { name: '登入' });
   await login.click();
-  await expect(page.getByRole('dialog', { name: '選擇加入方式' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '快速登入' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(login).toBeFocused();
   expect(new URL(page.url()).pathname).toBe('/');
@@ -153,10 +154,10 @@ test('@smoke @session @identity 第一次操作才建立訪客，其他分頁與
   expect(scrollTop).toBeGreaterThan(0);
   const target = page.getByRole('button', { name: '選擇第二位成員' });
   await target.click();
-  const choice = page.getByRole('dialog', { name: '選擇加入方式' });
-  await expect(choice).toBeVisible();
-  await expect(choice.getByRole('button', { name: /使用 Discord 登入/ })).toBeDisabled();
-  await expect(choice.getByRole('button', { name: /快速登入/ })).toBeDisabled();
+  const loginDialog = page.getByRole('dialog', { name: '快速登入' });
+  await expect(loginDialog).toBeVisible();
+  await expect(loginDialog.getByRole('button', { name: /使用 Discord 登入/ })).toBeDisabled();
+  await expect(loginDialog.getByRole('tab', { name: '登入' })).toBeEnabled();
   await verifyPage(page);
   await page.getByRole('button', { name: '取消' }).click();
   await expect(target).toBeFocused();
@@ -166,15 +167,18 @@ test('@smoke @session @identity 第一次操作才建立訪客，其他分頁與
   expect(writes).toBe(0);
   expect(catalogs).toBe(0);
   await target.click();
-  await page.getByRole('button', { name: '訪客體驗' }).click();
+  const initial = await loginDialog.elementHandle();
+  await loginDialog.getByRole('button', { name: '訪客登入' }).click();
   const dialog = page.getByRole('dialog', { name: '建立角色' });
   await expect(dialog).toBeVisible();
-  await expect(choice).toHaveCount(0);
+  await expect(loginDialog).toHaveCount(0);
+  expect(await dialog.evaluate((node, previous) => node === previous, initial)).toBe(true);
+  await initial.dispose();
   await expect(dialog.getByRole('heading', { name: '建立角色' })).toBeFocused();
   await expect(dialog.getByLabel(/代碼|PIN/)).toHaveCount(0);
   const bounds = await dialog.boundingBox();
   const width = page.viewportSize()?.width ?? 0;
-  expect(bounds?.width).toBe(Math.min(470, width - 26));
+  expect(bounds?.width).toBe(Math.min(510, width - 32));
   expect(bounds?.x).toBe((width - (bounds?.width ?? 0)) / 2);
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await other.getByRole('button', { name: '更新測試名單' }).click();
@@ -231,6 +235,7 @@ test('@smoke @session @identity 第一次操作才建立訪客，其他分頁與
   expect(cookie.issuedSecurely && cookie.sentSameCookie).toBe(true);
   expect(me.status()).toBe(200);
   expect(synced.status()).toBe(200);
+  const before = (await me.json()) as components['schemas']['IdentityMeResponse'];
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: '選擇第二位成員已改名' })).toBeFocused();
   await expect(list).toHaveJSProperty('scrollTop', scrollTop);
@@ -254,4 +259,339 @@ test('@smoke @session @identity 第一次操作才建立訪客，其他分頁與
   expect(writes).toBe(attempts);
   await verifyPage(page);
   await checkPolicy(page);
+
+  const role = other.getByRole('banner').getByRole('button', { name: new RegExp(nickname) });
+  await role.click();
+  await expect(other.getByText(/初心者.*Lv\. 1/)).toBeVisible();
+  await verifyPage(other);
+  await other.keyboard.press('Escape');
+  await expect(role).toBeFocused();
+  await role.click();
+  await other.getByRole('button', { name: '登入／成為會員' }).click();
+  await expect(other.getByRole('button', { name: '訪客登入' })).toHaveCount(0);
+  await other.getByRole('button', { name: '取消' }).click();
+  await expect(role).toBeFocused();
+  await role.click();
+  await other.getByRole('button', { name: '登入／成為會員' }).click();
+  await other.getByRole('tab', { name: '註冊' }).click();
+  const first = other.getByRole('dialog', { name: '成為會員' });
+  await expect(first.getByLabel('角色名稱')).toHaveCount(0);
+  const upgradeAccount = crypto.randomUUID().slice(0, 8);
+  await fillCredentials(other, upgradeAccount);
+  await first.getByRole('button', { name: '下一步' }).click();
+  const upgrade = other.getByRole('dialog', { name: '確認角色資料' });
+  await expect(upgrade.getByLabel('角色名稱')).toHaveValue(nickname);
+  await expect(upgrade.getByLabel('職業')).toHaveValue('0');
+  await expect(upgrade.getByLabel('等級')).toHaveValue('1');
+  const confirm = upgrade.getByRole('button', { name: '確認升級' });
+  await expect(confirm).toBeDisabled();
+  await upgrade.getByLabel('角色名稱').fill('星野凜');
+  await upgrade.getByLabel('等級').fill('156');
+  const game = crypto.randomUUID().slice(0, 8);
+  await upgrade.getByLabel('角色代碼').fill(' ' + game + ' ');
+  await expect(confirm).toBeEnabled();
+  await verifyPage(other);
+  const [after] = await Promise.all([
+    submitQuick(other, '確認升級'),
+    page.waitForResponse(backend + '/api/v3/me', { timeout: 120_000 }),
+  ]);
+  expect(before.account.account_name).toBeNull();
+  expect(before.character?.player_code).toBeNull();
+  expect(after.account.id === before.account.id).toBe(true);
+  expect(after.account.account_name === upgradeAccount.toUpperCase()).toBe(true);
+  expect(after.character?.id === before.character?.id).toBe(true);
+  expect(after.character?.player_code === game.toUpperCase()).toBe(true);
+  await expect(page.getByLabel('目前身分')).toHaveText('MEMBER');
+  await expect(page.getByLabel('目前角色')).toHaveText('星野凜');
+  await expect(other.getByRole('dialog')).toHaveCount(0);
+  await expect(other.getByRole('banner').getByText('星野凜')).toBeVisible();
+  await expect(other.getByText(/退出訪客身分後/)).toHaveCount(0);
+  await checkPolicy(other);
+  await checkPolicy(page);
+});
+
+async function fillCredentials(page: Page, accountName: string) {
+  const panel = page.getByRole('dialog');
+  await panel.getByLabel('登入帳號').fill(' ' + accountName + ' ');
+  await panel.getByLabel('PIN', { exact: true }).fill('012345');
+}
+
+async function submitQuick(page: Page, label: string) {
+  const dialog = page.getByRole('dialog');
+  const submit = dialog.getByRole('button', { name: label, exact: true });
+  // 三種裝置共用本機 IP 的登入額度。限流期間只等使用者可再送出，不略過倒數。
+  async function write() {
+    for (let attempt = 0; ; attempt++) {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.url() === backend + '/api/v3/auth/quick-login' && r.request().method() === 'POST',
+        ),
+        submit.click(),
+      ]);
+      if (response.status() !== 429 || attempt >= 8) return response;
+      const seconds = Number(await response.headerValue('retry-after'));
+      expect(seconds).toBeGreaterThan(0);
+      await expect(dialog.getByRole('button', { name: /秒後可重試/ })).toBeDisabled();
+      await expect(submit).toBeEnabled({ timeout: (seconds + 3) * 1000 });
+    }
+  }
+  const [login, me] = await Promise.all([
+    write(),
+    page.waitForResponse(backend + '/api/v3/me', { timeout: 120_000 }),
+  ]);
+  expect(login.status()).toBe(200);
+  expect(await login.headerValue('x-oneshort-session')).toBe('changed');
+  const cookie = sessionCookieChecks(
+    await login.headerValues('set-cookie'),
+    await me.request().headerValue('cookie'),
+  );
+  expect(cookie.issuedSecurely && cookie.sentSameCookie).toBe(true);
+  expect(me.status()).toBe(200);
+  const current = (await me.json()) as components['schemas']['IdentityMeResponse'];
+  expect(current.account.kind).toBe('MEMBER');
+  return current;
+}
+
+async function openQuick(page: Page) {
+  expect(frontend).toBe('https://localhost:3000');
+  expect(backend).toBe('https://localhost:8080');
+  await visit(page, '/');
+  expect(new URL(page.url()).origin).toBe(frontend);
+  const banner = page.getByRole('banner');
+  await expect(banner.getByRole('button', { name: '設定' })).toHaveText('設定');
+  await banner.getByRole('button', { name: '登入' }).click();
+  await expect(page.getByRole('dialog', { name: '快速登入' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '登入' })).toHaveAttribute('aria-selected', 'true');
+}
+
+test('@session @identity 明確選擇註冊，在另一個瀏覽器環境用帳號登入同一會員', async ({
+  browser,
+  page,
+  context,
+}) => {
+  test.setTimeout(150_000);
+  const accountName = 'maple' + crypto.randomUUID().slice(0, 8);
+  const player = crypto.randomUUID().slice(0, 8);
+  await openQuick(page);
+  await verifyPage(page);
+  const panel = page.getByRole('dialog');
+  expect((await panel.boundingBox())?.height).toBe(554);
+  const bounds = await panel.getByRole('button', { name: '登入', exact: true }).boundingBox();
+  const cancel = await panel.getByRole('button', { name: '取消' }).boundingBox();
+  const discord = await panel.getByRole('button', { name: '使用 Discord 登入' }).boundingBox();
+  const guest = await panel.getByRole('button', { name: '訪客登入' }).boundingBox();
+  expect(bounds?.width).toBe(cancel?.width);
+  expect((bounds?.width ?? 0) * 2 + 10).toBe(discord?.width);
+  expect(guest?.width).toBe(discord?.width);
+  expect(guest?.y).toBe((discord?.y ?? 0) + 64);
+  expect(discord?.x).toBe(cancel?.x);
+  expect(
+    await panel
+      .getByRole('button', { name: '使用 Discord 登入' })
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).toBe('rgb(88, 101, 242)');
+  await expect(panel.getByRole('button', { name: '使用 Discord 登入' }).locator('svg')).toHaveCount(
+    1,
+  );
+  const login = page.getByRole('tab', { name: '登入' });
+  await login.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: '註冊' })).toBeFocused();
+  await fillCredentials(page, accountName);
+  await expect(panel.getByLabel(/角色名稱|角色代碼|職業|等級/)).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /使用 Discord 登入|訪客登入/ })).toHaveCount(0);
+  expect((await panel.boundingBox())?.height).toBe(396);
+  await verifyPage(page);
+  const registered = await submitQuick(page, '建立會員');
+  expect(registered.account.account_name === accountName.toUpperCase()).toBe(true);
+  expect(registered.character).toBeNull();
+  await expect(page.getByRole('dialog', { name: '建立角色' })).toBeVisible();
+  await expect(panel.getByLabel('PIN')).toHaveCount(0);
+  await panel.getByRole('button', { name: '取消' }).click();
+  await page.reload();
+  const header = page.getByRole('banner').getByRole('button', { name: '會員' });
+  await expect(header).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await header.click();
+  await page.getByRole('button', { name: '建立角色' }).click();
+  const name = page.getByLabel('角色名稱');
+  await name.fill('青嵐');
+  await name.press('Tab');
+  await expect(page.getByLabel('角色代碼')).toBeFocused();
+  await page.getByLabel('職業').selectOption({ label: '主教' });
+  await page.getByLabel('等級').fill('156');
+  const create = panel.getByRole('button', { name: '建立角色' });
+  await expect(create).toBeDisabled();
+  await page.getByLabel('角色代碼').fill(player);
+  await expect(create).toBeEnabled();
+  await verifyPage(page);
+  expect((await page.getByRole('dialog').boundingBox())?.height).toBe(422);
+  const size = page.viewportSize();
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 568, height: 320 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(create).toBeInViewport();
+    expect(await page.getByRole('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  }
+  if (size) await page.setViewportSize(size);
+  await context.setOffline(true);
+  await expect(create).toBeDisabled();
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('離線');
+  await context.setOffline(false);
+  await expect(create).toBeEnabled();
+  const characters = backend + '/api/v3/me/characters';
+  const [created, confirmed] = await Promise.all([
+    page.waitForResponse((r) => r.url() === characters && r.request().method() === 'POST'),
+    page.waitForResponse(backend + '/api/v3/me'),
+    page.waitForResponse((r) => r.url() === characters && r.request().method() === 'GET'),
+    create.click(),
+  ]);
+  expect(created.status()).toBe(201);
+  expect((await created.request().headerValue('idempotency-key')) !== null).toBe(true);
+  expect(created.request().postDataJSON()).toEqual({
+    name: '青嵐',
+    player_code: player.toUpperCase(),
+    job_class_id: 232,
+    level: 156,
+  });
+  const account = (await confirmed.json()) as components['schemas']['IdentityMeResponse'];
+  expect(account.account.id === registered.account.id).toBe(true);
+  const roles = page.getByRole('dialog', { name: '角色清單' });
+  await expect(roles.getByText(accountName.toUpperCase())).toHaveCount(0);
+  await expect(roles.getByText('主角色')).toBeVisible();
+  await expect(roles.getByText('目前角色')).toBeVisible();
+  await expect(roles.getByText('#' + player.toUpperCase())).toBeVisible();
+  await verifyPage(page);
+  await roles.getByRole('button', { name: '完成' }).click();
+  expect(account.character?.player_code === player.toUpperCase()).toBe(true);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await checkPolicy(page);
+
+  const fresh = await browser.newContext({ baseURL: frontend, viewport: size });
+  try {
+    const next = await fresh.newPage();
+    await watchPolicy({ page: next });
+    await openQuick(next);
+    await fillCredentials(next, accountName.toUpperCase());
+    const loggedIn = await submitQuick(next, '登入');
+    expect(loggedIn.account.id === account.account.id).toBe(true);
+    expect(loggedIn.account.account_name === accountName.toUpperCase()).toBe(true);
+    expect(loggedIn.character?.id === account.character?.id).toBe(true);
+    const trigger = next.getByRole('button', { name: /青嵐/ });
+    await expect(next.getByRole('dialog')).toHaveCount(0);
+    await expect(trigger).toBeVisible();
+    expect(await trigger.boundingBox()).toMatchObject({ y: 8, width: 170, height: 44 });
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 568, height: 320 },
+    ]) {
+      await next.setViewportSize(viewport);
+      await verifyPage(next);
+      const codeLabel = trigger.getByText('#' + player.toUpperCase());
+      expect((await codeLabel.boundingBox())?.width).toBeGreaterThanOrEqual(95);
+    }
+    if (size) await next.setViewportSize(size);
+    await trigger.click();
+    const panelId = await trigger.getAttribute('aria-controls');
+    const menu = next.locator('[id="' + String(panelId) + '"]');
+    await expect(menu).toBeVisible();
+    expect(await menu.boundingBox()).toMatchObject({ y: 64, width: 280, height: 299 });
+    await expect(next.getByText('目前', { exact: true })).toBeVisible();
+    expect(await menu.getByText('目前', { exact: true }).locator('..').boundingBox()).toMatchObject(
+      {
+        width: 260,
+        height: 60,
+      },
+    );
+    await expect(next.getByRole('button', { name: /綁定帳號/ })).toBeDisabled();
+    await expect(next.getByRole('button', { name: /登出/ })).toBeDisabled();
+    await expect(next.getByText('#' + player.toUpperCase())).toHaveCount(2);
+    await expect(next.getByText(accountName.toUpperCase())).toHaveCount(0);
+    await verifyPage(next);
+    await next.getByRole('button', { name: '設定' }).click();
+    await expect(next.getByRole('dialog', { name: '設定' })).toBeVisible();
+    expect((await next.getByRole('dialog').boundingBox())?.height).toBe(178);
+    await next.getByRole('button', { name: '關閉' }).click();
+    await expect(trigger).toBeFocused();
+    await checkPolicy(next);
+  } finally {
+    await fresh.close();
+  }
+});
+
+test('@session @identity 原目標註冊建角後，清單確認新角色才接續改名的對象', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(150_000);
+  expect(frontend).toBe('https://localhost:3000');
+  expect(backend).toBe('https://localhost:8080');
+  const other = await context.newPage();
+  await watchPolicy({ page: other });
+  for (const tab of [other, page]) {
+    await visit(tab, '/e2e/guest.html');
+    expect(new URL(tab.url()).origin).toBe(frontend);
+    await expect(tab.getByLabel('目前身分')).toHaveText('未登入');
+  }
+  const source = page.getByLabel('篩選條件');
+  await source.fill('主教');
+  const list = page.getByRole('region', { name: '成員清單' });
+  const scrollTop = await list.evaluate((element) => {
+    element.scrollTop = 180;
+    return element.scrollTop;
+  });
+  expect(scrollTop).toBeGreaterThan(0);
+  await page.getByRole('button', { name: '選擇第二位成員' }).click();
+  await page.getByRole('tab', { name: '註冊' }).click();
+  await fillCredentials(page, crypto.randomUUID().slice(0, 8));
+  const member = await submitQuick(page, '建立會員');
+  expect(member.character).toBeNull();
+  const panel = page.getByRole('dialog', { name: '建立角色' });
+  const player = crypto.randomUUID().slice(0, 8);
+  await panel.getByLabel('角色名稱').fill('雨音');
+  await panel.getByLabel('角色代碼').fill(player);
+  await panel.getByLabel('職業').selectOption({ label: '主教' });
+  await panel.getByLabel('等級').fill('156');
+  const resumed = page.getByLabel('已接續的對象');
+  await expect(resumed).toBeEmpty();
+
+  // 只延後清單請求，建角與讀取都使用實際後端。
+  let release: (() => void) | undefined;
+  const available = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(backend + '/api/v3/me/characters', async (route) => {
+    if (route.request().method() === 'GET') await available;
+    await route.continue();
+  });
+  const roles = page.getByRole('dialog', { name: '角色清單' });
+  const done = roles.getByRole('button', { name: '完成' });
+  try {
+    await panel.getByRole('button', { name: '建立角色' }).click();
+    await expect(roles).toBeVisible();
+    await expect(done).toBeDisabled();
+    await expect(resumed).toBeEmpty();
+    await other.getByRole('button', { name: '更新測試名單' }).click();
+    await expect(page.getByText('選擇第二位成員已改名')).toBeAttached();
+  } finally {
+    release?.();
+  }
+  await expect(roles.getByText('#' + player.toUpperCase())).toBeVisible();
+  await expect(done).toBeEnabled();
+  await expect(resumed).toBeEmpty();
+  await done.click();
+  await expect(roles).toHaveCount(0);
+  await expect(resumed).toHaveText('第二位成員已改名');
+  await expect(other.getByLabel('已接續的對象')).toBeEmpty();
+  await expect(page.getByRole('button', { name: '選擇第二位成員已改名' })).toBeFocused();
+  await expect(list).toHaveJSProperty('scrollTop', scrollTop);
+  await expect(source).toHaveValue('主教');
+  await verifyPage(page);
+  await checkPolicy(page);
+  await checkPolicy(other);
 });

@@ -145,7 +145,7 @@ function setup() {
 }
 
 async function submitGuest() {
-  fireEvent.click(screen.getByRole('button', { name: /訪客體驗/ }));
+  fireEvent.click(screen.getByRole('button', { name: /訪客登入/ }));
   await screen.findByRole('option', { name: '初心者' });
   fill();
   const submit = screen.getByRole<HTMLButtonElement>('button', { name: '建立角色' });
@@ -171,7 +171,9 @@ it('訪客建角只填名稱、職業與等級，成功後確認身分才接續�
   });
   server.use(http.post(base + '/guest-sessions', post));
   const { trigger, resume, jobs } = await open();
-  fireEvent.click(screen.getByRole('button', { name: /訪客體驗/ }));
+  const panel = screen.getByRole('dialog', { name: '快速登入' });
+  fireEvent.click(screen.getByRole('button', { name: /訪客登入/ }));
+  expect(screen.getByRole('dialog', { name: '建立角色' })).toBe(panel);
   await screen.findByRole('option', { name: '初心者' });
   expect(jobs).toHaveBeenCalledOnce();
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
@@ -276,7 +278,7 @@ it('私訊直接建角，無職業時可重試，原生取消會保留來源而�
   trigger.focus();
   fireEvent.click(trigger);
   const dialog = screen.getByRole('dialog', { name: '建立角色' });
-  expect(screen.queryByRole('button', { name: /訪客體驗/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /訪客登入/ })).toBeNull();
   fireEvent.change(screen.getByLabelText('角色名稱'), { target: { value: '雨音' } });
   await screen.findByText(/目前沒有可選的職業/);
   fireEvent.click(screen.getByRole('button', { name: '重試載入職業' }));
@@ -316,15 +318,18 @@ async function open() {
   return { ...state, trigger };
 }
 
-it('只在原畫面提供三種加入方式，未選擇訪客前不讀職業，取消歸還焦點', async () => {
+it('在原畫面直接開啟快速登入，未選擇訪客前不讀職業，取消歸還焦點', async () => {
   const { trigger, resume, jobs } = await open();
-  const dialog = screen.getByRole('dialog', { name: '選擇加入方式' });
+  const dialog = screen.getByRole('dialog', { name: '快速登入' });
   expect(dialog.contains(document.activeElement)).toBe(true);
   expect(screen.getByRole('button', { name: /使用 Discord 登入/ }).hasAttribute('disabled')).toBe(
     true,
   );
-  expect(screen.getByRole('button', { name: /快速登入/ }).hasAttribute('disabled')).toBe(true);
-  expect(screen.getByRole('button', { name: /訪客體驗/ }).hasAttribute('disabled')).toBe(false);
+  expect(screen.getByRole('tab', { name: '登入' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByLabelText('登入帳號')).toBeTruthy();
+  expect(screen.queryByText('選擇加入方式')).toBeNull();
+  expect(screen.queryByText('尚未開放')).toBeNull();
+  expect(screen.getByRole('button', { name: /訪客登入/ }).hasAttribute('disabled')).toBe(false);
   expect(screen.queryByText('先進大廳')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -333,12 +338,12 @@ it('只在原畫面提供三種加入方式，未選擇訪客前不讀職業，�
   expect(resume).not.toHaveBeenCalled();
 });
 
-it('選擇加入方式時若另一分頁已登入，說明已改變並僅能返回', async () => {
+it('快速登入時若另一分頁已登入，說明已改變並僅能返回', async () => {
   const { trigger, resume, jobs } = await open();
   server.use(http.get(base + '/me', () => HttpResponse.json(member)));
   notifySessionChanged();
   await screen.findByRole('dialog', { name: '身分已變更' });
-  expect(screen.queryByRole('button', { name: /訪客體驗/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /訪客登入/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '返回' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.activeElement).toBe(trigger);
@@ -404,7 +409,7 @@ it.each([403, 429])('身分未知又遇到 %s 時能重試，成功後仍不接�
   expect(resume).toHaveBeenCalledExactlyOnceWith(member);
 });
 
-it('讀取身分失敗後可重試，確認未登入才出現選擇視窗', async () => {
+it('讀取身分失敗後可重試，確認未登入才開啟快速登入', async () => {
   server.use(http.get(base + '/me', () => problem(403, 'ACCESS_MEMBER_REQUIRED')));
   const { client, resume } = setup();
   await waitFor(() => {
@@ -412,9 +417,9 @@ it('讀取身分失敗後可重試，確認未登入才出現選擇視窗', asyn
   });
   fireEvent.click(screen.getByRole('button', { name: '申請加入' }));
   expect(screen.getByRole('alert').textContent).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /訪客體驗/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /訪客登入/ })).toBeNull();
   server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
   fireEvent.click(screen.getByRole('button', { name: '重試' }));
-  await screen.findByRole('dialog', { name: '選擇加入方式' });
+  await screen.findByRole('dialog', { name: '快速登入' });
   expect(resume).not.toHaveBeenCalled();
 });

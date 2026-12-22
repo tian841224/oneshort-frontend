@@ -1,5 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { isGuestJob, isGuestLevel, isGuestName } from './rules';
+import { isGuestJob, isGuestLevel, isGuestName, isPin, loginAccount, playerCode } from './rules';
+
+describe('快速登入與遊戲綁定', () => {
+  it.each([
+    ['  a  ', null, null],
+    ['12345', '12345', null],
+    [' ab1234　', 'AB1234', 'AB1234'],
+    ['ab34Cd56', 'AB34CD56', 'AB34CD56'],
+    ['a23456789', 'A23456789', null],
+    ['AB 1234', null, null],
+    ['ａ23456', null, null],
+    ['ſ23456', null, null],
+    ['ß12345', null, null],
+    ['　', null, null],
+  ] as const)('先去除前後空白並檢查半形英數，再轉大寫：%j', (value, login, game) => {
+    expect(loginAccount(value)).toBe(login);
+    expect(playerCode(value)).toBe(game);
+  });
+
+  it.each([
+    ['A9', null],
+    [' abc ', null],
+    [' mAp4 ', 'MAP4'],
+    ['a234567890123456', 'A234567890123456'],
+    ['a2345678901234567', null],
+    ['a-01', null],
+    ['ab cd', null],
+    ['ＡBCD', null],
+  ] as const)('登入與註冊帳號均限 4 到 16 碼半形英數字 %j', (raw, expected) => {
+    expect(loginAccount(raw)).toBe(expected);
+  });
+
+  it.each([
+    ['0000', true],
+    ['000123', true],
+    ['012', false],
+    ['0123456', false],
+    [' 1234', false],
+    ['1a23', false],
+    ['０１２３', false],
+  ] as const)('PIN 只接受四到六位半形數字：%j', (value, valid) => {
+    expect(isPin(value)).toBe(valid);
+  });
+});
 
 describe('建立訪客的欄位', () => {
   it.each([

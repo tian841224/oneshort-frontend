@@ -4,9 +4,10 @@ import './dialog.css';
 interface ResponsiveDialogProps {
   open: boolean;
   onClose: () => void;
-  mode: 'drawer' | 'sheet' | 'settings' | 'compact';
+  mode: 'drawer' | 'sheet' | 'settings' | 'compact' | 'identity';
+  busy?: boolean;
   title: string;
-  subtitle?: string;
+  subtitle?: string | undefined;
   children: ReactNode;
   footer?: ReactNode;
 }
@@ -40,6 +41,7 @@ export function ResponsiveDialog({
   open,
   onClose,
   mode,
+  busy = false,
   title,
   subtitle,
   children,
@@ -77,9 +79,10 @@ export function ResponsiveDialog({
       className="dialog"
       data-mode={mode}
       aria-labelledby={titleId}
+      aria-busy={busy}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!busy) onClose();
       }}
       onPointerDown={(event) => {
         backdropClick.current = event.target === event.currentTarget;
@@ -88,7 +91,7 @@ export function ResponsiveDialog({
         if (event.target !== event.currentTarget) backdropClick.current = false;
       }}
       onClick={(event) => {
-        if (backdropClick.current && event.target === event.currentTarget) onClose();
+        if (!busy && backdropClick.current && event.target === event.currentTarget) onClose();
       }}
     >
       <div className="dialog-panel">
@@ -98,7 +101,7 @@ export function ResponsiveDialog({
             {title}
           </h2>
           {subtitle && <span aria-live="polite">{subtitle}</span>}
-          <button type="button" aria-label="關閉" onClick={onClose}>
+          <button type="button" aria-label="關閉" disabled={busy} onClick={onClose}>
             ×
           </button>
         </div>

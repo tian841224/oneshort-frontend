@@ -289,6 +289,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/discord/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["identityDiscordUpgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -1025,22 +1041,6 @@ export interface paths {
         patch: operations["identitySwitchSessionCharacter"];
         trace?: never;
     };
-    "/media/previews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["identityMediaPreview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/notice": {
         parameters: {
             query?: never;
@@ -1392,17 +1392,17 @@ export interface components {
             type: "direct.room_changed";
         };
         /** @enum {string} */
-        ErrorCode: "ACCESS_ADMIN_REQUIRED" | "ACCESS_FORBIDDEN" | "ACCESS_MEMBER_REQUIRED" | "ACCESS_ORIGIN_REJECTED" | "ACCESS_SESSION_REQUIRED" | "CATALOG_RAID_TARGET_KIND_INVALID" | "CATALOG_SEED_INVALID" | "GUILD_ALREADY_MEMBER" | "GUILD_ANNOUNCEMENT_NOT_FOUND" | "GUILD_CAPACITY_TOO_SMALL" | "GUILD_FORBIDDEN" | "GUILD_FULL" | "GUILD_INVALID" | "GUILD_JOIN_MODE_INVALID" | "GUILD_JOIN_REQUEST_NOT_FOUND" | "GUILD_JOIN_SETTINGS_CHANGED" | "GUILD_MATCH_INELIGIBLE" | "GUILD_MATCH_RUN_CHANGED" | "GUILD_MATCH_RUN_NOT_FOUND" | "GUILD_MEMBER_NOT_FOUND" | "GUILD_NOT_FOUND" | "GUILD_PASSWORD_INCORRECT" | "GUILD_PASSWORD_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_MISMATCH" | "IDENTITY_ACCOUNT_BANNED" | "IDENTITY_ALREADY_AUTHENTICATED" | "IDENTITY_BAN_ADMIN_PROTECTED" | "IDENTITY_BAN_CONFLICT" | "IDENTITY_BAN_INVALID" | "IDENTITY_BAN_NOT_FOUND" | "IDENTITY_CHARACTER_NOT_FOUND" | "IDENTITY_CHARACTER_UNAVAILABLE" | "IDENTITY_CODE_INVALID" | "IDENTITY_CODE_TAKEN" | "IDENTITY_CURRENT_CHARACTER_REQUIRED" | "IDENTITY_DISCORD_ALREADY_LINKED" | "IDENTITY_DISCORD_ONLY" | "IDENTITY_DISCORD_TAKEN" | "IDENTITY_DISCORD_UNAVAILABLE" | "IDENTITY_INVALID_CREDENTIALS" | "IDENTITY_LAST_LOGIN_METHOD" | "IDENTITY_OAUTH_FAILED" | "IDENTITY_OAUTH_INTENT_INVALID" | "IDENTITY_OAUTH_STATE_INVALID" | "IDENTITY_PIN_INVALID" | "IDENTITY_PRIMARY_CHARACTER_PROTECTED" | "IDENTITY_PROFILE_INVALID" | "IDENTITY_TOO_MANY_ATTEMPTS" | "MEDIA_IMAGE_NOT_AVAILABLE" | "MEDIA_IMAGE_TOO_LARGE" | "MEDIA_IMAGE_UNREADABLE" | "MESSAGING_CHAT_CLIENT_ID_CONFLICT" | "MESSAGING_CHAT_MESSAGE_TOO_LONG" | "MESSAGING_DIRECT_CLOSED" | "MESSAGING_DIRECT_NOT_FOUND" | "MESSAGING_NOTIFICATION_NOT_FOUND" | "MESSAGING_NOTIFICATION_STATUS_INVALID" | "MODERATION_ANNOUNCEMENT_NOT_FOUND" | "MODERATION_BUG_REPORT_INVALID" | "MODERATION_BUG_REPORT_NOT_FOUND" | "MODERATION_INVALID" | "MODERATION_NOTICE_NOT_FOUND" | "MODERATION_TELEGRAM_DISABLED" | "MODERATION_TELEGRAM_UNAUTHORIZED" | "PARTY_ACTIVITY_CONFLICT" | "PARTY_ALREADY_MEMBER" | "PARTY_APPLICANT_UNAVAILABLE" | "PARTY_APPLICATION_EXISTS" | "PARTY_APPLICATION_NOT_FOUND" | "PARTY_APPLICATION_NOT_PENDING" | "PARTY_CONCURRENT_CHANGE" | "PARTY_GUEST_NOT_ALLOWED" | "PARTY_IDLE_ACTION_EXPIRED" | "PARTY_INVALID" | "PARTY_JOIN_METHOD_INVALID" | "PARTY_KICK_LIMIT_REACHED" | "PARTY_LEADER_CANNOT_LEAVE" | "PARTY_MEMBER_NOT_FOUND" | "PARTY_NOT_FOUND" | "PARTY_NO_COMPATIBLE_SLOT" | "PARTY_PASSWORD_INCORRECT" | "PARTY_PASSWORD_NOT_REQUIRED" | "PARTY_PASSWORD_REQUIRED" | "PARTY_REPLACE_NEW_MEMBER" | "PARTY_REVISION_CONFLICT" | "PARTY_SLOT_CLOSED" | "PARTY_SLOT_CONFLICT" | "PARTY_SLOT_LIMIT" | "PARTY_SLOT_NOT_FOUND" | "PARTY_SLOT_OCCUPIED" | "PARTY_UNLINKED_NOT_ALLOWED" | "PARTY_VISIBILITY_CONFLICT" | "REQUEST_BODY_TOO_LARGE" | "REQUEST_IN_PROGRESS" | "REQUEST_METHOD_NOT_ALLOWED" | "REQUEST_NOT_FOUND" | "REQUEST_RATE_LIMITED" | "REQUEST_VALIDATION_FAILED" | "STATS_PRESENCE_UNAVAILABLE" | "SYSTEM_INTERNAL_ERROR" | "SYSTEM_SESSION_VERIFYING" | "SYSTEM_SHUTTING_DOWN";
+        ErrorCode: "ACCESS_ADMIN_REQUIRED" | "ACCESS_FORBIDDEN" | "ACCESS_MEMBER_REQUIRED" | "ACCESS_ORIGIN_REJECTED" | "ACCESS_SESSION_REQUIRED" | "CATALOG_RAID_TARGET_KIND_INVALID" | "CATALOG_SEED_INVALID" | "GUILD_ALREADY_MEMBER" | "GUILD_ANNOUNCEMENT_NOT_FOUND" | "GUILD_CAPACITY_TOO_SMALL" | "GUILD_FORBIDDEN" | "GUILD_FULL" | "GUILD_INVALID" | "GUILD_JOIN_MODE_INVALID" | "GUILD_JOIN_REQUEST_NOT_FOUND" | "GUILD_JOIN_SETTINGS_CHANGED" | "GUILD_MATCH_INELIGIBLE" | "GUILD_MATCH_RUN_CHANGED" | "GUILD_MATCH_RUN_NOT_FOUND" | "GUILD_MEMBER_NOT_FOUND" | "GUILD_NOT_FOUND" | "GUILD_PASSWORD_INCORRECT" | "GUILD_PASSWORD_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_MISMATCH" | "IDENTITY_ACCOUNT_BANNED" | "IDENTITY_ACCOUNT_NAME_INVALID" | "IDENTITY_ACCOUNT_NAME_TAKEN" | "IDENTITY_ALREADY_AUTHENTICATED" | "IDENTITY_BAN_ADMIN_PROTECTED" | "IDENTITY_BAN_CONFLICT" | "IDENTITY_BAN_INVALID" | "IDENTITY_BAN_NOT_FOUND" | "IDENTITY_CHARACTER_NOT_FOUND" | "IDENTITY_CHARACTER_UNAVAILABLE" | "IDENTITY_CURRENT_CHARACTER_REQUIRED" | "IDENTITY_DISCORD_ALREADY_LINKED" | "IDENTITY_DISCORD_TAKEN" | "IDENTITY_DISCORD_UNAVAILABLE" | "IDENTITY_INVALID_CREDENTIALS" | "IDENTITY_LAST_LOGIN_METHOD" | "IDENTITY_OAUTH_FAILED" | "IDENTITY_OAUTH_INTENT_INVALID" | "IDENTITY_OAUTH_STATE_INVALID" | "IDENTITY_PIN_INVALID" | "IDENTITY_PLAYER_CODE_INVALID" | "IDENTITY_PLAYER_CODE_TAKEN" | "IDENTITY_PRIMARY_CHARACTER_PROTECTED" | "IDENTITY_PROFILE_INVALID" | "IDENTITY_TOO_MANY_ATTEMPTS" | "MEDIA_IMAGE_NOT_AVAILABLE" | "MEDIA_IMAGE_TOO_LARGE" | "MEDIA_IMAGE_UNREADABLE" | "MESSAGING_CHAT_CLIENT_ID_CONFLICT" | "MESSAGING_CHAT_MESSAGE_TOO_LONG" | "MESSAGING_DIRECT_CLOSED" | "MESSAGING_DIRECT_NOT_FOUND" | "MESSAGING_NOTIFICATION_NOT_FOUND" | "MESSAGING_NOTIFICATION_STATUS_INVALID" | "MODERATION_ANNOUNCEMENT_NOT_FOUND" | "MODERATION_BUG_REPORT_INVALID" | "MODERATION_BUG_REPORT_NOT_FOUND" | "MODERATION_INVALID" | "MODERATION_NOTICE_NOT_FOUND" | "MODERATION_TELEGRAM_DISABLED" | "MODERATION_TELEGRAM_UNAUTHORIZED" | "PARTY_ACTIVITY_CONFLICT" | "PARTY_ALREADY_MEMBER" | "PARTY_APPLICANT_UNAVAILABLE" | "PARTY_APPLICATION_EXISTS" | "PARTY_APPLICATION_NOT_FOUND" | "PARTY_APPLICATION_NOT_PENDING" | "PARTY_CONCURRENT_CHANGE" | "PARTY_GUEST_NOT_ALLOWED" | "PARTY_IDLE_ACTION_EXPIRED" | "PARTY_INVALID" | "PARTY_JOIN_METHOD_INVALID" | "PARTY_KICK_LIMIT_REACHED" | "PARTY_LEADER_CANNOT_LEAVE" | "PARTY_MEMBER_NOT_FOUND" | "PARTY_NOT_FOUND" | "PARTY_NO_COMPATIBLE_SLOT" | "PARTY_PASSWORD_INCORRECT" | "PARTY_PASSWORD_NOT_REQUIRED" | "PARTY_PASSWORD_REQUIRED" | "PARTY_REPLACE_NEW_MEMBER" | "PARTY_REVISION_CONFLICT" | "PARTY_SLOT_CLOSED" | "PARTY_SLOT_CONFLICT" | "PARTY_SLOT_LIMIT" | "PARTY_SLOT_NOT_FOUND" | "PARTY_SLOT_OCCUPIED" | "PARTY_UNLINKED_NOT_ALLOWED" | "PARTY_VISIBILITY_CONFLICT" | "REQUEST_BODY_TOO_LARGE" | "REQUEST_IN_PROGRESS" | "REQUEST_METHOD_NOT_ALLOWED" | "REQUEST_NOT_FOUND" | "REQUEST_RATE_LIMITED" | "REQUEST_VALIDATION_FAILED" | "STATS_PRESENCE_UNAVAILABLE" | "SYSTEM_INTERNAL_ERROR" | "SYSTEM_SESSION_VERIFYING" | "SYSTEM_SHUTTING_DOWN";
         EventsCharacterUpdated: {
             /** Format: uuid */
             character_id: string;
-            code: string | null;
             is_active: boolean;
             /** Format: int32 */
             job_class_id: number;
             /** Format: int32 */
             level: number;
             name: string;
+            player_code: string | null;
         };
         EventsChatMessageCreated: {
             body?: string;
@@ -1420,6 +1420,7 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            player_code: string | null;
         };
         EventsDirectRoomChanged: {
             /** Format: uuid */
@@ -1494,7 +1495,6 @@ export interface components {
             guild_id: string;
         };
         EventsNotificationActor: {
-            code: string | null;
             /** Format: uuid */
             id: string;
             /** Format: int32 */
@@ -1502,6 +1502,7 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            player_code: string | null;
         };
         EventsNotificationCreated: {
             actor: components["schemas"]["EventsNotificationActor"] | null;
@@ -1685,7 +1686,6 @@ export interface components {
         GuildCharacterPreference: {
             auto_schedule: boolean;
             boss_ids: string[];
-            character_code: string | null;
             /** Format: uuid */
             character_id: string;
             character_name: string;
@@ -1694,6 +1694,7 @@ export interface components {
             job_class_id: number;
             /** Format: int32 */
             level: number;
+            player_code: string | null;
             time_slots: number[];
             /** Format: date-time */
             updated_at: string;
@@ -1713,8 +1714,8 @@ export interface components {
             capacity?: number | null;
             /** @description 原文最多 4000 字；清理後的 HTML 另外計算，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。 */
             description_html?: string;
-            /** @description 可公開讀取的 HTTPS 圖片直連，最多 512 字，不能含空白、控制字元與帳密；去掉前後空白後是空的視為未填。伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。 */
-            icon_url?: string;
+            /** @description 本機圖檔的標準 Base64 字串，不含 data URI 前綴。限 PNG、JPEG、GIF 或 WebP，最多 512 KiB，長寬各不超過 4096 像素。上傳後任何人皆可讀取。省略或 null 使用內建 ICON。 */
+            icon_base64?: string | null;
             join_mode: components["schemas"]["GuildJoinMode"];
             /**
              * Format: int32
@@ -1746,7 +1747,8 @@ export interface components {
             /** Format: uuid */
             created_by: string | null;
             description_html: string | null;
-            icon_url: string | null;
+            /** @description 上傳圖示的版本。null 時顯示內建 ICON，毋須發送圖片請求。有版本時在公開讀取網址附加 ?v={icon_version}。 */
+            icon_version: string | null;
             /** Format: uuid */
             id: string;
             join_mode: components["schemas"]["GuildJoinMode"];
@@ -1852,7 +1854,6 @@ export interface components {
             account_id: string;
             auto_schedule: boolean;
             boss_ids: string[];
-            character_code: string | null;
             /** Format: uuid */
             character_id: string;
             character_name: string;
@@ -1862,6 +1863,7 @@ export interface components {
             /** Format: int32 */
             level: number;
             member_role: components["schemas"]["GuildRole"];
+            player_code: string | null;
             time_slots: number[];
             /** Format: date-time */
             updated_at: string;
@@ -1986,6 +1988,8 @@ export interface components {
             display_name: string | null;
             /** Format: date-time */
             joined_at: string;
+            /** @description display_name 所屬角色的玩家代碼。尚未填寫時為 null。 */
+            player_code: string | null;
             role: components["schemas"]["GuildRole"];
         };
         GuildMemberRoleChangedEvent: {
@@ -2006,7 +2010,8 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             description_html: string | null;
-            icon_url: string | null;
+            /** @description 上傳圖示的版本。null 時顯示內建 ICON，毋須發送圖片請求。有版本時在公開讀取網址附加 ?v={icon_version}。 */
+            icon_version: string | null;
             /** Format: uuid */
             id: string;
             join_mode: components["schemas"]["GuildJoinMode"];
@@ -2051,6 +2056,8 @@ export interface components {
             display_name: string | null;
             /** Format: uuid */
             id: string;
+            /** @description display_name 所屬角色的玩家代碼。尚未填寫時為 null。 */
+            player_code: string | null;
         };
         GuildPreferenceItemRequest: {
             auto_schedule?: boolean;
@@ -2091,7 +2098,8 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             description_html: string | null;
-            icon_url: string | null;
+            /** @description 上傳圖示的版本。null 時顯示內建 ICON，毋須發送圖片請求。有版本時在公開讀取網址附加 ?v={icon_version}。 */
+            icon_version: string | null;
             /** Format: uuid */
             id: string;
             join_mode: components["schemas"]["GuildJoinMode"];
@@ -2122,8 +2130,8 @@ export interface components {
             capacity?: number | null;
             /** @description 原文最多 4000 字；清理後的 HTML 另外計算，可見文字最多 2000 字、HTML 最多 4000 字；沒有可見文字時視為未填。 */
             description_html?: string | null;
-            /** @description 可公開讀取的 HTTPS 圖片直連，最多 512 字，不能含空白、控制字元與帳密；傳 null 或去掉前後空白後是空的會清除圖示。與已儲存的值不同時，伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。與已儲存的值相同時不讀取也不扣額度。 */
-            icon_url?: string | null;
+            /** @description 本機圖檔的標準 Base64 字串，不含 data URI 前綴。限 PNG、JPEG、GIF 或 WebP，最多 512 KiB，長寬各不超過 4096 像素。上傳後任何人皆可讀取。省略保留原設定，傳 null 恢復內建 ICON。 */
+            icon_base64?: string | null;
             join_mode?: components["schemas"]["GuildJoinMode"];
             /**
              * Format: int32
@@ -2160,13 +2168,19 @@ export interface components {
         /** @enum {string} */
         IdentityAccountKind: "MEMBER" | "GUEST";
         IdentityBan: {
+            /**
+             * Format: uuid
+             * @description 本輪對象是平台會員帳號時才有。
+             */
+            account_id?: string | null;
             /** Format: uuid */
             banned_by: string | null;
             /** Format: date-time */
             banned_until: string | null;
             /** Format: date-time */
             created_at: string;
-            discord_id: string;
+            /** @description 本輪對象是 Discord 身分時才有。 */
+            discord_id?: string;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -2186,17 +2200,18 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            /** @description 公開的遊戲玩家代碼。訪客或尚未填寫的角色為 null，不能用來登入。 */
+            player_code: string | null;
         };
         IdentityCharacterList: {
             items: components["schemas"]["IdentityCharacterResponse"][];
             next_cursor: string | null;
         };
         IdentityCharacterResponse: {
-            /** @description 已儲存的頭像連結，沒有設定時為 null。畫面顯示請使用 GET /characters/{characterId}/avatar。 */
-            avatar_url: string | null;
-            code: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description 上傳圖示的版本。null 時顯示內建 ICON，毋須發送圖片請求。有版本時在公開讀取網址附加 ?v={icon_version}。 */
+            icon_version: string | null;
             /** Format: uuid */
             id: string;
             is_active: boolean;
@@ -2206,14 +2221,14 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            /** @description 公開的遊戲玩家代碼。訪客、尚未填寫或已釋放時為 null，不能用來登入。 */
+            player_code: string | null;
             /** Format: date-time */
             updated_at: string;
         };
         IdentityCreateCharacterRequest: {
-            /** @description 選填。可公開讀取的 HTTPS 圖片直連，最多 512 字；伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。 */
-            avatar_url?: string | null;
-            /** @description 伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
-            code: string;
+            /** @description 本機圖檔的標準 Base64 字串，不含 data URI 前綴。限 PNG、JPEG、GIF 或 WebP，最多 512 KiB，長寬各不超過 4096 像素。上傳後任何人皆可讀取。省略或 null 使用內建 ICON。 */
+            icon_base64?: string | null;
             /**
              * Format: int32
              * @description 必須是存在的職業。
@@ -2223,6 +2238,8 @@ export interface components {
             level: number;
             /** @description 名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
             name: string;
+            /** @description 遊戲中的玩家代碼。去除頭尾空白後須為 6 到 8 碼半形英數字，統一大寫，全站唯一，不能用來登入。 */
+            player_code: string;
         };
         IdentityCreateGuestRequest: {
             /**
@@ -2236,8 +2253,8 @@ export interface components {
             name: string;
         };
         IdentityDevSessionRequest: {
-            /** @description 伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
-            code: string;
+            /** @description 去掉頭尾空白後須為 4 到 16 個半形英數字，小寫字母會轉成大寫，不分大小寫。帳號不存在時會建立 PIN 為 1234 的會員與主角色。 */
+            account_name: string;
             is_admin?: boolean | null;
             /**
              * Format: int32
@@ -2254,7 +2271,7 @@ export interface components {
         };
         IdentityDevSessionResponse: {
             account: components["schemas"]["IdentityMeAccount"];
-            character: components["schemas"]["IdentityQuickLoginCharacterItem"];
+            character: components["schemas"]["IdentityCharacterItem"] | null;
         };
         IdentityDiscordAuthorizeResponse: {
             authorize_url: string;
@@ -2263,8 +2280,36 @@ export interface components {
         IdentityDiscordIntent: "login" | "link";
         IdentityDiscordLoginResponse: {
             account: components["schemas"]["IdentityMeAccount"];
-            character: components["schemas"]["IdentityMeCharacter"] | null;
+            character: components["schemas"]["IdentityCharacterItem"] | null;
             guest_ended: components["schemas"]["IdentityGuestEndedResponse"] | null;
+            /**
+             * Format: date-time
+             * @description 僅 callback 回傳 202 時提供，逾期須重新取得 Discord 授權。
+             */
+            upgrade_expires_at: string | null;
+            /**
+             * Format: uuid
+             * @description 僅 callback 回傳 202 時提供。確認角色資料後連同原訪客 session 與授權 cookie 送往升級端點。
+             */
+            upgrade_id: string | null;
+        };
+        IdentityDiscordUpgradeRequest: {
+            /**
+             * Format: int32
+             * @description 必須是存在的職業。
+             */
+            job_class_id: number;
+            /** Format: int64 */
+            level: number;
+            /** @description 名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
+            name: string;
+            /** @description 遊戲中的玩家代碼。去除頭尾空白後須為 6 到 8 碼半形英數字，統一大寫，全站唯一，不能用來登入。 */
+            player_code: string;
+            /**
+             * Format: uuid
+             * @description 此次 callback 回傳的升級授權編號，須搭配原訪客 session 與授權 cookie。
+             */
+            upgrade_id: string;
         };
         IdentityGuestEndedResponse: {
             /** Format: int64 */
@@ -2292,18 +2337,9 @@ export interface components {
             is_admin: boolean;
             kind: components["schemas"]["IdentityAccountKind"];
         };
-        IdentityMeCharacter: {
-            code: string | null;
-            /** Format: uuid */
-            id: string;
-            /** Format: int32 */
-            job_class_id: number;
-            /** Format: int32 */
-            level: number;
-            name: string;
-        };
         IdentityMeCurrentCharacter: {
-            code: string | null;
+            /** @description 上傳圖示的版本。null 時顯示內建 ICON，毋須發送圖片請求。有版本時在公開讀取網址附加 ?v={icon_version}。 */
+            icon_version: string | null;
             /** Format: uuid */
             id: string;
             /** Format: int32 */
@@ -2311,18 +2347,16 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            /** @description 公開的遊戲玩家代碼。訪客或尚未填寫的角色為 null，不能用來登入。 */
+            player_code: string | null;
             /** Format: date-time */
             updated_at: string;
         };
         IdentityMeResponse: {
-            account: components["schemas"]["IdentityMeAccount"];
+            account: components["schemas"]["IdentityOwnAccount"];
             character: components["schemas"]["IdentityMeCurrentCharacter"] | null;
             login_methods: components["schemas"]["IdentityLoginMethods"];
             session: components["schemas"]["IdentitySessionItem"];
-        };
-        IdentityMediaPreviewRequest: {
-            /** @description 要預覽的 HTTPS 圖片直連，最多 512 字；伺服器會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。 */
-            url: string;
         };
         IdentityOnlineCharacter: {
             /** Format: uuid */
@@ -2332,44 +2366,49 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            player_code: string | null;
         };
-        IdentityQuickLoginCharacterItem: {
-            code: string;
+        IdentityOwnAccount: {
+            /** @description 只有本人能查看的註冊帳號，設定後不能變更。訪客或尚未設定快速登入時為 null。 */
+            account_name: string | null;
             /** Format: uuid */
             id: string;
-            /** Format: int32 */
-            job_class_id: number;
-            /** Format: int32 */
-            level: number;
-            name: string;
+            is_admin: boolean;
+            kind: components["schemas"]["IdentityAccountKind"];
         };
+        /** @enum {string} */
+        IdentityQuickLoginIntent: "register" | "login";
         IdentityQuickLoginRequest: {
-            /** @description 伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
-            code: string;
+            /** @description 註冊帳號。去掉頭尾空白後須為 4 到 16 個半形英數字，小寫字母會轉成大寫，不分大小寫。全站唯一，設定後不能變更。 */
+            account_name: string;
+            /** @description register 只註冊：訪客原地升級並沿用角色，其他身分建立沒有角色的新會員。帳號已占用時回 409 IDENTITY_ACCOUNT_NAME_TAKEN，原身分不變，請更換帳號重試。login 只登入既有會員，查無帳號或 PIN 錯誤回 401 IDENTITY_INVALID_CREDENTIALS。 */
+            intent: components["schemas"]["IdentityQuickLoginIntent"];
             /**
              * Format: int32
-             * @description 只在代碼尚未註冊（新註冊）時檢查。必須是存在的職業。
+             * @description 只在訪客以 register 原地升級時必填，其他身分註冊時提供會回 400，登入時忽略。必須是存在的職業。
              */
             job_class_id?: number | null;
             /**
              * Format: int64
-             * @description 只在代碼尚未註冊（新註冊）時檢查。
+             * @description 只在訪客以 register 原地升級時必填，其他身分註冊時提供會回 400，登入時忽略。
              */
             level?: number | null;
-            /** @description 只在代碼尚未註冊（新註冊）時檢查。名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
+            /** @description 只在訪客以 register 原地升級時必填，其他身分註冊時提供會回 400，登入時忽略。名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
             name?: string | null;
             /** @description 4 到 6 位半形數字，不去除空白。 */
             pin: string;
+            /** @description 只在訪客以 register 原地升級時必填，其他身分註冊時提供會回 400，登入時忽略。去除頭尾空白後須為 6 到 8 碼半形英數字，統一大寫，全站唯一。 */
+            player_code?: string | null;
         };
         IdentityQuickLoginResponse: {
             account: components["schemas"]["IdentityMeAccount"];
-            character: components["schemas"]["IdentityQuickLoginCharacterItem"] | null;
+            character: components["schemas"]["IdentityCharacterItem"] | null;
             guest_ended: components["schemas"]["IdentityGuestEndedResponse"] | null;
         };
         /** @enum {string} */
-        IdentityQuickLoginStatus: "AVAILABLE" | "REQUIRES_PIN" | "DISCORD_ONLY";
+        IdentityQuickLoginStatus: "AVAILABLE" | "REQUIRES_PIN";
         IdentityQuickLoginStatusResponse: {
-            code: string;
+            account_name: string;
             status: components["schemas"]["IdentityQuickLoginStatus"];
         };
         IdentitySessionItem: {
@@ -2379,10 +2418,8 @@ export interface components {
             expires_at: string;
         };
         IdentityUpdateCharacterRequest: {
-            /** @description 可公開讀取的 HTTPS 圖片直連，最多 512 字；與已儲存的值不同時，伺服器儲存前會實際讀取，原始檔不可超過 524,288 位元組，格式須為 PNG、JPEG、GIF 或 WebP。讀取前扣 media_preview 額度（依 IP、與 POST /media/previews 共用，不足回 429）。與已儲存的值相同時不讀取也不扣額度。傳 null 清除。 */
-            avatar_url?: string | null;
-            /** @description 有傳時才檢查。伺服器去掉前後空白後必須是 1 到 8 個半形英數字，小寫字母會轉成大寫。 */
-            code?: string;
+            /** @description 本機圖檔的標準 Base64 字串，不含 data URI 前綴。限 PNG、JPEG、GIF 或 WebP，最多 512 KiB，長寬各不超過 4096 像素。上傳後任何人皆可讀取。省略保留原設定，傳 null 恢復內建 ICON。 */
+            icon_base64?: string | null;
             is_active?: boolean;
             /**
              * Format: int32
@@ -2393,8 +2430,12 @@ export interface components {
             level?: number;
             /** @description 有傳時才檢查。名稱長度以原始輸入的字元數計算，上限 20 字；去掉前後空白後不能是空的，儲存的是去掉前後空白後的值。 */
             name?: string;
+            /** @description 限會員。去除頭尾空白後須為 6 到 8 碼半形英數字，統一大寫。修改後立即釋放舊碼，不可清空。編輯或重新啟用無碼角色時必填。 */
+            player_code?: string;
         };
         IdentityUpdatePINRequest: {
+            /** @description 註冊帳號。第一次設定 PIN 時必填，去掉頭尾空白後須為 4 到 16 個半形英數字，小寫字母會轉成大寫，不分大小寫。帳號已被使用時回 409，PIN 也不會寫入。設定後不能變更，之後修改 PIN 不可提供。 */
+            account_name?: string | null;
             /** @description 目前的 PIN。帳號已設定 PIN 時必填，第一次設定時不需要。錯誤次數與快速登入共用節流。 */
             current_pin?: string | null;
             /** @description 新的 PIN，4 到 6 位半形數字，不去除空白。 */
@@ -2420,7 +2461,6 @@ export interface components {
             next_cursor: string | null;
         };
         MessagingActorProfile: {
-            code: string | null;
             /** Format: uuid */
             id: string;
             /** Format: int32 */
@@ -2428,6 +2468,7 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            player_code: string | null;
         };
         /** @enum {string} */
         MessagingDeleteStatus: "read";
@@ -2482,9 +2523,9 @@ export interface components {
             message_id: string;
         };
         MessagingSendChatRequest: {
-            /** @description 只用在大廳、隊伍與私訊房，公會房不能帶。伺服器去掉前後空白後計算長度，不能含 NUL；只有空白的訊息不儲存也不廣播，只回不含 data 的 ack，不計入發言頻率。 */
+            /** @description 只用在大廳、隊伍與私訊房，公會房不能帶。去掉前後空白後最多 2000 字，原文不能含 NUL。只有空白的訊息不儲存也不廣播，只回不含 data 的 ack，不計入發言頻率。 */
             body?: string;
-            /** @description 只用在公會房。伺服器以清理後的 HTML 計算長度，可見文字 1–10000 字。 */
+            /** @description 只用在公會房。清洗後的 HTML 最多 20000 字，可見文字 1–10000 字。 */
             body_html?: string;
             /** Format: uuid */
             client_msg_id: string;
@@ -2511,6 +2552,11 @@ export interface components {
             created_at: string;
             description: string;
             developer_reply: string | null;
+            /** Format: date-time */
+            hidden_at: string | null;
+            /** Format: uuid */
+            hidden_by: string | null;
+            hidden_reason: string | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -2519,6 +2565,7 @@ export interface components {
             title: string;
             /** Format: date-time */
             updated_at: string;
+            visibility: components["schemas"]["ModerationReportVisibility"];
         };
         ModerationAdminNotice: {
             active: boolean;
@@ -2546,12 +2593,17 @@ export interface components {
         };
         ModerationBanRequest: {
             /**
+             * Format: uuid
+             * @description 與 discord_id 必須擇一。指定現有平台會員的帳號 ID。
+             */
+            account_id?: string | null;
+            /**
              * Format: date-time
              * @description 必須晚於目前時間；未填代表永久封禁。
              */
             banned_until?: string | null;
-            /** @description 1 到 64 位半形數字，不能有前導零。 */
-            discord_id: string;
+            /** @description 與 account_id 必須擇一。1 到 64 位半形數字，不能有前導零。 */
+            discord_id?: string | null;
             /** @description 原因長度以原始輸入的字元數計算，上限 500 字；只有空白時視為未填。 */
             reason?: string | null;
         };
@@ -2590,6 +2642,8 @@ export interface components {
             /** @description 內容長度以原始輸入的字元數計算，上限 240 字；不能只有空白，也不能含 NUL 字元。 */
             content: string;
         };
+        /** @enum {string} */
+        ModerationReportVisibility: "PUBLIC" | "HIDDEN";
         ModerationSubmitBugReportRequest: {
             /** @description 聯絡方式長度以原始輸入的字元數計算，上限 128 字；只有空白時視為未填。 */
             contact?: string | null;
@@ -2607,7 +2661,11 @@ export interface components {
         ModerationUpdateBugReportRequest: {
             /** @description 回覆長度以原始輸入的字元數計算，上限 2000 字；不能只有空白，也不能含 NUL 字元；傳 null 代表清除回覆。 */
             developer_reply?: string | null;
+            /** @description 限隱藏時傳入，不能全空白。傳 null 清除原因。 */
+            hidden_reason?: string | null;
             status?: components["schemas"]["ModerationBugReportStatus"];
+            /** @description PUBLIC 恢復公開，HIDDEN 隱藏。省略時保留原公開範圍。 */
+            visibility?: components["schemas"]["ModerationReportVisibility"];
         };
         NotificationCreatedEvent: {
             data: components["schemas"]["EventsNotificationCreated"];
@@ -2865,12 +2923,12 @@ export interface components {
         PartyGuildScheduleItem: {
             /** Format: uuid */
             boss_id: string | null;
-            character_code: string | null;
             /** Format: uuid */
             character_id: string;
             character_name: string;
             /** Format: uuid */
             party_id: string;
+            player_code: string | null;
             /** Format: date-time */
             scheduled_at: string;
             target_name: string;
@@ -2926,6 +2984,7 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            player_code: string | null;
         };
         PartyLobbyFilters: {
             /**
@@ -2946,7 +3005,6 @@ export interface components {
             type?: components["schemas"]["PartyType"] | null;
         };
         PartyMemberCharacterResponse: {
-            code: string | null;
             /** Format: uuid */
             id: string;
             /** Format: int32 */
@@ -2954,6 +3012,7 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            player_code: string | null;
         };
         PartyMemberJoinedEvent: {
             data: components["schemas"]["EventsPartyMemberJoined"];
@@ -3013,6 +3072,7 @@ export interface components {
             /** Format: int32 */
             level: number;
             name: string;
+            player_code: string | null;
             /** Format: int32 */
             slot_order: number;
         };
@@ -3810,6 +3870,7 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
                 discord_id?: string;
+                account_id?: string;
                 status?: components["schemas"]["IdentityBanStatus"];
             };
             header?: never;
@@ -4426,6 +4487,71 @@ export interface operations {
                     "application/json": components["schemas"]["IdentityDiscordLoginResponse"];
                 };
             };
+            /** @description 已受理，等待確認 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityDiscordLoginResponse"];
+                };
+            };
+            /** @description 拒絕請求。只有封禁導致原訪客身分結束時，才清除 session 和升級授權 cookie 並帶 X-Oneshort-Session: changed。 */
+            403: {
+                headers: {
+                    "X-Oneshort-Session": components["headers"]["SessionChanged"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+            /** @description 錯誤 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    identityDiscordUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityDiscordUpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    "X-Oneshort-Session": components["headers"]["SessionChanged"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityDiscordLoginResponse"];
+                };
+            };
+            /** @description 拒絕請求。只有封禁導致原訪客身分結束時，才清除 session 和升級授權 cookie 並帶 X-Oneshort-Session: changed。 */
+            403: {
+                headers: {
+                    "X-Oneshort-Session": components["headers"]["SessionChanged"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
             /** @description 錯誤 */
@@ -4508,7 +4634,7 @@ export interface operations {
     identityQuickLoginStatus: {
         parameters: {
             query: {
-                code: string;
+                account_name: string;
             };
             header?: never;
             path?: never;
@@ -6764,49 +6890,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdentityUpdateSessionResponse"];
-                };
-            };
-            429: components["responses"]["IdempotentTooManyRequests"];
-            503: components["responses"]["IdempotentServiceUnavailable"];
-            /** @description 錯誤 */
-            default: {
-                headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    identityMediaPreview: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 有 session 時才生效。同一個帳號以同一個鍵重送相同請求，24 小時內回傳第一次的結果，不重複執行。鍵用於不同請求回 409 IDEMPOTENCY_KEY_MISMATCH，第一次的請求還在處理回 409 REQUEST_IN_PROGRESS。 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IdentityMediaPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/gif": string;
-                    "image/jpeg": string;
-                    "image/png": string;
-                    "image/webp": string;
                 };
             };
             429: components["responses"]["IdempotentTooManyRequests"];

@@ -160,12 +160,14 @@ describe('session 事件分類', () => {
         title: 'Unauthorized',
         status: 401,
         code: 'IDENTITY_INVALID_CREDENTIALS',
-        detail: '代碼或 PIN 錯誤',
+        detail: '登入帳號或 PIN 錯誤',
       }),
     );
 
     await expect(
-      client.POST('/auth/quick-login', { body: { code: 'abc', pin: '1234' } as never }),
+      client.POST('/auth/quick-login', {
+        body: { account_name: 'ABCD', pin: '1234', intent: 'login' },
+      }),
     ).rejects.toMatchObject({ code: 'IDENTITY_INVALID_CREDENTIALS' });
 
     expect(emit).not.toHaveBeenCalled();

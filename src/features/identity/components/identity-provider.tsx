@@ -30,7 +30,7 @@ export function useRequestIdentity() {
     },
     [cancelSource, source],
   );
-  return (resume?: Resume, entry: Entry = 'choice') => {
+  return (resume?: Resume, entry: Entry = 'quick') => {
     request(resume, entry, source);
   };
 }

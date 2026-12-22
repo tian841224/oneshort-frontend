@@ -6,11 +6,15 @@ export const base = 'http://localhost:8080/api/v3';
 export const profile = { name: '雨音', job_class_id: 0, level: 1 };
 export const created: components['schemas']['IdentityGuestSessionResponse'] = {
   account: { id: '01a23ecd-c647-7234-ba54-08e800177607', kind: 'GUEST' },
-  character: { ...profile, id: '01a23ecd-c633-7065-999b-7083917dde3e' },
+  character: { ...profile, player_code: null, id: '01a23ecd-c633-7065-999b-7083917dde3e' },
 };
 export const guest = {
-  account: { ...created.account, is_admin: false },
-  character: { ...created.character, code: null, updated_at: '2026-12-20T00:00:00Z' },
+  account: { ...created.account, account_name: null, is_admin: false },
+  character: {
+    ...created.character,
+    icon_version: null,
+    updated_at: '2026-12-20T00:00:00Z',
+  },
   login_methods: { discord: false, pin: false },
   session: { absolute_expires_at: null, expires_at: '2026-12-24T00:00:00Z' },
 } satisfies components['schemas']['IdentityMeResponse'];
@@ -45,4 +49,12 @@ export function problem(status: number, code: ErrorCode) {
     status,
     headers: { 'Content-Type': 'application/problem+json' },
   });
+}
+
+export function pendingResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { resolve, promise };
 }

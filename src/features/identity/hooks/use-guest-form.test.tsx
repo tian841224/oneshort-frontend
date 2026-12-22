@@ -22,7 +22,12 @@ const catalog: components['schemas']['ListCatalogJobClassItem'] = {
 const profile = { name: ' 雨音 ', job_class_id: 0, level: 200 };
 const response: components['schemas']['IdentityGuestSessionResponse'] = {
   account: { id: '01a23ecd-c647-7234-ba54-08e800177607', kind: 'GUEST' },
-  character: { ...profile, name: '雨音', id: '01a23ecd-c633-7065-999b-7083917dde3e' },
+  character: {
+    ...profile,
+    player_code: null,
+    name: '雨音',
+    id: '01a23ecd-c633-7065-999b-7083917dde3e',
+  },
 };
 
 function limited() {
@@ -44,6 +49,7 @@ function setup(client = createQueryClient()) {
   function Fields() {
     const flow = useIdentityFlow();
     const form = useGuestForm({
+      step: 'guest',
       me: flow.me,
       beginGuest: () => (created) => {
         if (created) complete(created);

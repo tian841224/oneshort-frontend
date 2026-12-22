@@ -4,7 +4,11 @@
 @theme static {
   --spacing: 4px;
   --radius-sm: 4px;
+  --radius-tab: 7px;
   --radius-md: 8px;
+  --radius-action: 9px;
+  --radius-row: 10px;
+  --radius-entry: 11px;
   --radius-lg: 12px;
   --radius-xl: 16px;
   --text-xs: 12px;
@@ -12,12 +16,25 @@
   --text-md: 14px;
   --text-lg: 15px;
   --text-base: 16px;
+  --text-prominent: 17px;
   --text-xl: 20px;
+  --color-discord: #5865f2;
   --font-sans:
     'Noto Sans TC', system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
 }
 
 @theme inline {
+  --color-menu: var(--menu, var(--surface));
+  --color-menu-border: var(--menu-border, var(--divider));
+  --color-menu-open: var(--menu-open, var(--selected));
+  --color-menu-outline: var(--menu-outline, var(--primary));
+  --color-current-role: var(--current-role, var(--selected));
+  --color-badge: var(--badge, var(--selected));
+  --color-badge-text: var(--badge-text, var(--accent));
+  --color-action: var(--action-text, var(--body));
+  --color-inactive: var(--inactive, var(--muted));
+  --color-tab: var(--tab-text, var(--accent));
+  --color-tab-selected: var(--tab-selected, var(--selected));
   --color-canvas: var(--canvas);
   --color-topbar: var(--topbar);
   --color-nav: var(--nav);

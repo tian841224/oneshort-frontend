@@ -29,6 +29,6 @@ doc_type: decision
 
 - shadcn/ui 的元件複製進 repo 後由本 repo 維護，上游更新不會自動套用。
 - `src/shared/ui/theme.css` 依 DS-01 的語意定義五組色票，`global.css` 將 `--canvas`、`--primary`、`--on-primary` 等對應到同名 Tailwind 色彩，並統一間距、圓角、字級與版面尺寸。以 1024px 為斷點，桌機左右欄固定 246px、392px，中欄使用剩餘寬度。
-- 站內保留 shadcn/ui Button 的變體寫法。彈出層以原生 `<dialog>` 配合靜態 CSS 實作，瀏覽器負責模態焦點限制與取消事件。單層操作使用 `drawer`，多步驟使用 `sheet`。主題設定使用 `settings`，加入方式與訪客建角使用較窄的 `compact`，兩者在手機與桌機都置中。
+- 站內保留 shadcn/ui Button 的變體寫法。彈出層以原生 `<dialog>` 配合靜態 CSS 實作，瀏覽器負責模態焦點限制與取消事件。單層操作使用 `drawer`，多步驟使用 `sheet`。主題設定使用 `settings`，身分確認與異動提醒使用 `compact`。快速登入、註冊、建角與角色清單使用 `identity`，兩種裝置皆以原頁置中視窗顯示，內容超出可用高度時在視窗內捲動。
 - 全站字型使用自架的 Noto Sans TC，載入方式與設計稿字型不同時的處理見 [web-font-noto-sans-tc](web-font-noto-sans-tc.md)。
 - 畫面狀態、無障礙與效能預算見 [ui-quality](../conventions/ui-quality.md)。

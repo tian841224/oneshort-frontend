@@ -17,11 +17,15 @@ doc_type: module
 
 ## Entrypoints
 
-none
+- [契約來源與版本](../../src/contract/source.json)、[OpenAPI 快照](../../src/contract/openapi.json)及[同步與檢查方式](../decisions/contract-from-backend-openapi.md)。
 
 ## Flow
 
-none
+**串接前核對版本**
+
+1. 先把要驗收的操作對到 [功能流程](../flows/README.md)和指定後端版本的路由。一起核對請求、成功與失敗回應、欄位限制和身分變化。例如快速登入和註冊共用同一路徑，仍須分別驗證 `intent`，並區分登入用的 `account_name` 和公開的 `player_code`。
+2. 比對 `source.json` 的 `commit`、預計串接的提交和本機驗收後端的版本。`pnpm contract:check` 只查本機一致性，無法發現後端另有新版。若欄位尚未匯出或需求與契約衝突，列出受阻的操作和缺少的欄位，先驗證不受影響的部分。不要手補型別或拿舊版結果驗收新版。
+3. 取得指定版本後，以 `pnpm contract:sync --commit <sha>` 同步。從契約差異回查 API 呼叫、表單預檢、測試資料、MSW 回應和錯誤畫面，再用同版後端驗證受影響的操作。標有 `x-oneshort-mounted: false` 的路由尚未開放，`x-oneshort-dev: true` 只供測試。
 
 ## Shared state
 

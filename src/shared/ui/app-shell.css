@@ -1,12 +1,23 @@
 .site-header {
   background: var(--topbar);
-  border-bottom: 1px solid var(--divider);
+  box-shadow: inset 0 -1px 0 var(--divider);
   padding: var(--safe-top) calc(var(--safe-right) + 16px) 0 calc(var(--safe-left) + 16px);
   height: calc(var(--topbar-height) + var(--safe-top));
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
+
+.site-header [data-slot='button'] {
+  border-radius: var(--radius-entry);
+}
+
+@media (width < 360px) {
+  .site-header {
+    padding-inline: calc(8px + var(--safe-left)) calc(8px + var(--safe-right));
+  }
+}
+
 .app-shell {
   height: 100dvh;
   display: flex;
@@ -39,6 +50,7 @@
 .workspace > aside {
   grid-row: 1;
   overflow: auto;
+  outline-offset: -4px;
   padding: 16px calc(16px + var(--safe-right)) 16px calc(16px + var(--safe-left));
 }
 .workspace > aside {

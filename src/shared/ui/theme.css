@@ -19,6 +19,22 @@
   --danger: #ff9280;
 }
 
+:root[data-theme='default'] {
+  --menu: #22292c;
+  --menu-border: #4b5859;
+  --menu-open: #30271f;
+  --menu-outline: #c97738;
+  --current-role: #392b21;
+  --badge: #58351d;
+  --badge-text: #ffb578;
+  --action-text: #e3e4dc;
+  --action-disabled: #303839;
+  --inactive: #89928e;
+  --tab-text: var(--primary);
+  --tab-selected: #473222;
+  --dialog-border: #52605f;
+}
+
 :root[data-theme='night'] {
   color-scheme: dark;
   --canvas: #101523;

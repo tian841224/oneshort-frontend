@@ -9,14 +9,14 @@ import {
   withoutSessionEvents,
 } from '../src/shared/api';
 
-const code = crypto.randomUUID().slice(0, 8).toUpperCase();
+const accountName = crypto.randomUUID().slice(0, 8).toUpperCase();
 
 function SessionProbe() {
   const [reason, setReason] = useState<SessionReason>();
   useEffect(() => onSessionEvent(setReason), []);
   const session = useMutation({
     mutationFn: async () => {
-      const { data } = await api.POST('/dev/sessions', { body: { code } });
+      const { data } = await api.POST('/dev/sessions', { body: { account_name: accountName } });
       if (!data) throw new Error('建立測試身分缺少回應內容');
       return data;
     },
@@ -32,12 +32,21 @@ function SessionProbe() {
   });
   const login = session.data;
   const current = me.data;
-  const sameAccount = login?.account.id && login.account.id === current?.account.id;
+  const sameAccount =
+    login?.account.id &&
+    login.account.id === current?.account.id &&
+    current.account.account_name === accountName &&
+    !('account_name' in login.account);
   const sameCharacter =
-    login?.character.id &&
+    login?.character?.id &&
     login.character.id === current?.character?.id &&
-    login.character.code === code &&
-    current.character.code === code;
+    typeof login.character.player_code === 'string' &&
+    /^[A-Z0-9]{6,8}$/.test(login.character.player_code) &&
+    login.character.player_code === current.character.player_code &&
+    !('account_name' in current.character) &&
+    !('account_name' in login.character) &&
+    !('code' in current.character) &&
+    !('code' in login.character);
 
   return (
     <>

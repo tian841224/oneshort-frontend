@@ -18,7 +18,7 @@ doc_type: module
 |---|---|---|---|---|---|
 | `src/shared/` | 全站技術底座（API、WebSocket、UI 與主題、安全文字、時區、監控、錯誤碼文案） | F0、F2、F6 | `OS-36` | [architecture](../architecture.md) | [theme-preference](../flows/theme-preference.md) |
 | `features/catalog` | 遊戲主檔（職業、地圖、副本／BOSS）唯讀查詢與對照 | F0 | — | [catalog](catalog.md) | — |
-| `features/identity` | 身分、訪客、代碼＋PIN、Discord、多角色與頭像 | F1、F2.5 | `OS-3`、`OS-37` | [identity](identity.md) | [identity-session](../flows/identity-session.md)、[characters](../flows/characters.md) |
+| `features/identity` | 身分、訪客、帳號＋PIN、Discord、多角色與頭像 | F1、F2.5 | `OS-3`、`OS-37` | [identity](identity.md) | [identity-session](../flows/identity-session.md)、[characters](../flows/characters.md) |
 | `features/party` | 大廳房間、快速加入、建房與空位、申請審核、房內操作、我的隊伍、個人行事曆 | F3、F4.6 | `OS-1`、`OS-2`、`OS-4`～`OS-11`、`OS-22`、`OS-35` | [party](party.md) | [party-join](../flows/party-join.md)、[party-room](../flows/party-room.md)、[personal-calendar](../flows/personal-calendar.md) |
 | `features/guild` | 公會、入會、成員職務、公告、公會隊伍與行事曆、BOSS 配對 | F4 | `OS-14`～`OS-16`、`OS-18`～`OS-20`、`OS-37` | [guild](guild.md) | [guild](../flows/guild.md)、[guild-matching](../flows/guild-matching.md) |
 | `features/messaging` | 大廳／隊伍／公會聊天、私訊、右欄聊天容器、站內通知 | F2、F3、F4、F5 | `OS-12`、`OS-13`、`OS-17`、`OS-23`、`OS-24` | [messaging](messaging.md) | [chat](../flows/chat.md)、[direct-messages](../flows/direct-messages.md)、[notifications](../flows/notifications.md) |

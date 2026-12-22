@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Settings } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from './button';
 import { useOnline } from './connectivity';
@@ -21,15 +21,14 @@ export function ThemeSettings() {
     <>
       <Button
         variant="ghost"
-        className="theme-trigger size-11"
-        aria-label="設定"
+        className="w-14.5 enabled:text-action"
         aria-haspopup="dialog"
         onClick={(event) => {
           event.currentTarget.focus({ preventScroll: true });
           setOpen(true);
         }}
       >
-        <Settings size={20} />
+        設定
       </Button>
       {open && (
         <SettingsDialog
@@ -42,7 +41,7 @@ export function ThemeSettings() {
   );
 }
 
-function SettingsDialog({ onClose }: { onClose: () => void }) {
+export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const online = useOnline();
   const [preview, setPreview] = useState<Theme | null>(null);
   const saved = useRef<Theme>('default');
@@ -116,7 +115,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         </fieldset>
       ) : (
         <>
-          <h3 className="mb-3 text-sm font-bold text-accent">偏好</h3>
+          <h3 className="mb-3 text-sm leading-5 font-bold text-accent">偏好</h3>
           <Button
             variant="secondary"
             className="w-full"

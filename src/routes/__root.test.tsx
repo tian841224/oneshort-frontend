@@ -53,7 +53,7 @@ it('公開大廳讀取目前身分，匿名也可瀏覽，不自動開啟視窗�
   const login = header.getByRole('button', { name: '登入' });
   expect(login.getAttribute('aria-haspopup')).toBe('dialog');
   fireEvent.click(login);
-  expect(screen.getByRole('dialog', { name: '選擇加入方式' })).toBeTruthy();
+  expect(screen.getByRole('dialog', { name: '快速登入' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
   expect(document.activeElement).toBe(login);
   expect(router.state.location.href).toBe('/');

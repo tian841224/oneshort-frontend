@@ -99,7 +99,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 | `/guilds` | 探索公會與我的公會（建立公會採原畫面彈窗） | public／member | — |
 | `/guilds/$guildId` | 公會首頁、原地展開公告、成員（含加入時間）、入會審核、公會隊伍、公會行事曆、BOSS 配對（偏好採原畫面彈窗）；右欄切公會聊天 | public／member | `guild:{id}`、`guild:{id}:officers` |
 | `/announcements`、`/bug-reports` | 系統公告、問題回報 | public | `broadcast` |
-| `/auth/login`、`/auth/discord/callback` | 代碼 + PIN 登入或註冊、Discord 回呼 | public | — |
+| `/auth/login`、`/auth/discord/callback` | Discord 登入失敗的返回頁與回呼，站內帳號登入、註冊在原頁開啟視窗 | public | — |
 | `/admin/*` | 公告、跑馬燈、封禁、全站隊伍與公會、回報、統計 | admin | — |
 
 ## Documents
@@ -125,7 +125,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [私訊與線上成員](flows/direct-messages.md)：一對一私訊的發起、右欄切換、離開狀態，以及線上成員搜尋與私訊入口的流程與業務規則；改私訊或線上成員功能前先讀（covers: src/features/messaging/, src/features/stats/）
 - [公會 BOSS 配對與公會行事曆](flows/guild-matching.md)：公會 BOSS 設定、成員配對偏好、幹部試算與確認生成，以及公會行事曆的流程與業務規則；改公會配對或行事曆前先讀（covers: src/features/guild/）
 - [公會與入會](flows/guild.md)：公會探索、建立、入會審核、成員職務、公會公告、即時權限收回與公會圖示的流程與業務規則；改公會功能前先讀（covers: src/features/guild/）
-- [訪客、登入與 session](flows/identity-session.md)：延遲建立訪客、代碼＋PIN 與 Discord 登入、session 異動、401／403 與退出訪客身分的流程與業務規則；改登入或身分流程前先讀（covers: src/features/identity/, src/shared/api/）
+- [訪客、登入與 session](flows/identity-session.md)：延遲建立訪客、帳號＋PIN 與 Discord 登入、session 異動、401／403 與退出訪客身分的流程與業務規則；改登入或身分流程前先讀（covers: src/features/identity/, src/shared/api/）
 - [站內通知](flows/notifications.md)：站內通知列表、已讀、刪除與未讀徽章的流程與業務規則；改通知中心前先讀（covers: src/features/messaging/）
 - [大廳找房與加入隊伍](flows/party-join.md)：大廳找房、篩選、預覽、跨房快速加入、密碼驗證、看房與申請加入的流程與業務規則；改大廳或加入隊伍流程前先讀（covers: src/features/party/）
 - [建房與房內管理](flows/party-room.md)：建房、編輯房間、席位條件、單席招募開關、成員操作、整隊編輯衝突、閒置提醒與關團的流程與業務規則；改建房或隊伍房內操作前先讀（covers: src/features/party/）

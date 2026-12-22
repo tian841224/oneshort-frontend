@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-21）**　F0 已完成 10／10 項。F0.5 已驗收 Demo 公開存取與分支專屬設定。正式部署驗收與移除過渡設定排在 F6.3。F1.1 已完成訪客建角、分頁間的身分同步與手機、桌機畫面驗收。下一項為 F1.2 快速登入與註冊。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
+**目前狀態（2026-12-22）**　F0 已完成 10／10 項。F0.5 已驗收 Demo 公開存取與分支專屬設定。正式部署驗收與移除過渡設定排在 F6.3。F1.1 已完成訪客建角、分頁間的身分同步與手機、桌機畫面驗收。F1.2 已同步 [OS-43 的合併契約](../src/contract/source.json)，帳號登入、註冊、訪客原地升級與首次建角已通過本機驗收，待 PR 檢查與合併。下一項為 F1.3 Discord 登入與回呼、退出訪客與登出。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
 
 ## 使用規則
 
@@ -41,8 +41,8 @@
 - [x] F0.7 CI 與資安檢查：`check` 執行 `pnpm check`，`e2e` 依 `source.json` 取出後端，以 HTTPS 跑三種裝置。保留原有資安掃描與 Dependabot。已依[測試規範](conventions/testing.md)將九項檢查設為 `develop` 必要檢查，全數通過並確認規則生效後，已設定 `AUTOFIX_ENABLED=true`。
 - [x] F0.8 專案 skill：`local`、`finish-task`、`open-pr` 已於 F0.0 建立於 `.agents/skills/`（`youtrack-sync` 先前已建立）
 - [x] F0.9 契約與後端行為核對完成。F0.7 已同步契約並修正錯誤碼與冪等鍵測試，本次確認現有呼叫端相容。
-  - `OS-40`、`OS-41` 已核對[席位條件、大廳篩選](flows/party-join.md)。`OS-42` 已核對[頭像](flows/characters.md)與[公會圖示](flows/guild.md)的圖片驗證、預覽及公開代理。
-  - 已核對[登入、PIN 與 session](conventions/backend-contract.md)。登出、更新 PIN、建立測試 session 不帶冪等鍵。只有 `/me` 的角色改用 `IdentityMeCurrentCharacter`，Discord 登入保留 `IdentityMeCharacter`。`party.status_changed` 只保留即時事件。
+  - `OS-40`、`OS-41` 已核對[席位條件、大廳篩選](flows/party-join.md)。`OS-42` 已核對[頭像](flows/characters.md)與[公會圖示](flows/guild.md)的舊版圖片契約。現行契約已改為上傳圖檔並依版本讀取。
+  - 已核對[登入、PIN 與 session](conventions/backend-contract.md)。登出、更新 PIN、建立測試 session 不帶冪等鍵。`/me` 的角色使用 `IdentityMeCurrentCharacter`，快速登入與 Discord 登入使用 `IdentityCharacterItem`，三者皆允許 `null`。`party.status_changed` 只保留即時事件。
   - 已核對[預約改立即開始、整隊編輯招募權限](flows/party-room.md)及[快速加入最多嘗試前 10 間](flows/party-join.md)。
   - 契約已移除帳號合併預覽與 `POST /me/account-merges`，已區分[兩種 Discord 綁定衝突](flows/identity-session.md)。
   - 已核對[公會描述與公告](flows/guild.md)、[配對偏好上限與紀錄保留](flows/guild-matching.md)、[組隊紀錄](flows/party-room.md)及[公會聊天歷史](flows/chat.md)。
@@ -51,13 +51,14 @@
 
 ## F1 — 身分
 
-**設計前置**：已核對第 282 版的訪客流程，擁有者確認在原頁選擇加入方式並接續建角。代碼＋PIN 登入、結束訪客與角色切換已有畫板（`OS-3`），待核准。Penpot 另須補上代碼＋PIN 註冊、兩種升級的角色確認與玩家代碼、PIN 錯誤倒數、Discord 回呼、會員登出、PIN 更新（第一次設定與輸入舊 PIN 變更兩種，變更後重新登入）、Discord 綁定與解除、沒有目前角色時的引導、401／403 的畫面並核准（見 [conventions/design](conventions/design.md#設計缺口)）。
+**設計前置**　F1.1 曾核對第 282 版訪客流程。F1.2 以 [B4.2 第 14 版補圖](conventions/design.md#f12-角色選單與快速登入) 的 30 組手機、桌機畫面驗收，B15 僅供追溯，B31–B36 只作後續預覽。Discord 登入、回呼、升級、會員登出、多角色管理、PIN 更新、Discord 綁定與解除及 401／403 依[設計缺口](conventions/design.md#設計缺口)補圖並核准。
 
 - [x] F1.1 `/me` 與身分狀態、建立訪客流程（暱稱、職業、等級），第一次需要身分時才建立
   - [x] 建立訪客時驗收[職業主檔](modules/catalog.md)載入失敗與重試。分別模擬跨來源請求失敗、後端回傳 429 且附 `Retry-After`，確認錯誤提示與可重試時點符合[重試規則](conventions/backend-contract.md)。
-- [ ] F1.2 代碼 + PIN 登入與註冊、PIN 錯誤節流的倒數提示
+- [ ] F1.2 頂列文字設定與角色選單、帳號與 PIN 登入、註冊、訪客原地升級、錯誤倒數、首次建角與角色清單（`OS-3`、`OS-43`）
+  - [x] [角色代碼](flows/characters.md)緊接角色名稱，訪客建角免填。登入及註冊均使用 4 至 16 碼的 `account_name` 與 PIN，必填 `intent`。登入後沒有角色就直接開建角，關閉後仍可從「會員」選單再開。
 - [ ] F1.3 Discord 登入與回呼頁、[退出訪客前確認](flows/identity-session.md)、登出
-- [ ] F1.4 角色新增、更新、刪除、切換目前角色、角色頭像（等頭像版本欄位，見「待後端定案才排入」）、PIN 更新（已有 PIN 時須輸入舊 PIN，變更成功後須重新登入）
+- [ ] F1.4 多角色新增、更新、停用、刪除、在選單直接切換並變更主角色、缺碼時補碼、角色頭像（`icon_version`）、設定登入帳號與 PIN、變更 PIN 後重新登入
 - [ ] F1.5 Discord 綁定與解除、已綁定其他帳號或其他 Discord 時的提示
 - [ ] F1.6 全站 401／403 處理
 
@@ -90,7 +91,7 @@
 
 ## F4 — 公會與配對
 
-- [ ] F4.1 公會列表、建立、設定、解散
+- [ ] F4.1 公會列表、建立、設定、解散與公會圖示（`icon_version`）
 - [ ] F4.2 三種入會方式與審核、成員與職務、轉讓、離會
 - [ ] F4.3 公會公告（富文字只開放後端白名單內的格式）、公會聊天（`body_html`）
 - [ ] F4.4 公會隊伍、公會行事曆（抽離共用週曆元件至 `src/shared/ui/`）
@@ -136,6 +137,4 @@ FQ10（CSP `img-src` 只放行後端網域，見 [conventions/security](conventi
 
 ## 待後端定案才排入
 
-- 會員[玩家代碼](flows/characters.md)待同步後端契約。F1.2 快速註冊、F1.3 Discord 升級與 F1.4 角色管理均要支援，F1.1 訪客維持免填。
-- 頭像與公會圖示的版本欄位（`OS-37`）尚未納入契約。F1.4 [頭像](flows/characters.md)與 F4.1 [公會圖示](flows/guild.md)須等後端提供欄位，版本為 `null` 時不發出圖片請求。
 - 攻略（guide）不在本 Roadmap

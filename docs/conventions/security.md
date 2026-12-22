@@ -30,7 +30,7 @@ none
 
 **CSP（內容安全政策）**
 
-- 站台禁止 inline script（`script-src` 不加 `'unsafe-inline'` 與 `'unsafe-eval'`）、`connect-src` 與 `img-src` 只允許後端網域（頭像與公會圖示都由後端代理提供）。
+- 站台禁止 inline script（`script-src` 不加 `'unsafe-inline'` 與 `'unsafe-eval'`）、`connect-src` 與 `img-src` 只允許後端網域（頭像與公會圖示都由後端提供）。
 - 2026-12-18 定案為純靜態 SPA（[decisions/spa-vite-tanstack-router](../decisions/spa-vite-tanstack-router.md)）：建置產物不含框架 inline script，不需動態 nonce，直接於 `vercel.json` 設定靜態 `Content-Security-Policy` 標頭。主題偏好防閃爍初始化改用同源外部靜態腳本（如 `public/theme-init.js`），不寫 inline `<script>`，並以 `try/catch` 與白名單驗證 `localStorage` 值。
 - 政策：`default-src 'self'`；`script-src 'self'`；`style-src 'self'`；`font-src 'self'`；`connect-src 'self'`、後端的 `https://` 與 `wss://` 網域，F6 起加上 Faro 收集端；`img-src 'self'`、後端的 `https://` 網域、`data:`、`blob:`；`object-src 'none'`；`base-uri 'self'`；`form-action 'self'`；`frame-ancestors 'none'`。
 - `style-src` 不加 `'unsafe-inline'`。React 以 `style` 屬性設定的樣式走 CSSOM，不受 CSP 限制；會動態插入 `<style>` 元素的套件（例如 shadcn/ui 帶入的 toast、Drawer 元件）在引入時實測，被擋時改用該套件不插入樣式的設定並把樣式移進建置產生的 CSS，仍不行才寫決策文件評估放寬範圍。
@@ -44,7 +44,7 @@ none
 
 **網址與連結**
 
-- 使用者提供的圖片網址（角色頭像 `avatar_url`、公會圖示 `icon_url`）不直接放進 `<img src>`、`href`、`window.location` 或任何導向：顯示一律走後端代理（`GET /characters/{characterId}/avatar`、`GET /guilds/{guildId}/icon`），預覽走 `POST /media/previews` 並轉成 `blob:` 網址；`<img>` 一律加 `referrerpolicy="no-referrer"`。`img-src` 只放行後端網域，圖床看不到使用者的 IP，誤把使用者網址放進 `<img>` 時也會被瀏覽器擋下（2026-12-20 擁有者決定，原 Roadmap `FQ10`）。
+- 角色頭像與公會圖示上傳本機圖檔，僅將標準 Base64 放在 `icon_base64` 請求欄位，勿寫入網址或日誌。顯示時由後端的 `GET /characters/{characterId}/avatar` 與 `GET /guilds/{guildId}/icon` 取得，使用回應中的版本值組成查詢參數。`<img>` 一律加 `referrerpolicy="no-referrer"`。不將使用者輸入當作圖片網址或導向目標。
 - 網址的搜尋參數是不可信輸入：每個用到搜尋參數的路由以 `validateSearch` 搭配 Valibot schema 驗證，無效值改用預設值，不把未驗證的值傳給 API 或渲染。
 - Markdown 的連結只允許 `http:`、`https:`：react-markdown 的 `urlTransform` 改用只放行這兩種協定的版本（預設會放行 `mailto:` 等其他協定與相對網址）。
 - 開新分頁的外部連結一律加 `rel="noopener noreferrer"`。
@@ -56,7 +56,8 @@ none
 **機密與個資**
 
 - `VITE_*` 會被打包進瀏覽器程式，只放公開網址；任何 token、金鑰都不進前端程式或 Vercel 環境變數。
-- 不把 session、PIN、密碼、Discord 授權碼寫進 `localStorage`、`sessionStorage`、網址或 log；Discord 回呼頁讀完 `code`、`state` 後立刻以 `history.replaceState` 清掉網址參數。
+- 不把 session、PIN、密碼或 Discord 授權碼寫入 `localStorage`、`sessionStorage`、頁面網址或日誌。Discord 回呼頁讀完 `code`、`state` 後立刻以 `history.replaceState` 清掉網址參數。
+- 登入帳號 `account_name` 只用於認證及本人設定。狀態查詢只傳登入帳號並停用快取，不帶 PIN。公開角色資訊只讀遊戲角色代碼 `player_code`，缺碼時只顯示名稱，不可拿登入帳號補值。
 - 跨分頁同步 session 的 `BroadcastChannel` 只傳「session 已變更」的訊號，不傳 token、帳號資料或任何個資；收到的訊息只用來發出 session 的 `changed` 事件（讓 `/me` 失效並重建 WebSocket）。
 - 隊伍密碼、PIN 等輸入欄位使用 `type="password"` 與 `autocomplete` 屬性，不在錯誤訊息或通知中回顯。
 

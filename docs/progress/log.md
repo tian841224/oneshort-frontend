@@ -425,3 +425,13 @@
 - 未完成／已知限制：快速登入、Discord 先顯示尚未開放。私訊的實際操作與對方訪客身分已結束的提示由 F5.2 接入。會員玩家代碼等待後端新版契約。YouTrack 的 OS-3 與 OS-A-1 已同步決議，OS-3 維持 Processing。
 - 做了哪些小型決定：依擁有者確認將 UI-022 三個選項改用視窗，接續 UI-141，詳見[設計規範](../conventions/design.md)。遊戲玩家代碼獨立於登入用的角色代碼，兩種升級均帶入角色資料供確認，詳見[身分流程](../flows/identity-session.md)與[角色管理](../flows/characters.md)。
 - 下一步：F1.1 合併後核對 F1.2 快速登入、註冊與錯誤倒數的設計及契約。
+
+## 2026-12-22 — F1.2 快速登入、註冊與首次建角
+- 分支／PR：`feat/F1.2-quick-login` → `develop`。
+- 完成：從頂列或訪客角色選單在原頁開快速登入視窗。會員先建立帳號，核對身分後沒有角色就直接建角。取消仍保持登入，可在「會員」選單再開。訪客原地升級可確認原角色、修改資料並補角色代碼。註冊遇到帳號占用會保留資料，登入其他帳號前先告知離隊和資料不保留。
+- 驗證：以 [OS-43 合併契約](../../src/contract/source.json) `4f6d451` 執行 `pnpm check`，首頁 JavaScript 經 gzip 後 144,959 位元組。身分模組測試涵蓋身分核對失敗後的手動重試、重開表單後查詢同一帳號、帳號占用、註冊限流及建角回應不完整的情況。本機 HTTPS 後端的 `pnpm test:e2e` 共 39 項通過，涵蓋桌機、Android 與 iPhone。另以獨立瀏覽器驗證相同和不同 PIN 的註冊撞號、主角色切換後重新登入、升級途中訪客失效、最窄寬度與五種主題。三種裝置另驗證建角前後斷線。清單確認新角色後才可按「完成」，來源名單重新排序後仍能接續同一個對象。
+- 畫面：核對 B4.2 第 14 版預設主題的手機（390 × 844）與桌機（1440 × 960）共 60 張畫面，340 組位置與尺寸及 1,302 項樣式相符。B14 依實際回應倒數 900 秒，畫板以 30 秒示意。B15 依修訂契約保留供追溯，B16 使用不同的測試帳號。文字和下拉箭頭由瀏覽器繪製，無裁切或多餘換行。
+- 實作截圖：快速登入（[手機](f1.2/login-mobile.png)、[桌機](f1.2/login-desktop.png)）、會員註冊（[手機](f1.2/register-mobile.png)、[桌機](f1.2/register-desktop.png)）、訪客升級（[手機](f1.2/upgrade-mobile.png)、[桌機](f1.2/upgrade-desktop.png)）、訪客建角（[手機](f1.2/guest-mobile.png)、[桌機](f1.2/guest-desktop.png)）、角色選單（[手機](f1.2/menu-mobile.png)、[桌機](f1.2/menu-desktop.png)）、首次建角（[手機](f1.2/create-mobile.png)、[桌機](f1.2/create-desktop.png)）、角色清單（[手機](f1.2/characters-mobile.png)、[桌機](f1.2/characters-desktop.png)）。
+- 未完成／已知限制：OS-3 與 OS-A-1 依 OS-43 修訂版同步。OS-3 仍在進行，Discord 登入、退出與登出、多角色切換、帳號綁定和即時事件依後續里程碑開放。實際私訊入口由 F5.2 接入。
+- 做了哪些小型決定：依[身分流程](../flows/identity-session.md)統一採用 4 至 16 碼 `account_name`，由 `intent` 區分登入與註冊。依[角色管理](../flows/characters.md)將遊戲的角色代碼顯示在角色名稱旁，登入帳號不公開。比對方式及畫板範圍見[設計規範](../conventions/design.md#f12-角色選單與快速登入)。
+- 下一步：F1.2 的正式 PR 通過 CI 並合併後，依 [Roadmap](../roadmap.md) 核對 F1.3 Discord 登入、回呼、退出與登出所需的設計。

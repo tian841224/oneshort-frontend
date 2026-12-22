@@ -3,13 +3,12 @@ import { Bell, Castle, LayoutGrid, MessagesSquare, Users, WifiOff } from 'lucide
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useOnline } from './connectivity';
 import logo from './oneshort.png';
-import { ThemeSettings } from './theme-settings';
 import './app-shell.css';
 
 export function TopBar({ children }: { children?: ReactNode }) {
   return (
     <header className="site-header">
-      <div className="flex items-center gap-2 text-xl font-bold text-title">
+      <div className="flex items-center gap-2 text-base font-bold text-title min-[360px]:text-xl">
         <img width="34" height="34" src={logo} alt="" />
         OneShort
       </div>
@@ -71,10 +70,7 @@ export function AppShell({
   return (
     <div className="app-shell" data-chat={showChat}>
       <TopBar>
-        <div className="flex min-w-0 items-center gap-2 pl-2">
-          <ThemeSettings />
-          {account}
-        </div>
+        <div className="flex min-w-0 items-center gap-2.5 pl-2">{account}</div>
       </TopBar>
       <Connectivity />
       <div className="workspace">
@@ -94,8 +90,10 @@ export function AppShell({
             </button>
           ))}
         </nav>
-        <main>{children}</main>
-        <aside aria-label="社群">{panel}</aside>
+        <main tabIndex={0}>{children}</main>
+        <aside aria-label="社群" tabIndex={0}>
+          {panel}
+        </aside>
       </div>
     </div>
   );

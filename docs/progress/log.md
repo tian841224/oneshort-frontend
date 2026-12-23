@@ -435,3 +435,13 @@
 - 未完成／已知限制：OS-3 與 OS-A-1 依 OS-43 修訂版同步。OS-3 仍在進行，Discord 登入、退出與登出、多角色切換、帳號綁定和即時事件依後續里程碑開放。實際私訊入口由 F5.2 接入。
 - 做了哪些小型決定：依[身分流程](../flows/identity-session.md)統一採用 4 至 16 碼 `account_name`，由 `intent` 區分登入與註冊。依[角色管理](../flows/characters.md)將遊戲的角色代碼顯示在角色名稱旁，登入帳號不公開。比對方式及畫板範圍見[設計規範](../conventions/design.md#f12-角色選單與快速登入)。
 - 下一步：F1.2 的正式 PR 通過 CI 並合併後，依 [Roadmap](../roadmap.md) 核對 F1.3 Discord 登入、回呼、退出與登出所需的設計。
+
+## 2026-12-23 — F1.3 Discord 登入、會員登出與設定、角色選單改版
+- 分支／PR：`feat/F1.3-discord-login` → `develop`。
+- 完成：快速登入可前往 Discord 授權，返回後依結果回到原頁面、開啟「建立角色」或確認訪客升級資料。失敗時到 `/auth/login` 顯示原因，已是會員時改以「登入失敗」視窗提示。會員可登出，其他分頁同步更新。訪客可在「我的角色」編輯名稱、職業與等級。設定視窗直接列出主題，會員選單列出全部角色。小型視窗統一為最寬 360 px。契約同步到後端 `f3ef5bf`。
+- 驗證：`pnpm check` 通過 520 項測試，首頁 JavaScript 經 gzip 後 148,290 位元組。以固定後端版本和一次性 HTTPS、PostgreSQL、Redis 環境執行 `pnpm test:e2e`，桌機、Android 與 iPhone 各 16 項，共 48 項通過。端對端測試使用後端實際產生的授權網址，以攔截的方式模擬 Discord 返回。
+- 畫面：以定案改版稿核對手機（390 × 844）與桌機（1440 × 960）。會員與訪客選單、我的角色、編輯角色、確認角色資料、提醒與授權過期視窗的外框尺寸一致，登入失敗視窗高 2 px，欄位出現錯誤提示時高約 5 px。
+- 實作截圖：設定（[手機](f1.3/settings-mobile.png)、[桌機](f1.3/settings-desktop.png)）、訪客選單（[手機](f1.3/guest-menu-mobile.png)、[桌機](f1.3/guest-menu-desktop.png)）、我的角色（[手機](f1.3/role-mobile.png)、[桌機](f1.3/role-desktop.png)）、編輯角色（[手機](f1.3/edit-mobile.png)、[桌機](f1.3/edit-desktop.png)）、會員選單（[手機](f1.3/member-menu-mobile.png)、[桌機](f1.3/member-menu-desktop.png)）、Discord 登入前提醒（[手機](f1.3/remind-mobile.png)、[桌機](f1.3/remind-desktop.png)）、回呼頁（[手機](f1.3/callback-mobile.png)、[桌機](f1.3/callback-desktop.png)）、確認角色資料（[手機](f1.3/upgrade-mobile.png)、[桌機](f1.3/upgrade-desktop.png)）、登入失敗（[手機](f1.3/login-failed-mobile.png)、[桌機](f1.3/login-failed-desktop.png)）、會員登入失敗（[手機](f1.3/member-failed-mobile.png)、[桌機](f1.3/member-failed-desktop.png)）。
+- 未完成／已知限制：真正的 Discord 授權須部署到 Demo 後以實際帳號驗收。改版稿尚未同步回 Penpot。切換角色、新增角色、會員編輯角色與綁定 Discord 只有入口，由 F1.4、F1.5 接上功能。選單寬度固定，搭配 8 碼角色代碼時，目前角色的名稱超過三個字會截斷。契約已移除全部管理後台路由，F5.3 開工前須向後端確認。
+- 做了哪些小型決定：依擁有者確認取消單獨退出訪客，並定案授權返回後的處理方式，見[身分流程](../flows/identity-session.md)。訪客編輯角色由 F1.4 提前，見[角色管理](../flows/characters.md)。`returnTo` 以純函式驗證，暫不安裝 Valibot，見[技術棧](../conventions/tech-stack.md)。畫面範圍見[設計規範](../conventions/design.md#f13-設定我的角色與-discord-登入)。
+- 下一步：F1.3 合併並部署到 Demo 後驗收 Discord 授權，接著核對 F1.4 多角色管理的設計。

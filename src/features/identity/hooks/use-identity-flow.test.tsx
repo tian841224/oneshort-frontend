@@ -704,7 +704,7 @@ it.each([
     act(() => {
       void result.current.me.refetch();
       if (actor.account.kind === 'GUEST') result.current.openMembership();
-      else result.current.openCharacters();
+      else result.current.openFirstCharacter();
     });
     expect(result.current.step).toBe('checking');
     gate.resolve(HttpResponse.json(next));
@@ -896,7 +896,7 @@ it('會員首隻角色建立成功時身分查詢已限流，倒數結束後仍�
     expect(result.current.me.data).toEqual(member);
   });
   act(() => {
-    result.current.openCharacters();
+    result.current.openFirstCharacter();
   });
   const finish = result.current.beginCharacter();
   expect(finish).toBeDefined();

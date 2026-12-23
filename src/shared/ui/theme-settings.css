@@ -4,10 +4,6 @@
   background: var(--nav);
 }
 
-.theme-choice[data-checked='false'] svg {
-  color: var(--muted);
-}
-
 .theme-choice[data-checked='true'] {
   color: var(--accent);
   border-color: var(--primary);
@@ -20,11 +16,12 @@
 }
 
 .theme-choice [data-palette] {
-  --offset: calc(var(--spacing) * 6.5);
+  --offset: calc(var(--spacing) * 7);
   flex: none;
   width: calc(var(--spacing) * 5);
   aspect-ratio: 1;
-  margin-inline: auto calc(var(--offset) + var(--spacing) * 6);
+  /* 右側的色點之外再留勾選圖示的寬度，選取與否色點都不移位。 */
+  margin-right: calc(var(--offset) + var(--spacing) * 9);
   border-radius: 50%;
   background: var(--swatch-center);
   box-shadow:

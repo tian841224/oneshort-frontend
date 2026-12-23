@@ -1,6 +1,6 @@
 import { useForm, useWatch } from 'react-hook-form';
 import type { components } from '../../../contract/openapi.gen';
-import { errorMessage } from '../../../shared/api';
+import { ApiError, errorMessage } from '../../../shared/api';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useJobClasses } from '../../catalog';
 import { guestCopy } from '../copy';
@@ -39,7 +39,18 @@ export function useProfileFields(enabled = true, initial?: Profile | null) {
       jobs.isSuccess && isValid && isGuestJob(selected, jobs.data) && !Object.keys(errors).length,
     getValues,
     handleSubmit,
-    setError,
+    /** 把後端指出的欄位錯誤標在表單上，回傳是否有標到欄位。 */
+    report(error: unknown) {
+      if (!(error instanceof ApiError)) return false;
+      let matched = false;
+      for (const { field, message } of error.errors) {
+        if (field === 'name' || field === 'level' || field === 'job_class_id') {
+          setError(field, { type: 'server', message: message ?? errorMessage(error) });
+          matched = true;
+        }
+      }
+      return matched;
+    },
     jobSeconds,
     fields: {
       name: register('name', { validate: (name) => isGuestName(name) || guestCopy.invalidName }),

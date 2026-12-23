@@ -6,6 +6,8 @@ import { ERROR_MESSAGES, UNKNOWN_ERROR_MESSAGE } from '../../../shared/i18n/erro
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useQuickAuth } from '../queries';
 import { isPin, loginAccount } from '../rules';
+import { discordCopy } from '../copy';
+import { discordFailure, useDiscordRedirect } from './use-discord-redirect';
 import type { useIdentityFlow } from './use-identity-flow';
 import { useMemberFields } from './use-member-fields';
 import { useRetrySeconds } from './use-retry-seconds';
@@ -26,11 +28,12 @@ function errorField(error: ApiError) {
 }
 
 export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
-  const [intent, setIntent] = useState<Intent>('login');
-  const [confirming, setConfirming] = useState(false);
+  const [intent, setIntent] = useState<Intent>(flow.intent);
+  const [confirming, setConfirming] = useState<'login' | 'discord' | null>(null);
   const [editingRole, setEditingRole] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [sendingForm, setSendingForm] = useState(false);
   const [failure, setFailure] = useState<string>();
+  const [notice, setNotice] = useState(flow.notice);
   const [throttled, setThrottled] = useState(false);
   const sending = useRef(false);
   const lookup = useRef<{ scope: string } | null>(null);
@@ -41,6 +44,8 @@ export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
     };
   }, []);
   const online = useOnline();
+  const discord = useDiscordRedirect();
+  const busy = sendingForm || discord.leaving;
   const registering = intent === 'register';
   const upgrading = registering && Boolean(flow.guest);
   const role = useMemberFields(editingRole, flow.guest?.character);
@@ -61,13 +66,9 @@ export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
     defaultValues: { account_name: '', pin: '' },
   });
   const values = useWatch({ control });
-  const ready =
-    online &&
-    flow.me.isSuccess &&
-    flow.me.fetchStatus === 'idle' &&
-    !busy &&
-    !auth.pending &&
-    !seconds;
+  const available = online && flow.me.isSuccess && flow.me.fetchStatus === 'idle' && !busy;
+  const ready = available && !auth.pending && !seconds;
+  const canUseDiscord = available && !discord.seconds;
   const canSubmit =
     ready &&
     !errors.account_name &&
@@ -123,8 +124,9 @@ export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
     const character = editingRole ? role.read() : undefined;
     if (!accountName || !isPin(pin) || (editingRole && !character)) return;
     sending.current = true;
-    setBusy(true);
+    setSendingForm(true);
     setFailure(undefined);
+    setNotice(undefined);
     try {
       if (registering && !editingRole && !(await checkAccount(accountName))) return;
       if (!navigator.onLine) return;
@@ -133,7 +135,7 @@ export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
         return;
       }
       if (!registering && flow.guest && !confirming) {
-        setConfirming(true);
+        setConfirming('login');
         return;
       }
       // 確認與查詢期間可能已換人，寫入前再比對來源身分。
@@ -144,12 +146,32 @@ export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
         finish(result);
       } catch (error) {
         finish();
-        setConfirming(false);
+        setConfirming(null);
         report(error);
       }
     } finally {
       sending.current = false;
-      setBusy(false);
+      setSendingForm(false);
+    }
+  }
+
+  async function openDiscord() {
+    // 身分未確認時無法判斷是否為訪客，不能略過離開隊伍的提醒。
+    if (!canUseDiscord || sending.current || !flow.sourceConfirmed()) return;
+    if (flow.guest && !confirming) {
+      setConfirming('discord');
+      return;
+    }
+    sending.current = true;
+    setNotice(undefined);
+    setFailure(undefined);
+    try {
+      await discord.redirect(flow.returnTo, flow.sourceConfirmed);
+    } catch (error) {
+      setConfirming(null);
+      setNotice(discordCopy[discordFailure(error)]);
+    } finally {
+      sending.current = false;
     }
   }
 
@@ -174,9 +196,18 @@ export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
     role,
     online,
     failure,
+    notice,
     busy,
-    canSubmit,
-    seconds: Math.max(seconds, editingRole ? role.profile.jobSeconds : 0),
+    canUseDiscord,
+    discordSeconds: discord.seconds,
+    openDiscord: () => {
+      void openDiscord();
+    },
+    canSubmit: confirming === 'discord' ? canUseDiscord : canSubmit,
+    seconds:
+      confirming === 'discord'
+        ? discord.seconds
+        : Math.max(seconds, editingRole ? role.profile.jobSeconds : 0),
     enterGuest: () => {
       if (sending.current) return;
       lookup.current = null;
@@ -190,12 +221,12 @@ export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
     cancel: () => {
       if (sending.current) return;
       lookup.current = null;
-      if (confirming) setConfirming(false);
+      if (confirming) setConfirming(null);
       else flow.cancel();
     },
     submit: (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
-      void submit();
+      void (confirming === 'discord' ? openDiscord() : submit());
     },
     fields: {
       accountName: {

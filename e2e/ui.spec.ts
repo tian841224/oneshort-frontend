@@ -11,11 +11,10 @@ test.beforeEach(watchPolicy);
 
 async function openTheme(page: Page) {
   await page.getByRole('button', { name: '設定' }).click();
-  await page.getByRole('button', { name: '主題' }).click();
-  const dialog = page.getByRole('dialog', { name: '主題' });
+  const dialog = page.getByRole('dialog', { name: '設定' });
   await expect(dialog).toBeVisible();
   const viewport = page.viewportSize();
-  expect((await dialog.boundingBox())?.width).toBe(Math.min(520, (viewport?.width ?? 0) - 32));
+  expect((await dialog.boundingBox())?.width).toBe(Math.min(360, (viewport?.width ?? 0) - 32));
 }
 
 test('@smoke @catalog 匿名跨來源讀取職業、地圖與副本／BOSS 主檔', async ({ page }) => {

@@ -1,10 +1,11 @@
+import { X } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import './dialog.css';
 
 interface ResponsiveDialogProps {
   open: boolean;
   onClose: () => void;
-  mode: 'drawer' | 'sheet' | 'settings' | 'compact' | 'identity';
+  mode: 'drawer' | 'sheet' | 'compact';
   busy?: boolean;
   title: string;
   subtitle?: string | undefined;
@@ -102,7 +103,7 @@ export function ResponsiveDialog({
           </h2>
           {subtitle && <span aria-live="polite">{subtitle}</span>}
           <button type="button" aria-label="關閉" disabled={busy} onClick={onClose}>
-            ×
+            <X aria-hidden="true" size={24} strokeWidth={1.8} />
           </button>
         </div>
         <div className="dialog-content" ref={content}>

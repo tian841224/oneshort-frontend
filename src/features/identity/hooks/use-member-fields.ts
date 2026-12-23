@@ -47,14 +47,10 @@ export function useMemberFields(
         setError('player_code', { type: 'server', message: errorMessage(error) });
         return true;
       }
-      let matched = false;
+      let matched = profile.report(error);
       for (const { field, message } of error.errors) {
-        const issue = { type: 'server', message: message ?? errorMessage(error) };
-        if (field === 'name' || field === 'level' || field === 'job_class_id') {
-          profile.setError(field, issue);
-          matched = true;
-        } else if (field === 'player_code') {
-          setError(field, issue);
+        if (field === 'player_code') {
+          setError(field, { type: 'server', message: message ?? errorMessage(error) });
           matched = true;
         }
       }

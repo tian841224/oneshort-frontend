@@ -32,10 +32,18 @@ interface Prompt {
     | 'awaiting'
     | 'confirming'
     | 'unconfirmed'
-    | 'changed';
+    | 'changed'
+    | 'rejected';
   entry: Entry;
   source: string | null;
   resume?: Resume | undefined;
+  intent?: QuickIntent;
+  returnTo?: string | undefined;
+  notice?: string | undefined;
+  /** 核對後確認是訪客時仍開啟登入，不當成已有可用的身分。 */
+  allowGuest?: boolean;
+  /** 已是會員時不開登入表單，只顯示 notice。 */
+  notifyMember?: boolean;
   createdCharacter?: boolean;
   guest?: ReturnType<typeof guestProfile>;
   expected?: Actor | null | undefined;
@@ -119,11 +127,18 @@ export function useIdentityFlow() {
         return;
       }
       if (step === 'checking' && !ready) return;
-      if (step === 'checking' && !current) {
-        setPrompt({ ...pending, step: entry });
+      if (
+        step === 'checking' &&
+        (!current || (pending.allowGuest && current.account.kind === 'GUEST'))
+      ) {
+        setPrompt({ ...pending, step: entry, ...(current && { guest: guestProfile(current) }) });
         return;
       }
-      if (step === 'changed') return;
+      if (step === 'checking' && pending.notifyMember) {
+        setPrompt({ ...pending, step: 'rejected' });
+        return;
+      }
+      if (step === 'changed' || step === 'rejected') return;
       // 核對失敗後，其他分頁的登入或重新聚焦只能更新目前身分。原操作須由使用者明確重試。
       if (step === 'unconfirmed') {
         if (current && (!expected || !sameActor(expected, current)))
@@ -192,11 +207,16 @@ export function useIdentityFlow() {
     return readMeState().limited ? 'unconfirmed' : 'confirming';
   }
 
+  /** 目前身分仍與開啟表單時相同。讀取中或讀取失敗都不算。 */
+  function sourceConfirmed() {
+    const { data, ready } = readMeState();
+    return ready && data !== undefined && sameActor(prompt?.guest ?? null, data);
+  }
+
   function beginWrite(action: 'guest' | QuickIntent) {
     const step = action === 'guest' ? 'guest' : 'quick';
     if (prompt?.step !== step || active.current !== prompt || writing.current) return;
-    const { data, ready } = readMeState();
-    if (!ready || data === undefined || !sameActor(prompt.guest ?? null, data)) return;
+    if (!sourceConfirmed()) return;
     const attempt: WriteAttempt = {
       kind: step === 'guest' ? 'GUEST' : 'MEMBER',
     };
@@ -296,25 +316,50 @@ export function useIdentityFlow() {
       readMeState().ready
         ? me.data
         : undefined,
-    createdCharacter: prompt?.createdCharacter === true,
+    intent: prompt?.intent ?? 'login',
+    returnTo: prompt?.returnTo,
+    notice: prompt?.notice,
+    sourceConfirmed,
     confirmingMember: prompt?.expected?.account.kind === 'MEMBER',
     request,
-    openMembership: () => {
+    openMembership: (intent: QuickIntent = 'login') => {
       if (me.data?.account.kind !== 'GUEST') return;
       request((current) => {
-        setPrompt({ step: 'quick', entry: 'quick', source: null, guest: guestProfile(current) });
+        setPrompt({
+          step: 'quick',
+          entry: 'quick',
+          source: null,
+          intent,
+          guest: guestProfile(current),
+        });
       });
+    },
+    /** 供登入頁使用。身分尚未確認時先核對，確認不是會員後才開啟登入。 */
+    openLogin: (options: Pick<Prompt, 'source' | 'returnTo' | 'notice' | 'notifyMember'>) => {
+      if (active.current) return;
+      const { data, ready } = readMeState();
+      const next: Prompt = { ...options, entry: 'quick', allowGuest: true, step: 'checking' };
+      if (!ready || data === undefined) setPrompt(next);
+      else if (data?.account.kind !== 'MEMBER')
+        setPrompt({ ...next, step: 'quick', ...(data && { guest: guestProfile(data) }) });
+      else if (options.notifyMember) setPrompt({ ...next, step: 'rejected' });
+    },
+    /** 登入已由其他頁面完成。重讀身分核對後才結束，新會員接著建立角色。 */
+    completeLogin: (actor: Actor) => {
+      setPrompt({ step: 'awaiting', entry: 'quick', source: null, expected: identify(actor) });
+      notifySessionChanged();
     },
     chooseGuest: () => {
       if (prompt?.step === 'quick' && !prompt.guest && active.current === prompt) {
         setPrompt({ ...prompt, step: 'guest' });
       }
     },
-    openCharacters: () => {
+    openFirstCharacter: () => {
       if (me.data?.account.kind !== 'MEMBER') return;
       request((current) => {
+        if (current.character) return;
         setPrompt({
-          step: current.character ? 'characters' : 'create',
+          step: 'create',
           entry: 'quick',
           source: null,
           expected: identify(current),

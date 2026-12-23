@@ -78,9 +78,12 @@ async function setup(me: typeof member = member, withShell = false) {
   const trigger = await screen.findByRole('button', { name: me.character ? /星野凜/ : '會員' });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(list).not.toHaveBeenCalled();
-  fireEvent.click(trigger);
+  if (!me.character) fireEvent.click(trigger);
   return { current, create, list, patch, client };
 }
+
+const trigger = () => button(/^會員/);
+const current = () => screen.queryByRole('button', { name: /星野凜.*目前$/ });
 
 async function fillFirst() {
   fireEvent.click(button('建立角色'));
@@ -170,7 +173,7 @@ it('角色代碼重複保留表單，修正後換一把冪等鍵；網路錯誤�
   expect(create.mock.calls[2]?.[0]).toMatchObject({ player_code: 'ABC1234' });
 });
 
-it('在會員選單開啟角色清單可重試讀取，無代碼角色只顯示名稱', async () => {
+it('會員選單的角色讀取失敗可重試，無代碼角色只顯示名稱', async () => {
   const { list, create } = await setup(assigned);
   list
     .mockImplementationOnce(() => problem(403, 'ACCESS_MEMBER_REQUIRED'))
@@ -189,13 +192,14 @@ it('在會員選單開啟角色清單可重試讀取，無代碼角色只顯示�
         next_cursor: null,
       }),
     );
-  fireEvent.click(button('角色清單'));
+  fireEvent.click(trigger());
+  expect(current()).toBeTruthy();
   await screen.findByRole('alert');
   fireEvent.click(button('重試'));
-  const panel = within(screen.getByRole('dialog', { name: '角色清單' }));
-  await panel.findByText('雨音');
-  expect(panel.getAllByText(/^#/)).toHaveLength(1);
-  expect(panel.queryByRole('button', { name: '建立角色' })).toBeNull();
+  const other = await screen.findByRole('button', { name: /雨音.*切換$/ });
+  expect(other.textContent).not.toContain('#');
+  expect(current()?.textContent).toContain('#AB123456');
+  expect(screen.queryByRole('button', { name: '建立角色' })).toBeNull();
   expect(list).toHaveBeenCalledTimes(2);
   expect(create).not.toHaveBeenCalled();
 });
@@ -291,8 +295,8 @@ it('前次建角已成功但回應遺失，重讀後關閉視窗不能再建第�
     expect(list).toHaveBeenCalledOnce();
   });
   fireEvent.click(button('關閉'));
-  fireEvent.click(button(/星野凜/));
-  expect(button('角色清單')).toBeTruthy();
+  fireEvent.click(trigger());
+  expect(current()).toBeTruthy();
   expect(screen.queryByRole('button', { name: '建立角色' })).toBeNull();
   expect(create).toHaveBeenCalledOnce();
 });
@@ -511,31 +515,34 @@ it('建角限流從收到回應起算，重新開啟也不會提前送出', asyn
   }
 });
 
-it('角色清單載入後若沒有資料，顯示空狀態並可返回', async () => {
+it('會員選單讀取角色期間先列出目前角色，沒有其他角色時不留提示', async () => {
   const { list } = await setup(assigned);
   const response = pendingResponse();
   list.mockImplementationOnce(() => response.promise);
-  fireEvent.click(button('角色清單'));
+  fireEvent.click(trigger());
+  expect(current()).toBeTruthy();
   expect(screen.getByText('正在載入角色…')).toBeTruthy();
-  response.resolve(HttpResponse.json({ items: [], next_cursor: null }));
-  await screen.findByText('尚未建立角色');
-  expect(screen.queryByRole('list')).toBeNull();
-  fireEvent.click(button('完成'));
+  response.resolve(HttpResponse.json({ items: [role], next_cursor: null }));
+  await waitFor(() => {
+    expect(screen.queryByText('正在載入角色…')).toBeNull();
+  });
+  expect(current()).toBeTruthy();
+  expect(screen.queryByText('切換')).toBeNull();
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('清單限流期間重開不再送出查詢，倒數到期後可手動重試', async () => {
+it('角色讀取限流期間重開選單不再送出查詢，倒數到期後可手動重試', async () => {
   const { list } = await setup(assigned);
   list.mockImplementationOnce(limited);
   vi.useFakeTimers();
   try {
-    fireEvent.click(button('角色清單'));
+    fireEvent.click(trigger());
     await advance(100);
     expect(button('3 秒後可重試').disabled).toBe(true);
-    fireEvent.click(button('關閉'));
+    fireEvent.click(trigger());
+    expect(current()).toBeNull();
     await advance(1000);
-    fireEvent.click(button(/星野凜/));
-    fireEvent.click(button('角色清單'));
+    fireEvent.click(trigger());
     await advance(100);
     expect(list).toHaveBeenCalledOnce();
     expect(button('2 秒後可重試').disabled).toBe(true);
@@ -544,7 +551,8 @@ it('清單限流期間重開不再送出查詢，倒數到期後可手動重試'
     expect(list).toHaveBeenCalledOnce();
     fireEvent.click(button('重試'));
     await advance(100);
-    expect(screen.getByText('主角色')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /重試/ })).toBeNull();
+    expect(current()).toBeTruthy();
     expect(list).toHaveBeenCalledTimes(2);
   } finally {
     vi.useRealTimers();
@@ -615,13 +623,13 @@ it.each(['換人', '同一會員'])(
   },
 );
 
-it('收到身分通知後，即使清單仍在畫面上也不能重試查詢', async () => {
-  const { list, current } = await setup(assigned);
+it('收到身分通知後，即使角色選單仍開著也不能重試查詢，核對後收合', async () => {
+  const { list, current: read } = await setup(assigned);
   list.mockImplementationOnce(() => problem(403, 'ACCESS_MEMBER_REQUIRED'));
-  fireEvent.click(button('角色清單'));
+  fireEvent.click(trigger());
   await screen.findByRole('alert');
   const retry = button('重試');
-  current.mockImplementationOnce(() =>
+  read.mockImplementationOnce(() =>
     HttpResponse.json({
       ...assigned,
       account: { ...assigned.account, id: otherAccount.account.id },
@@ -634,7 +642,8 @@ it('收到身分通知後，即使清單仍在畫面上也不能重試查詢', a
     await advance(50);
     expect(list).toHaveBeenCalledOnce();
     await advance(150);
-    expect(screen.getByRole('dialog', { name: '身分已變更' })).toBeTruthy();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(current()).toBeNull();
     expect(list).toHaveBeenCalledOnce();
   } finally {
     await advance(150);
@@ -642,15 +651,15 @@ it('收到身分通知後，即使清單仍在畫面上也不能重試查詢', a
   }
 });
 
-it('角色清單回應先於換人核對抵達，不能呈現或保留這批角色', async () => {
-  const { client, list, current } = await setup(assigned);
+it('角色回應先於換人核對抵達，不能呈現或保留這批角色', async () => {
+  const { client, list, current: read } = await setup(assigned);
   const gate = pendingResponse();
   list.mockImplementationOnce(() => gate.promise);
-  fireEvent.click(button('角色清單'));
+  fireEvent.click(trigger());
   await waitFor(() => {
     expect(list).toHaveBeenCalledOnce();
   });
-  current.mockImplementationOnce(() =>
+  read.mockImplementationOnce(() =>
     HttpResponse.json({
       ...assigned,
       account: { ...assigned.account, id: otherAccount.account.id },
@@ -660,13 +669,16 @@ it('角色清單回應先於換人核對抵達，不能呈現或保留這批角�
   try {
     notifySessionChanged();
     gate.resolve(
-      HttpResponse.json({ items: [{ ...role, name: '另一位會員' }], next_cursor: null }),
+      HttpResponse.json({
+        items: [{ ...role, id: otherCharacter.character.id, name: '另一位會員' }],
+        next_cursor: null,
+      }),
     );
     await advance(50);
     expect(screen.queryByText(/另一位會員/)).toBeNull();
     expect(client.getQueryData(['identity', 'characters', assigned.account.id])).toBeUndefined();
     await advance(150);
-    expect(screen.getByRole('dialog', { name: '身分已變更' })).toBeTruthy();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
     expect(list).toHaveBeenCalledOnce();
   } finally {
     gate.resolve(HttpResponse.error());
@@ -822,9 +834,10 @@ it.each(['同一會員', '切換會員'])(
 
 it('角色清單在身分變更後不保留原會員的資料', async () => {
   const { client } = await setup(assigned);
-  fireEvent.click(button('角色清單'));
-  await screen.findByText('目前角色');
-  fireEvent.click(button('完成'));
+  fireEvent.click(trigger());
+  await waitFor(() => {
+    expect(client.getQueryData(['identity', 'characters', assigned.account.id])).toEqual([role]);
+  });
   server.use(http.get(base + '/me', () => HttpResponse.json(otherAccount)));
   notifySessionChanged();
   await screen.findByRole('button', { name: /雨音/ });
@@ -835,11 +848,11 @@ it.each(['過期', '其他會員', '同編號訪客', '同一會員'])(
   '未收到廣播而重讀身分時只保留目前會員清單，結果為 %s',
   async (change) => {
     const { client } = await setup(assigned);
-    fireEvent.click(button('角色清單'));
-    await screen.findByText('目前角色');
-    fireEvent.click(button('完成'));
+    fireEvent.click(trigger());
     const key = ['identity', 'characters', assigned.account.id];
-    expect(client.getQueryData(key)).toEqual([role]);
+    await waitFor(() => {
+      expect(client.getQueryData(key)).toEqual([role]);
+    });
     const changed = { ...member, account: { ...member.account, id: otherAccount.account.id } };
     const current = change === '同一會員' ? assigned : change === '其他會員' ? changed : guest;
     server.use(

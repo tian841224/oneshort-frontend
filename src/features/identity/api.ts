@@ -1,5 +1,17 @@
 import type { components } from '../../contract/openapi.gen';
-import { api, ApiError, NetworkError, withoutSessionEvents } from '../../shared/api';
+import {
+  api,
+  ApiError,
+  asBackgroundWrite,
+  NetworkError,
+  withoutSessionEvents,
+} from '../../shared/api';
+
+function isSignedOut(error: unknown) {
+  return (
+    error instanceof ApiError && error.status === 401 && error.code === 'ACCESS_SESSION_REQUIRED'
+  );
+}
 
 export async function getMe(signal: AbortSignal) {
   try {
@@ -7,13 +19,7 @@ export async function getMe(signal: AbortSignal) {
     if (!data) throw new Error('目前身分缺少回應內容');
     return data;
   } catch (error) {
-    if (
-      error instanceof ApiError &&
-      error.status === 401 &&
-      error.code === 'ACCESS_SESSION_REQUIRED'
-    ) {
-      return null;
-    }
+    if (isSignedOut(error)) return null;
     throw error;
   }
 }
@@ -40,10 +46,58 @@ export async function quickLogin(body: components['schemas']['IdentityQuickLogin
   return data;
 }
 
+export async function getDiscordAuthorizeUrl() {
+  const { data } = await api.GET('/auth/discord/authorize', {
+    params: { query: { intent: 'login' } },
+    cache: 'no-store',
+  });
+  if (!data) throw new Error('Discord 授權缺少回應內容');
+  return data.authorize_url;
+}
+
+export async function completeDiscordLogin(query: { code: string; state: string }) {
+  const { data } = await api.GET('/auth/discord/callback', {
+    params: { query },
+    cache: 'no-store',
+  });
+  if (!data) throw new Error('Discord 登入缺少回應內容');
+  return data;
+}
+
+export async function upgradeWithDiscord(
+  body: components['schemas']['IdentityDiscordUpgradeRequest'],
+) {
+  const { data } = await api.POST('/auth/discord/upgrade', { body });
+  if (!data) throw new Error('Discord 升級缺少回應內容');
+  return data;
+}
+
+export async function logout() {
+  try {
+    // 身分已失效等於已登出，只重讀身分，不要求重新登入。
+    await api.POST('/auth/logout', { middleware: [asBackgroundWrite] });
+  } catch (error) {
+    if (!isSignedOut(error)) throw error;
+  }
+}
+
 export async function getCharacters(signal: AbortSignal) {
   const { data } = await api.GET('/me/characters', { signal });
   if (!data) throw new Error('角色清單缺少回應內容');
   return data.items;
+}
+
+export async function updateCharacter(
+  id: string,
+  body: components['schemas']['IdentityUpdateCharacterRequest'],
+  key: string,
+) {
+  const { data } = await api.PATCH('/me/characters/{characterId}', {
+    params: { path: { characterId: id }, header: { 'Idempotency-Key': key } },
+    body,
+  });
+  if (!data) throw new Error('編輯角色缺少回應內容');
+  return data;
 }
 
 export async function createCharacter(

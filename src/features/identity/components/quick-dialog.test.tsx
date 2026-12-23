@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '../../../contract/openapi.gen';
 import { server } from '../../../mocks/server';
 import { createQueryClient, notifySessionChanged } from '../../../shared/api';
@@ -37,7 +37,6 @@ function success(current: typeof member, ended = false) {
     account: {
       id: current.account.id,
       kind: current.account.kind,
-      is_admin: current.account.is_admin,
     },
     character: character && {
       id: character.id,
@@ -264,7 +263,7 @@ it('登入直接呈現兩個替代入口，註冊只填帳號和 PIN，成功後
   );
   post.mockImplementationOnce(() => success(member));
   const panel = screen.getByRole('dialog');
-  expect(action('使用 Discord 登入').disabled).toBe(true);
+  expect(action('使用 Discord 登入').disabled).toBe(false);
   expect(action('訪客登入').disabled).toBe(false);
   fireEvent.keyDown(tab('登入'), { key: 'ArrowRight' });
   expect(tab('註冊').getAttribute('aria-selected')).toBe('true');
@@ -891,4 +890,270 @@ it('訪客升級確認前可以返回修改登入帳號，保留已填資料，�
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(post).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: /訪客.*雨音/ })).toBeTruthy();
+});
+
+function stubDiscord(url = 'https://discord.com/oauth2/authorize?state=abc') {
+  const assign = vi.fn();
+  vi.stubGlobal('location', {
+    href: 'http://localhost:3000/?room=12#chat',
+    origin: 'http://localhost:3000',
+    pathname: '/',
+    search: '?room=12',
+    hash: '#chat',
+    assign,
+  });
+  const authorize = vi.fn((intent: string | null): Response | Promise<Response> => {
+    expect(intent).toBe('login');
+    return HttpResponse.json({ authorize_url: url });
+  });
+  server.use(
+    http.get(base + '/auth/discord/authorize', ({ request }) =>
+      authorize(new URL(request.url).searchParams.get('intent')),
+    ),
+  );
+  return { assign, authorize };
+}
+
+describe('使用 Discord 登入', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+  });
+
+  it('未登入時直接前往 Discord 並記住原頁，離開前不能重按，按上一頁回來可再試', async () => {
+    const { assign, authorize } = stubDiscord();
+    await open();
+    fireEvent.click(action('使用 Discord 登入'));
+    fireEvent.click(action('使用 Discord 登入'));
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledExactlyOnceWith(
+        'https://discord.com/oauth2/authorize?state=abc',
+      );
+    });
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem('oneshort.return-to')).toBe('/?room=12#chat');
+    for (const name of ['使用 Discord 登入', '訪客登入', '取消', '關閉']) {
+      expect(action(name).disabled).toBe(true);
+    }
+    fireEvent(window, new Event('pageshow'));
+    expect(action('使用 Discord 登入').disabled).toBe(false);
+  });
+
+  it('前往 Discord 時若沒有真的離開頁面，稍後恢復操作', async () => {
+    const { assign } = stubDiscord();
+    await open();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      fireEvent.click(action('使用 Discord 登入'));
+      await vi.waitFor(() => {
+        expect(assign).toHaveBeenCalledOnce();
+      });
+      expect(action('取消').disabled).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      for (const name of ['使用 Discord 登入', '訪客登入', '取消', '關閉']) {
+        expect(action(name).disabled).toBe(false);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('按上一頁回來後再次前往 Discord，不會被前一次的逾時提早恢復', async () => {
+    const { assign } = stubDiscord();
+    await open();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      fireEvent.click(action('使用 Discord 登入'));
+      await vi.waitFor(() => {
+        expect(assign).toHaveBeenCalledOnce();
+      });
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      fireEvent(window, new Event('pageshow'));
+      fireEvent.click(action('使用 Discord 登入'));
+      await vi.waitFor(() => {
+        expect(assign).toHaveBeenCalledTimes(2);
+      });
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(action('使用 Discord 登入').disabled).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(action('使用 Discord 登入').disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['還沒按', false],
+    ['正在取得授權網址', true],
+  ])('%s時目前身分變成無法確認，就不前往 Discord', async (_, started) => {
+    const { assign, authorize } = stubDiscord();
+    const { client } = await open();
+    const gate = pendingResponse();
+    authorize.mockImplementationOnce(() => gate.promise);
+    if (started) {
+      fireEvent.click(action('使用 Discord 登入'));
+      await waitFor(() => {
+        expect(authorize).toHaveBeenCalledOnce();
+      });
+    }
+    server.use(http.get(base + '/me', () => problem(429, 'REQUEST_RATE_LIMITED')));
+    notifySessionChanged();
+    await waitFor(() => {
+      expect(client.getQueryState(['identity', 'me'])?.status).toBe('error');
+    });
+    await act(async () => {
+      gate.resolve(HttpResponse.json({ authorize_url: 'https://discord.com/oauth2/authorize' }));
+      await gate.promise;
+    });
+    await waitFor(() => {
+      expect(action('取消').disabled).toBe(false);
+    });
+    expect(action('使用 Discord 登入').disabled).toBe(true);
+    fireEvent.click(action('使用 Discord 登入'));
+    expect(authorize).toHaveBeenCalledTimes(started ? 1 : 0);
+    expect(assign).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('重讀身分期間不能前往 Discord，讀完後恢復', async () => {
+    const { assign, authorize } = stubDiscord();
+    const { client } = await open();
+    const gate = pendingResponse();
+    server.use(http.get(base + '/me', () => gate.promise));
+    act(() => {
+      void client.refetchQueries({ queryKey: ['identity', 'me'] });
+    });
+    await waitFor(() => {
+      expect(action('使用 Discord 登入').disabled).toBe(true);
+    });
+    fireEvent.click(action('使用 Discord 登入'));
+    expect(authorize).not.toHaveBeenCalled();
+    gate.resolve(problem(401, 'ACCESS_SESSION_REQUIRED'));
+    await waitFor(() => {
+      expect(action('使用 Discord 登入').disabled).toBe(false);
+    });
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('取得授權網址時開始重讀身分，就留在原頁，讀完後可再試', async () => {
+    const { assign, authorize } = stubDiscord();
+    const { client } = await open();
+    const address = pendingResponse();
+    const identity = pendingResponse();
+    authorize.mockImplementationOnce(() => address.promise);
+    fireEvent.click(action('使用 Discord 登入'));
+    await waitFor(() => {
+      expect(authorize).toHaveBeenCalledOnce();
+    });
+    server.use(http.get(base + '/me', () => identity.promise));
+    act(() => {
+      void client.refetchQueries({ queryKey: ['identity', 'me'] });
+    });
+    address.resolve(HttpResponse.json({ authorize_url: 'https://discord.com/oauth2/authorize' }));
+    await waitFor(() => {
+      expect(action('取消').disabled).toBe(false);
+    });
+    expect(assign).not.toHaveBeenCalled();
+    identity.resolve(problem(401, 'ACCESS_SESSION_REQUIRED'));
+    await waitFor(() => {
+      expect(action('使用 Discord 登入').disabled).toBe(false);
+    });
+    fireEvent.click(action('使用 Discord 登入'));
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('訪客先看到提醒，取消回到原表單，繼續才前往 Discord', async () => {
+    const { assign, authorize } = stubDiscord();
+    const { post } = await open(true);
+    fill('登入帳號', 'Maple156');
+    fireEvent.click(action('使用 Discord 登入'));
+    expect(screen.getByRole('dialog', { name: '使用 Discord 登入？' })).toBeTruthy();
+    expect(
+      screen.getByText('若登入其他帳號，你會離開目前的隊伍，訪客資料也不會保留。'),
+    ).toBeTruthy();
+    expect(authorize).not.toHaveBeenCalled();
+    fireEvent.click(action('取消'));
+    expect(screen.getByRole('dialog', { name: '快速登入' })).toBeTruthy();
+    expect(field('登入帳號').value).toBe('Maple156');
+    fireEvent.click(action('使用 Discord 登入'));
+    fireEvent.click(action('前往 Discord'));
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledOnce();
+    });
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'Discord 停用',
+      () => problem(503, 'IDENTITY_DISCORD_UNAVAILABLE'),
+      '暫時無法使用，請稍後再試。',
+    ],
+    ['連線中斷', () => HttpResponse.error(), '登入失敗，請再試一次。'],
+    [
+      '授權網址不屬於 Discord',
+      () => HttpResponse.json({ authorize_url: 'https://discord.com.evil.com/' }),
+      '登入失敗，請再試一次。',
+    ],
+  ])('%s時留在原頁顯示原因，再試一次會清掉', async (_, response, message) => {
+    const { assign, authorize } = stubDiscord();
+    authorize.mockImplementationOnce(response);
+    await open();
+    fireEvent.click(action('使用 Discord 登入'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Discord ' + message);
+    expect(assign).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+    fireEvent.click(action('使用 Discord 登入'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('被限流時倒數結束前不能再前往 Discord，仍可用帳號登入', async () => {
+    const { authorize } = stubDiscord();
+    authorize.mockImplementationOnce(() => {
+      const response = problem(429, 'REQUEST_RATE_LIMITED');
+      response.headers.set('Retry-After', '30');
+      return response;
+    });
+    await open();
+    fireEvent.click(action('使用 Discord 登入'));
+    expect(
+      (await screen.findByRole<HTMLButtonElement>('button', { name: /秒後可重試/ })).disabled,
+    ).toBe(true);
+    await credentials();
+    expect(authorize).toHaveBeenCalledOnce();
+  });
+
+  it('取得授權網址期間換了身分，就不離開目前的頁面', async () => {
+    const { assign, authorize } = stubDiscord();
+    const gate = pendingResponse();
+    authorize.mockImplementationOnce(() => gate.promise);
+    await open();
+    fireEvent.click(action('使用 Discord 登入'));
+    await waitFor(() => {
+      expect(authorize).toHaveBeenCalledOnce();
+    });
+    server.use(http.get(base + '/me', () => HttpResponse.json(actualMember)));
+    notifySessionChanged();
+    await screen.findByRole('dialog', { name: '身分已變更' });
+    gate.resolve(
+      HttpResponse.json({ authorize_url: 'https://discord.com/oauth2/authorize?state=abc' }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(assign).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+  });
 });

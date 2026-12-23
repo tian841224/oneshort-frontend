@@ -9,7 +9,7 @@ export const created: components['schemas']['IdentityGuestSessionResponse'] = {
   character: { ...profile, player_code: null, id: '01a23ecd-c633-7065-999b-7083917dde3e' },
 };
 export const guest = {
-  account: { ...created.account, account_name: null, is_admin: false },
+  account: { ...created.account, account_name: null },
   character: {
     ...created.character,
     icon_version: null,

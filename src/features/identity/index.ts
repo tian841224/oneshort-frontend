@@ -1,3 +1,7 @@
+export { DiscordCallback } from './components/discord-callback';
 export { IdentityEntry } from './components/identity-entry';
 export { IdentityProvider, useRequestIdentity } from './components/identity-provider';
+export { LoginPage } from './components/login-page';
+export type { DiscordFailure } from './hooks/use-discord-redirect';
 export { useMe } from './queries';
+export { returnPath } from './rules';

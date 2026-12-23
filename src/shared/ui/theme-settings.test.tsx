@@ -15,7 +15,6 @@ function press(name: string) {
 
 function openThemes() {
   press('設定');
-  press('主題');
 }
 
 it('在頁首同步載入同源的主題腳本', () => {
@@ -25,17 +24,37 @@ it('在頁首同步載入同源的主題腳本', () => {
   ).not.toBeNull();
 });
 
-it('從設定的偏好區切換到主題，保持單一視窗', () => {
+it('開啟設定就能選五款主題，只有選取的主題打勾', () => {
+  document.documentElement.dataset.theme = 'orbis';
   render(<ThemeSettings />);
-  expect(screen.queryByRole('button', { name: '主題' })).toBeNull();
+  expect(screen.queryByRole('radio')).toBeNull();
   press('設定');
-  expect(screen.getByRole('dialog', { name: '設定' })).toBeDefined();
-  expect(screen.getByText('偏好')).toBeDefined();
-  press('主題');
+  const panel = screen.getByRole('dialog', { name: '設定' });
+  expect(screen.getAllByRole('radio').map((option) => option.parentElement?.textContent)).toEqual([
+    '預設',
+    '星夜藍紫',
+    '弓箭手村',
+    '魔法森林',
+    '天空之城',
+  ]);
+  expect(screen.queryByText('偏好')).toBeNull();
+  const marked = Array.from(panel.querySelectorAll('label')).filter((row) =>
+    row.querySelector('svg'),
+  );
+  expect(marked.map((row) => row.textContent)).toEqual(['天空之城']);
+  fireEvent.click(screen.getByRole('radio', { name: '預設' }));
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
-  expect(screen.getByRole('dialog', { name: '主題' })).toBeDefined();
-  expect(screen.getAllByRole('radio')).toHaveLength(5);
-  expect(screen.getByRole('radio', { checked: true, name: '預設' })).toBeDefined();
+  expect(screen.getByRole('dialog', { name: '設定' })).toBe(panel);
+});
+
+it('沒有改選也能儲存並關閉，維持原本的主題', () => {
+  document.documentElement.dataset.theme = 'henesys';
+  render(<ThemeSettings />);
+  openThemes();
+  press('儲存');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.documentElement.dataset.theme).toBe('henesys');
+  expect(localStorage.getItem('oneshort.theme')).toBe('henesys');
 });
 
 it.each([

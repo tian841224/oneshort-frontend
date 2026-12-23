@@ -19,12 +19,17 @@ import {
   useIdempotencyKey,
 } from '../../shared/api';
 import {
+  completeDiscordLogin,
   createCharacter,
   createGuest,
   getCharacters,
+  getDiscordAuthorizeUrl,
   getMe,
   getQuickStatus,
+  logout,
   quickLogin,
+  updateCharacter,
+  upgradeWithDiscord,
 } from './api';
 
 type Me = Awaited<ReturnType<typeof getMe>>;
@@ -36,6 +41,8 @@ const identityKeys = {
   characterRecovery: (account: string) => ['identity', 'character-recovery', account] as const,
   characterRetryAt: () => ['identity', 'character-retry-at'] as const,
   createCharacter: () => ['identity', 'create-character'] as const,
+  discordRetryAt: () => ['identity', 'discord-retry-at'] as const,
+  editRetryAt: () => ['identity', 'edit-retry-at'] as const,
   createGuest: () => ['identity', 'create-guest'] as const,
   guestRetryAt: () => ['identity', 'guest-retry-at'] as const,
   quickStatus: (accountName: string, scope: string) =>
@@ -122,25 +129,82 @@ export function useGuestWriteState() {
   return { retryAt, pending: pending > 0 };
 }
 
-type QuickRequest = Parameters<typeof quickLogin>[0];
-
-export function useQuickAuth() {
-  const client = useQueryClient();
-  const draft = useRef<QuickRequest | null>(null);
-  const retryAt = useRetryAt(identityKeys.quickRetryAt());
-  const statusRetryAt = useRetryAt(identityKeys.statusRetryAt());
+/** PIN、授權碼與角色代碼不放進 mutation variables。離線時直接失敗，不等到重連後才送出。 */
+function useSecretMutation<Body, Result>(
+  send: (body: Body) => Promise<Result>,
+  mutationKey?: readonly string[],
+) {
+  const draft = useRef<Body | null>(null);
   const { mutateAsync, reset } = useMutation({
-    mutationKey: identityKeys.quick(),
+    ...(mutationKey && { mutationKey }),
     gcTime: 0,
-    // 不把 PIN 或角色代碼放進 mutation variables，也不讓離線請求在重連後才送出。
     networkMode: 'always',
     mutationFn: () => {
       const body = draft.current;
       draft.current = null;
-      if (!body) throw new Error('缺少快速登入資料');
-      return quickLogin(body);
+      if (!body) throw new Error('缺少要送出的資料');
+      return send(body);
     },
   });
+  return async (body: Body) => {
+    draft.current = body;
+    try {
+      return await mutateAsync();
+    } finally {
+      draft.current = null;
+      reset();
+    }
+  };
+}
+
+export function useDiscordAuthorize() {
+  const client = useQueryClient();
+  const retryAt = useRetryAt(identityKeys.discordRetryAt());
+  const { mutateAsync } = useMutation({
+    networkMode: 'always',
+    mutationFn: getDiscordAuthorizeUrl,
+    onError: (error) => {
+      rememberLimit(client, identityKeys.discordRetryAt(), error);
+    },
+  });
+  return { authorize: () => mutateAsync(), retryAt };
+}
+
+export function useDiscordCallback() {
+  const client = useQueryClient();
+  const send = useSecretMutation(completeDiscordLogin);
+  return async (body: Parameters<typeof completeDiscordLogin>[0]) => {
+    try {
+      return await send(body);
+    } catch (error) {
+      rememberLimit(client, identityKeys.discordRetryAt(), error);
+      throw error;
+    }
+  };
+}
+
+export function useDiscordUpgrade() {
+  const client = useQueryClient();
+  const retryAt = useRetryAt(identityKeys.discordRetryAt());
+  const send = useSecretMutation(upgradeWithDiscord);
+  const upgrade = async (body: Parameters<typeof upgradeWithDiscord>[0]) => {
+    try {
+      return await send(body);
+    } catch (error) {
+      rememberLimit(client, identityKeys.discordRetryAt(), error);
+      throw error;
+    }
+  };
+  return { upgrade, retryAt };
+}
+
+type QuickRequest = Parameters<typeof quickLogin>[0];
+
+export function useQuickAuth() {
+  const client = useQueryClient();
+  const retryAt = useRetryAt(identityKeys.quickRetryAt());
+  const statusRetryAt = useRetryAt(identityKeys.statusRetryAt());
+  const send = useSecretMutation(quickLogin, identityKeys.quick());
   const pending = useIsMutating({ mutationKey: identityKeys.quick() }) > 0;
   return {
     retryAt,
@@ -159,9 +223,8 @@ export function useQuickAuth() {
       });
     },
     async submit(body: QuickRequest) {
-      draft.current = body;
       try {
-        return await mutateAsync();
+        return await send(body);
       } catch (error) {
         rememberLimit(client, identityKeys.quickRetryAt(), error);
         // 訪客失效後送出升級欄位會被視為格式錯誤，回應不一定有身分異動標頭。
@@ -174,12 +237,14 @@ export function useQuickAuth() {
           notifySessionChanged();
         }
         throw error;
-      } finally {
-        draft.current = null;
-        reset();
       }
     },
   };
+}
+
+/** 成功後由回應標頭通知各分頁重讀身分。失敗時不重讀，保留目前身分與錯誤。 */
+export function useLogout() {
+  return useMutation({ networkMode: 'always', mutationFn: logout });
 }
 
 function confirmedMember(client: QueryClient, account: string) {
@@ -324,6 +389,31 @@ export function useCreateCharacter(account: string) {
         void verifyFirstCharacter(client, account, state.key);
     },
   };
+}
+
+export function useUpdateCharacter(id: string) {
+  const client = useQueryClient();
+  const { key, settle } = useIdempotencyKey();
+  const retryAt = useRetryAt(identityKeys.editRetryAt());
+  const mutation = useMutation({
+    networkMode: 'always',
+    gcTime: 0,
+    mutationFn: (body: Parameters<typeof updateCharacter>[1]) => updateCharacter(id, body, key),
+    onSuccess: ({ name, job_class_id, level, updated_at }) => {
+      // 先寫入儲存結果，畫面不必等重讀。目前角色已換成別的角色時不能覆寫。
+      client.setQueryData<Me>(identityKeys.me(), (me) =>
+        me?.character?.id === id
+          ? { ...me, character: { ...me.character, name, job_class_id, level, updated_at } }
+          : me,
+      );
+      void client.invalidateQueries({ queryKey: identityKeys.me() });
+    },
+    onSettled: (_, error) => {
+      settle(error ?? undefined);
+      rememberLimit(client, identityKeys.editRetryAt(), error);
+    },
+  });
+  return { mutation, retryAt };
 }
 
 export function useRefreshCharacters() {

@@ -42,7 +42,7 @@ doc_type: module
 - 多分頁：cookie 由所有分頁共用，但每個分頁各有自己的 `/me` 快取與 WebSocket。任一分頁偵測到 `X-Oneshort-Session: changed` 時，經 `BroadcastChannel`（頻道名固定，例如 `oneshort-session`）通知其他分頁；收到通知的分頁讓 `/me` 失效並重建 WebSocket。訊息只帶「已變更」，不帶任何資料。
 - 跨來源標頭與 cookie 前提：前後端為同站跨來源（含本機 `localhost:3000` ↔ `localhost:8080`），後端 CORS 須於 `Access-Control-Expose-Headers` 暴露 `X-Oneshort-Session`、`Retry-After` 與 `Idempotent-Replayed`，前端才讀得到這些標頭；cookie 的 `SameSite` 須容許跨子網域與本機跨埠攜帶。
 - 本機 session 驗收使用 HTTPS。API 與 WSS 握手只允許 `https://localhost:3000` 來源。瀏覽器必須能儲存及送出後端核發的 `Secure`、`HttpOnly` cookie，前端不改寫 cookie。
-- 快速登入與 Discord 登入的 `guest_ended` 可為 `null`，有值時只包含是否離隊 `left_party` 與取消申請筆數 `cancelled_applications`。前端依[退出訪客流程](../flows/identity-session.md)在操作前告知影響，不以回應觸發事後提示。
+- 快速登入與 Discord 登入的 `guest_ended` 可為 `null`，有值時只包含是否離隊 `left_party` 與取消申請筆數 `cancelled_applications`。前端依[身分流程](../flows/identity-session.md)在登入其他帳號前告知影響，不以回應觸發事後提示。
 - 不在進站時就建立訪客；第一次需要身分的操作才走「建立訪客或登入」流程。
 - 快速登入與註冊共用 `POST /auth/quick-login`，不帶 `Idempotency-Key`。`intent`、`account_name` 和 `pin` 必填。登入送 `intent=login`，註冊送 `intent=register`。未登入者註冊只建立帳號。只有訪客原地升級附加 `name`、`player_code`、`job_class_id` 與 `level`。只有註冊時使用 `GET /auth/quick-login/status`，查詢參數與回應皆以 `account_name` 表示登入帳號。狀態為 `AVAILABLE` 或 `REQUIRES_PIN`。格式錯誤與帳號占用分別回 `IDENTITY_ACCOUNT_NAME_INVALID`、`IDENTITY_ACCOUNT_NAME_TAKEN`。狀態不保證送出時可用，依後端回應處理。
 - 快速登入和 Discord 登入的 `character` 可為 `null`。登入帳號 `account_name` 僅本人可透過 `GET /me` 讀取，不用於角色顯示。角色名稱搭配遊戲角色代碼 `player_code`，沒有代碼則只顯示名稱。

@@ -1,7 +1,7 @@
 import { useId, useEffect, useRef, type ReactNode } from 'react';
 import { Button } from '../../../shared/ui/button';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
-import { guestCopy, identityCopy, quickCopy as copy } from '../copy';
+import { discordCopy, guestCopy, identityCopy, quickCopy as copy } from '../copy';
 import type { useIdentityFlow } from '../hooks/use-identity-flow';
 import { useGuestForm } from '../hooks/use-guest-form';
 import { useQuickForm } from '../hooks/use-quick-form';
@@ -66,7 +66,7 @@ function Tabs({ form, id }: { form: Form; id: string }) {
     <div
       role="tablist"
       aria-label={copy.tabs}
-      className="mb-4 grid grid-cols-2 gap-2 rounded-row bg-nav px-1 py-px text-md font-bold"
+      className="mb-4 grid grid-cols-2 gap-2 rounded-row bg-nav px-1 py-0.5 text-md font-bold"
       onKeyDown={(event) => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
@@ -86,7 +86,7 @@ function Tabs({ form, id }: { form: Form; id: string }) {
             aria-controls={id + '-panel'}
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
-            className="min-h-11 rounded-tab border-y-3 border-transparent bg-clip-padding text-muted aria-selected:bg-tab-selected aria-selected:text-tab"
+            className="min-h-11 rounded-tab border-y-2 border-transparent bg-clip-padding text-muted aria-selected:bg-tab-selected aria-selected:text-tab"
             disabled={form.busy}
             onClick={() => {
               form.changeIntent(intent);
@@ -110,7 +110,7 @@ function LoginActions({
   children: ReactNode;
 }) {
   return (
-    <div className="login-actions mt-5.25 grid gap-2.5 border-t border-divider pt-3.5">
+    <div className="mt-5.25 grid gap-2.5 border-t border-divider pt-3.5">
       <div className="grid grid-cols-2 gap-2.5">{children}</div>
       <div className="flex items-center justify-center gap-1 text-xs leading-5 text-muted">
         <span className="h-px flex-1 bg-divider" />
@@ -119,11 +119,14 @@ function LoginActions({
       </div>
       <button
         type="button"
-        disabled
-        className="flex min-h-13.5 items-center justify-center gap-2.5 rounded-full bg-discord text-prominent font-bold text-white"
+        disabled={!form.canUseDiscord}
+        className="flex min-h-13.5 items-center justify-center gap-2.5 rounded-full bg-discord text-prominent font-bold text-white enabled:hover:bg-discord-hover disabled:opacity-60"
+        onClick={form.openDiscord}
       >
         <DiscordGlyph />
-        <span className="min-w-34.5">{identityCopy.discord}</span>
+        <span className="min-w-34.5">
+          {form.discordSeconds ? guestCopy.retryIn(form.discordSeconds) : identityCopy.discord}
+        </span>
       </button>
       {showGuest && (
         <button
@@ -140,6 +143,7 @@ function LoginActions({
 }
 
 function fieldsTitle(form: Form) {
+  if (form.confirming === 'discord') return discordCopy.remindTitle;
   if (form.confirming) return copy.confirmTitle;
   if (form.editingRole) return copy.confirmProfile;
   if (form.upgrading) return copy.upgrade;
@@ -148,6 +152,7 @@ function fieldsTitle(form: Form) {
 
 function submitLabel(form: Form) {
   if (form.seconds) return guestCopy.retryIn(form.seconds);
+  if (form.confirming === 'discord') return discordCopy.proceed;
   if (form.busy)
     return form.editingRole ? copy.upgrading : form.registering ? copy.registering : copy.signingIn;
   if (form.confirming) return copy.confirm;
@@ -196,7 +201,7 @@ export function QuickDialog({
   return (
     <ResponsiveDialog
       open
-      mode="identity"
+      mode="compact"
       busy={!joining && busy}
       title={joining ? guestCopy.title : fieldsTitle(form)}
       subtitle={form.upgrading ? (editingRole ? '2 / 2' : '1 / 2') : undefined}
@@ -210,18 +215,30 @@ export function QuickDialog({
       ) : (
         <form id={id} autoComplete="off" noValidate onSubmit={form.submit}>
           {confirming ? (
-            <p className="min-h-18.5 max-w-[18em] py-1.5 text-lg leading-6.5">{copy.warning}</p>
+            <p
+              className={
+                'max-w-[18em] text-lg leading-6.5 ' +
+                (confirming === 'discord' ? 'py-1' : 'min-h-18.5 py-1.5')
+              }
+            >
+              {confirming === 'discord' ? discordCopy.remind : copy.warning}
+            </p>
           ) : editingRole ? (
             <MemberFields id={id} form={form.role} submitting={busy} />
           ) : (
             <>
+              {form.notice && (
+                <p role="alert" className="mb-3.5 text-md leading-5.5 font-bold text-danger">
+                  {form.notice}
+                </p>
+              )}
               <Tabs id={id} form={form} />
               <div
                 role="tabpanel"
                 id={id + '-panel'}
                 aria-labelledby={id + '-' + form.intent}
                 className={
-                  'grid gap-4.5 ' +
+                  'grid gap-4 ' +
                   (registering ? 'pb-1.5' : form.accountError || form.pinError ? 'pb-1' : '')
                 }
               >

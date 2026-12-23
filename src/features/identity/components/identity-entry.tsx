@@ -5,7 +5,7 @@ import { CharacterMenu } from './character-menu';
 import { useIdentityPrompt, useRequestIdentity } from './identity-provider';
 
 export function IdentityEntry() {
-  const { me, openMembership, openCharacters } = useIdentityPrompt();
+  const { me, openMembership, openFirstCharacter } = useIdentityPrompt();
   const request = useRequestIdentity();
   if (me.isSuccess && me.data) {
     return (
@@ -13,7 +13,7 @@ export function IdentityEntry() {
         key={[me.data.account.id, me.data.account.kind, me.data.character?.id].join(':')}
         me={me.data}
         onMembership={openMembership}
-        onCharacters={openCharacters}
+        onFirstCharacter={openFirstCharacter}
       />
     );
   }

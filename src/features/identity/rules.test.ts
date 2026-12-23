@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isGuestJob, isGuestLevel, isGuestName, isPin, loginAccount, playerCode } from './rules';
+import {
+  isDiscordUrl,
+  isGuestJob,
+  isGuestLevel,
+  isGuestName,
+  isPin,
+  loginAccount,
+  playerCode,
+  returnPath,
+} from './rules';
 
 describe('快速登入與遊戲綁定', () => {
   it.each([
@@ -79,5 +88,49 @@ describe('建立訪客的欄位', () => {
     [201, false],
   ] as const)('等級只接受 1 至 200 的整數：%s', (level, valid) => {
     expect(isGuestLevel(level)).toBe(valid);
+  });
+});
+
+describe('登入後導向', () => {
+  it.each(['/', '/parties/1', '/?room=12&tab=a%2Fb#chat', '/authors'])(
+    '保留站內路徑 %s',
+    (path) => {
+      expect(returnPath(path, 'https://oneshort.test')).toBe(path);
+    },
+  );
+
+  it.each([
+    '//evil.com',
+    '\\evil',
+    '/\\evil.com',
+    '/\t/evil.com',
+    '/\n/evil.com',
+    '/\t/[',
+    '/.//evil.com',
+    '/x/..//evil.com',
+    'https://evil.com',
+    'javascript:alert(1)',
+    'parties/1',
+    '',
+    '/auth/login',
+    '/auth/discord/callback?code=1',
+    '/x/../auth/login',
+    null,
+    undefined,
+    1,
+    ['/parties/1'],
+  ])('其他值 %j 一律改回首頁', (value) => {
+    expect(returnPath(value, 'https://oneshort.test')).toBe('/');
+  });
+
+  it.each([
+    ['https://discord.com/oauth2/authorize?state=a', true],
+    ['https://discord.com.evil.com/oauth2/authorize', false],
+    ['https://discord.com@evil.com/', false],
+    ['http://discord.com/oauth2/authorize', false],
+    ['javascript:alert(1)', false],
+    ['/oauth2/authorize', false],
+  ])('只前往 Discord 的授權頁：%s', (url, allowed) => {
+    expect(isDiscordUrl(url)).toBe(allowed);
   });
 });

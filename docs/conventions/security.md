@@ -45,13 +45,14 @@ none
 **網址與連結**
 
 - 角色頭像與公會圖示上傳本機圖檔，僅將標準 Base64 放在 `icon_base64` 請求欄位，勿寫入網址或日誌。顯示時由後端的 `GET /characters/{characterId}/avatar` 與 `GET /guilds/{guildId}/icon` 取得，使用回應中的版本值組成查詢參數。`<img>` 一律加 `referrerpolicy="no-referrer"`。不將使用者輸入當作圖片網址或導向目標。
-- 網址的搜尋參數是不可信輸入：每個用到搜尋參數的路由以 `validateSearch` 搭配 Valibot schema 驗證，無效值改用預設值，不把未驗證的值傳給 API 或渲染。
+- 網址的搜尋參數是不可信輸入：每個用到搜尋參數的路由以 `validateSearch` 搭配 Valibot schema 驗證，無效值改用預設值，不把未驗證的值傳給 API 或渲染。`returnTo` 是單一路徑，以身分模組 `rules.ts` 的 `returnPath()` 驗證。Discord 回呼頁是例外：`code`、`state` 直接讀原始查詢字串，因為路由解析會改寫看似數字的授權碼。兩者只檢查是否存在，由後端以 cookie 核對，不渲染也不保存。`error` 只用來判斷是否取消。TanStack Router 會把 `validateSearch` 未回傳的原始參數併回結果，無效的鍵須明確回傳 `undefined`。
 - Markdown 的連結只允許 `http:`、`https:`：react-markdown 的 `urlTransform` 改用只放行這兩種協定的版本（預設會放行 `mailto:` 等其他協定與相對網址）。
 - 開新分頁的外部連結一律加 `rel="noopener noreferrer"`。
 
 **登入後導向**
 
-- 登入、建立訪客或 Discord 回呼後的返回位置（例如 `?returnTo=`）只接受以單一 `/` 開頭的站內路徑；以 `//`、`\`、協定開頭或解析後不是本站來源的值一律改回首頁。
+- 登入、建立訪客或 Discord 回呼後的返回位置（例如 `?returnTo=`）只接受以單一 `/` 開頭的站內路徑；以 `//`、`\`、協定開頭或解析後不是本站來源的值一律改回首頁。`/auth/` 開頭的頁面也改回首頁。
+- 前往 Discord 授權前檢查後端回傳的網址，只接受 `https://discord.com`。
 
 **機密與個資**
 

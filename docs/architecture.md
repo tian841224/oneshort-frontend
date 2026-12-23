@@ -82,7 +82,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 路由與互動模型以 Penpot 設計 A.4 為準（[conventions/design](conventions/design.md)）：
 
-- **原畫面彈窗（不新增路由）**：建立與編輯房間、單席與批次空位條件調整、房間篩選、房間密碼驗證、我的角色管理、建立公會、公會配對偏好、設定 → 偏好 → 主題切換，一律在原畫面開啟視窗（桌機 Dialog／手機 Drawer），完成時原地更新、不切成功頁。
+- **原畫面彈窗（不新增路由）**：建立與編輯房間、單席與批次空位條件調整、房間篩選、房間密碼驗證、我的角色管理、建立公會、公會配對偏好、設定（主題切換），一律在原畫面開啟視窗（桌機 Dialog／手機 Drawer），完成時原地更新、不切成功頁。
 - **桌機右欄持久面板**：大廳聊天、隊聊、公會聊天、一對一私訊與房間卡即時預覽統一掛載於 `src/routes/__root.tsx` 的右側持久面板；在房內切換空位開關、調整條件或切換視圖時保留目前對話、草稿與捲動位置。手機版透過抽屜或對應視圖切換並共用同一份草稿狀態。
 
 | 路由 | 內容 | 存取 | 訂閱的房間 |
@@ -125,7 +125,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [私訊與線上成員](flows/direct-messages.md)：一對一私訊的發起、右欄切換、離開狀態，以及線上成員搜尋與私訊入口的流程與業務規則；改私訊或線上成員功能前先讀（covers: src/features/messaging/, src/features/stats/）
 - [公會 BOSS 配對與公會行事曆](flows/guild-matching.md)：公會 BOSS 設定、成員配對偏好、幹部試算與確認生成，以及公會行事曆的流程與業務規則；改公會配對或行事曆前先讀（covers: src/features/guild/）
 - [公會與入會](flows/guild.md)：公會探索、建立、入會審核、成員職務、公會公告、即時權限收回與公會圖示的流程與業務規則；改公會功能前先讀（covers: src/features/guild/）
-- [訪客、登入與 session](flows/identity-session.md)：延遲建立訪客、帳號＋PIN 與 Discord 登入、session 異動、401／403 與退出訪客身分的流程與業務規則；改登入或身分流程前先讀（covers: src/features/identity/, src/shared/api/）
+- [訪客、登入與 session](flows/identity-session.md)：延遲建立訪客、帳號＋PIN 與 Discord 登入、session 異動、401／403 與登出的流程與業務規則；改登入或身分流程前先讀（covers: src/features/identity/, src/shared/api/）
 - [站內通知](flows/notifications.md)：站內通知列表、已讀、刪除與未讀徽章的流程與業務規則；改通知中心前先讀（covers: src/features/messaging/）
 - [大廳找房與加入隊伍](flows/party-join.md)：大廳找房、篩選、預覽、跨房快速加入、密碼驗證、看房與申請加入的流程與業務規則；改大廳或加入隊伍流程前先讀（covers: src/features/party/）
 - [建房與房內管理](flows/party-room.md)：建房、編輯房間、席位條件、單席招募開關、成員操作、整隊編輯衝突、閒置提醒與關團的流程與業務規則；改建房或隊伍房內操作前先讀（covers: src/features/party/）

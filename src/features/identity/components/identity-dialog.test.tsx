@@ -323,7 +323,7 @@ it('在原畫面直接開啟快速登入，未選擇訪客前不讀職業，取�
   const dialog = screen.getByRole('dialog', { name: '快速登入' });
   expect(dialog.contains(document.activeElement)).toBe(true);
   expect(screen.getByRole('button', { name: /使用 Discord 登入/ }).hasAttribute('disabled')).toBe(
-    true,
+    false,
   );
   expect(screen.getByRole('tab', { name: '登入' }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByLabelText('登入帳號')).toBeTruthy();

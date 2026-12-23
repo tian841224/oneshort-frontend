@@ -17,19 +17,21 @@ doc_type: module
 
 | 類型 | 項目 | 備註 |
 |---|---|---|
-| 路由 | `/auth/discord/callback`、`/me` | 快速登入和註冊在原頁開啟，Discord 回呼與角色管理另行接入 |
+| 路由 | `/auth/discord/callback`、`/auth/login`、`/me` | 快速登入和註冊在原頁開啟。`/auth/login` 是 Discord 登入失敗的返回頁，`/me` 另行接入 |
 | 身分與認證 | `GET /me`、`POST /guest-sessions`、`POST /auth/quick-login`、`GET /auth/quick-login/status`、`GET /auth/discord/authorize`、`GET /auth/discord/callback`、`POST /auth/discord/upgrade`、`POST /auth/logout`、`PUT /me/pin`、`PATCH /me/session` | `POST /dev/sessions` 標 `x-oneshort-dev: true`，只供測試 |
 | 角色 | `GET`／`POST /me/characters`、`PATCH`／`DELETE /me/characters/{characterId}` | — |
 | 綁定 | `POST`／`DELETE /me/identities/discord` | 綁定使用 `intent=link` 取得的授權碼與 `state` |
 | 頭像 | `GET /characters/{characterId}/avatar` | 寫入 `icon_base64`，依 `icon_version` 讀取圖片 |
 | 即時事件 | `character.updated`、`subscription.revoked` | `account:{id}` 連線後自動訂閱 |
-| 對其他模組 | `useMe()` 取得目前帳號與角色，`useRequestIdentity()` 在需要身分時交給共用流程 | 與根層的 `IdentityProvider` 一起由 `index.ts` 匯出 |
+| 對其他模組 | `useMe()` 取得目前帳號與角色，`useRequestIdentity()` 在需要身分時交給共用流程 | 與根層的 `IdentityProvider` 一起由 `index.ts` 匯出。`DiscordCallback`、`LoginPage` 與 `returnPath()` 只供路由檔使用 |
 
 ## Flow
 
 - 身分查詢由 `useMe()` 經 `api.ts` 呼叫 `src/shared/api`。`GET /me` 關閉 session 事件，只有 401 `ACCESS_SESSION_REQUIRED` 轉為 `null`，其餘錯誤保留錯誤碼。
 - `useIdentityFlow()` 管理一次身分請求的來源與接續動作。`useGuestForm()` 在建角時讀取職業清單，以 React Hook Form 管理輸入，再透過 `useCreateGuest()` 送出。建立回應只供比對，完整身分以重讀的 `/me` 為準。
 - `useQuickForm()` 僅在註冊時透過 `useQuickAuth()` 查詢登入帳號狀態。登入與註冊均以 `account_name`、`pin` 和必填的 `intent`（`login` 或 `register`）送出。訪客升級確認與會員建角共用 `useMemberFields()`，與訪客建角共用 `useProfileFields()`。顯示角色資料才讀取職業清單。
+- `useDiscordRedirect()` 取得授權網址並檢查網域，把返回位置存入 `sessionStorage` 後整頁前往。`DiscordCallback` 在請求前清除網址參數，再依回應返回原頁、開啟升級確認或前往 `/auth/login`。
+- `useLogout()` 以背景寫入送出登出。session 已失效時視為已登出，不開啟登入引導。
 - `__root.tsx` 只掛載一個 `IdentityProvider`。它接收 `src/shared/api` 發出的 `changed` 與 `expired` 事件，先清除舊身分再重讀 `/me`。`expired` 另啟動登入引導。來源元件卸載時取消該來源的接續動作。首次查詢期間收到身分變更、無法比對原帳號時也停止接續。
 - 根版面將 `IdentityEntry` 傳給 `AppShell` 的頂列。快速登入、註冊、建角、角色清單與身分確認共用同一個 `IdentityDialog`，由 `IdentityProvider` 統一掛載。需要接回原操作時呼叫 `useRequestIdentity()` 傳回的函式並提供接續動作，私訊來源指定 `guest`。
 
@@ -37,13 +39,14 @@ doc_type: module
 
 - `['identity', 'me']` 是全站唯一的身分來源，只由 identity 自己讓它失效。`src/shared/api` 提供 session 事件與是否正在合併事件的唯讀狀態，不引用查詢鍵。接續及建角前從 QueryClient 取最新狀態，避免誤用上一次渲染的身分（[architecture](../architecture.md)）。
 - 跨分頁通知與建角回覆 `IDENTITY_ALREADY_AUTHENTICATED` 共用重讀流程。清空查詢時以帳號 ID、身分類型與角色 ID 比對，區分已確認未登入和原身分未知。升級視窗只保留比對與預填所需的訪客角色資料。接續動作只接收最新查詢結果。
-- `['identity', 'guest-retry-at']`、`['identity', 'quick-retry-at']` 和 `['identity', 'character-retry-at']` 各自保存這個分頁收到 429 後可重新送出的時間，關閉視窗不會清除倒數。後端仍會依請求來源判斷是否限流。
+- 訪客建角、快速登入、會員建角、編輯角色和 Discord 登入各有一個 `['identity', '<用途>-retry-at']` 鍵，保存這個分頁收到 429 後可重新送出的時間，關閉視窗不會清除倒數。後端仍會依請求來源判斷是否限流。
 - `GET /me` 的 `character` 使用 `IdentityMeCurrentCharacter`，含 `updated_at`、`player_code` 與 `icon_version`。快速登入與 Discord 登入均用 `IdentityCharacterItem`。三者都可能為 `null`，登入後重新讀取 `/me`。登入方式從 `login_methods` 取得。
 - `useCharacters()` 依帳號 ID 查詢角色清單。`useCreateCharacter()` 以每次意圖的冪等鍵建立角色。成功後讓 `/me` 與角色清單失效，依 `character.id` 確認目前角色。身分事件會清除角色清單。每次成功重讀 `/me` 後，只保留目前會員的角色清單。
 
 ## Invariants and gotchas
 
-- PIN 不放入查詢鍵、mutation 變數、跨分頁通知、網址或持久化儲存。登入帳號僅用於查詢狀態及本人登入設定，狀態查詢不留快取。顯示角色一律使用 `name` 與 `player_code`。快速登入送出後即清除請求參照，重連時不重播寫入。
+- `sessionStorage` 的 `oneshort.return-to` 只存站內路徑，讀取時再驗證一次，使用後即清除。
+- PIN 與 Discord 授權碼不放入查詢鍵、mutation 變數、跨分頁通知、網址或持久化儲存。登入帳號僅用於查詢狀態及本人登入設定，狀態查詢不留快取。顯示角色一律使用 `name` 與 `player_code`。快速登入送出後即清除請求參照，重連時不重播寫入。
 - 回呼頁讀完 `code`、`state` 後立即以 `history.replaceState` 清除網址參數，再呼叫後端回呼端點（[security](../conventions/security.md)）。
 - 登入對話框必須能從任何模組開啟並在完成後接續原操作，因此以 `index.ts` 匯出的介面提供，不讓其他模組直接操作 identity 的內部狀態。
 - 改到登入、建角或分頁同步時，依[身分流程的回歸測試](../conventions/testing.md#身分流程的回歸測試)核對回應先後與重送次數。
@@ -54,7 +57,7 @@ doc_type: module
 |---|---|---|
 | F1.1 | `/me` 與身分狀態、延遲建立訪客 | `OS-3` |
 | F1.2 | 頂列角色選單、帳號與 PIN 登入、註冊、訪客升級、限流倒數、首次建角與角色清單 | `OS-3`、`OS-43` |
-| F1.3 | Discord 登入與回呼頁、退出訪客前確認、登出 | `OS-3` |
+| F1.3 | Discord 登入與回呼頁、會員登出、訪客編輯角色、設定與角色選單改版 | `OS-3` |
 | F1.4 | 角色管理視窗、角色頭像、PIN 更新 | `OS-3`、`OS-37` |
 | F1.5 | Discord 綁定、解除與衝突提示 | `OS-3` |
 | F1.6 | 全站 401／403 處理 | `OS-3` |

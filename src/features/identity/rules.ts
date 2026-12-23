@@ -31,3 +31,25 @@ export function isGuestJob(
 export function isGuestLevel(level: Guest['level']) {
   return Number.isInteger(level) && level >= 1 && level <= 200;
 }
+
+/** 登入後的返回位置只接受站內路徑，其他值回首頁。登入相關頁面也不接受，避免登入後又回到登入頁。 */
+export function returnPath(value: unknown, origin: string) {
+  if (typeof value !== 'string' || !/^\/(?![/\\])/.test(value)) return '/';
+  try {
+    const url = new URL(value, origin);
+    const path = url.pathname + url.search + url.hash;
+    // 瀏覽器會略過換行和 tab，並收合 `/./`。解析後仍須再檢查來源與開頭。
+    if (url.origin === origin && !/^\/(\/|auth\/)/i.test(path)) return path;
+  } catch {
+    // 無法解析的網址同樣回首頁。
+  }
+  return '/';
+}
+
+export function isDiscordUrl(value: string) {
+  try {
+    return new URL(value).origin === 'https://discord.com';
+  } catch {
+    return false;
+  }
+}

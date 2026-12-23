@@ -3,7 +3,7 @@ import { StrictMode, useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { ResponsiveDialog } from './dialog';
 
-function Example({ mode }: { mode: 'settings' | 'drawer' | 'sheet' }) {
+function Example({ mode }: { mode: 'compact' | 'drawer' | 'sheet' }) {
   const [open, setOpen] = useState(false);
   const [next, setNext] = useState(false);
   return (
@@ -39,7 +39,7 @@ function Example({ mode }: { mode: 'settings' | 'drawer' | 'sheet' }) {
   );
 }
 
-function show(mode: 'settings' | 'drawer' | 'sheet') {
+function show(mode: 'compact' | 'drawer' | 'sheet') {
   render(
     <StrictMode>
       <Example mode={mode} />
@@ -56,7 +56,7 @@ function show(mode: 'settings' | 'drawer' | 'sheet') {
 
 describe('彈出層', () => {
   it('開啟時移入焦點，按關閉後回到原按鈕', () => {
-    const { trigger } = show('settings');
+    const { trigger } = show('compact');
     fireEvent.click(screen.getByRole('button', { name: '關閉' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
@@ -70,7 +70,7 @@ describe('彈出層', () => {
   });
 
   it('點選遮罩才關閉，在內容與遮罩間拖曳不關閉', () => {
-    const { dialog } = show('settings');
+    const { dialog } = show('compact');
     const content = screen.getByText('選擇職業');
     fireEvent.click(content);
     fireEvent.pointerDown(content);

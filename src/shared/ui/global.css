@@ -19,6 +19,7 @@
   --text-prominent: 17px;
   --text-xl: 20px;
   --color-discord: #5865f2;
+  --color-discord-hover: #4752c4;
   --font-sans:
     'Noto Sans TC', system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
 }
@@ -31,6 +32,8 @@
   --color-current-role: var(--current-role, var(--selected));
   --color-badge: var(--badge, var(--selected));
   --color-badge-text: var(--badge-text, var(--accent));
+  --color-other-role: var(--other-role, var(--secondary));
+  --color-other-role-text: var(--other-role-text, var(--body));
   --color-action: var(--action-text, var(--body));
   --color-inactive: var(--inactive, var(--muted));
   --color-tab: var(--tab-text, var(--accent));
@@ -58,6 +61,7 @@
   :root {
     --backdrop: rgb(7 11 12 / 68%);
     --dialog-width: 510px;
+    --compact-width: 360px;
     --topbar-height: 60px;
     --tab-height: 74px;
     --sidebar-width: 246px;

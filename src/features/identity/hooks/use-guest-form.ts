@@ -1,6 +1,6 @@
 import { type SyntheticEvent, useRef } from 'react';
 import type { components } from '../../../contract/openapi.gen';
-import { ApiError, errorMessage } from '../../../shared/api';
+import { errorMessage } from '../../../shared/api';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useCreateGuest, useGuestWriteState, useReadMeState } from '../queries';
 import { useProfileFields } from './use-profile-fields';
@@ -37,16 +37,7 @@ export function useGuestForm({
     } catch (error) {
       finish();
       sending.current = false;
-      if (error instanceof ApiError) {
-        for (const { field, message } of error.errors) {
-          if (field === 'name' || field === 'level' || field === 'job_class_id') {
-            profileFields.setError(field, {
-              type: 'server',
-              message: message ?? errorMessage(error),
-            });
-          }
-        }
-      }
+      profileFields.report(error);
       return;
     }
     finish(created);

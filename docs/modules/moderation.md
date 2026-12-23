@@ -20,8 +20,7 @@ doc_type: module
 | 路由 | `/announcements`、`/bug-reports`、`/admin/*` | — |
 | 前台 | `GET /announcements`、`GET /announcements/latest`、`GET /notice` | public |
 | 問題回報 | `GET`／`POST /bug-reports` | 契約標 `x-oneshort-mounted: false` |
-| 管理後台（已開放） | `/admin/announcements*`、`/admin/notice` | `x-access: admin` |
-| 管理後台（未開放） | `/admin/bans*`、`/admin/bug-reports*`、`/admin/guilds*`、`/admin/parties*`、`/admin/stats` | 契約標 `x-oneshort-mounted: false` |
+| 管理後台 | — | 目前契約不含任何 `/admin/*` 路由，`GET /me` 也沒有管理員欄位。F5.3 開工前向後端確認提供方式 |
 | 即時事件 | `system.announcements.changed`、`system.notice.updated` | 經自動訂閱的 `broadcast` |
 
 ## Flow

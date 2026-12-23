@@ -10,7 +10,7 @@ import type { useIdentityFlow } from '../hooks/use-identity-flow';
 import { useMemberFields } from '../hooks/use-member-fields';
 import { useRetrySeconds } from '../hooks/use-retry-seconds';
 import { retryDeadline, useCharacters, useCreateCharacter } from '../queries';
-import { Initial } from './character-menu';
+import { Initial } from './initial';
 import { MemberFields } from './profile-fields';
 
 type Flow = ReturnType<typeof useIdentityFlow>;
@@ -57,7 +57,7 @@ export function CreateCharacterDialog({
   return (
     <ResponsiveDialog
       open
-      mode="identity"
+      mode="compact"
       title={guestCopy.title}
       busy={pending}
       onClose={flow.cancel}
@@ -132,11 +132,9 @@ function CharacterRow({
           {job} · Lv. {character.level}
         </span>
       </div>
-      <div className="grid shrink-0 gap-1.5 text-center text-xs leading-6 font-bold lg:flex lg:leading-6.5">
+      <div className="grid shrink-0 gap-1.5 text-center text-xs leading-6 font-bold">
         {character.is_primary && (
-          <span className="w-18 rounded-full bg-badge text-badge-text lg:w-14.5">
-            {copy.primary}
-          </span>
+          <span className="w-18 rounded-full bg-badge text-badge-text">{copy.primary}</span>
         )}
         {current && (
           <span className="w-18 rounded-full bg-secondary text-action">
@@ -159,19 +157,15 @@ export function CharactersDialog({
   const jobs = useJobClasses();
   const online = useOnline();
   const seconds = useRetrySeconds(retryDeadline(list.error, list.errorUpdatedAt));
-  const missing =
-    flow.createdCharacter &&
-    list.isSuccess &&
-    !list.data.some((item) => item.id === me.character?.id);
+  const missing = list.isSuccess && !list.data.some((item) => item.id === me.character?.id);
   const awaitingCharacter =
-    flow.createdCharacter &&
-    (!online ||
-      !list.isSuccess ||
-      list.fetchStatus !== 'idle' ||
-      missing ||
-      flow.me.fetchStatus !== 'idle');
+    !online ||
+    !list.isSuccess ||
+    list.fetchStatus !== 'idle' ||
+    missing ||
+    flow.me.fetchStatus !== 'idle';
   return (
-    <ResponsiveDialog open mode="identity" title={copy.characters} onClose={flow.cancel}>
+    <ResponsiveDialog open mode="compact" title={copy.characters} onClose={flow.cancel}>
       <div className="grid gap-4.5 pt-1 pb-1.25">
         {!online ? (
           <p role="status">{guestCopy.offline}</p>
@@ -192,7 +186,7 @@ export function CharactersDialog({
           </div>
         ) : list.isPending ? (
           <p role="status">{copy.loadingCharacters}</p>
-        ) : list.data.length ? (
+        ) : (
           <ul className="grid gap-2">
             {list.data.map((character) => (
               <CharacterRow
@@ -203,14 +197,8 @@ export function CharactersDialog({
               />
             ))}
           </ul>
-        ) : (
-          <p role="status">{copy.noCharacter}</p>
         )}
-        <Button
-          className="lg:mx-auto lg:w-55"
-          disabled={awaitingCharacter}
-          onClick={flow.completeCharacters}
-        >
+        <Button disabled={awaitingCharacter} onClick={flow.completeCharacters}>
           {copy.done}
         </Button>
       </div>

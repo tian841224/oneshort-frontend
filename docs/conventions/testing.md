@@ -76,7 +76,7 @@ doc_type: module
 - `src/shared/time`：`Asia/Taipei` 換日邊界（UTC 15:59 與 16:00）、週起始、輸入轉 ISO 8601 帶 `+08:00`，不受執行環境時區影響（測試以不同 `TZ` 執行）。
 - `src/shared/i18n`：契約 `ErrorCode` 的每個值都有文案，或確定走 `detail` fallback。
 - 返回網址檢查（規則見 [security](security.md) 的「登入後導向」：先要求以單一 `/` 開頭且不是 `//`、`/\`，再以 `new URL(value, location.origin)` 解析並比對 `origin`）：`/`、`/parties/1` 接受；`//evil.com`、`\evil`、`/\evil.com`、含 tab 或換行的 `/\t/evil.com`、`https://evil.com`、`javascript:alert(1)` 改回 `/`。
-- 路由搜尋參數的 Valibot schema：無效值改用預設值。
+- 路由搜尋參數的驗證：無效值改用預設值，不把原始值留在結果中。
 
 *元件*
 
@@ -97,8 +97,8 @@ doc_type: module
 - 在三種裝置專案執行：桌機 Chromium、手機 Chrome 模擬、iPhone WebKit。
 - 標籤：`@smoke`（測試專用頁面跨來源讀取三類遊戲主檔、登入、建房與加入，保持在 5 分鐘內跑完）、`@realtime`（含即時事件）、`@<功能>`（例如 `@party`）。
 - `pnpm test:e2e --grep '@catalog'` 在三種裝置以匿名身分開啟 `/e2e/catalog.html`，透過正式的查詢 hook 讀取本機後端，核對職業、地圖與副本／BOSS 的種子資料。測試前在一次性本機後端執行 migration 與 `seed-catalog`。測試頁只由 `e2e/vite.config.ts` 建置，不放入部署用的 `dist`。
-- `pnpm test:e2e --grep '@session'` 涵蓋建立測試身分與下列站內身分流程。`/e2e/session.html` 透過共用 API client 跨來源呼叫 `POST /dev/sessions`，由瀏覽器帶同一個 cookie 呼叫 `GET /me`。檢查核發時的 `Secure`、`HttpOnly` 屬性，比對 `/me` 實際送出的 cookie、帳號與角色代碼，並驗證允許憑證的 CORS 標頭與 session 變更事件。cookie 比對只回傳布林結果。
-- `pnpm test:e2e --grep '@identity'` 從正式首頁驗證頂列登入、同一視窗切換到訪客建角、取消、離線與小螢幕。測試頁 `/e2e/guest.html` 掛載相同元件，驗證延遲建角、保留篩選與所選對象、跨分頁同步及重新整理。升級前後比對帳號及角色 ID，驗證角色代碼正規化。另驗證註冊只產生帳號、略過空清單、關閉後再建角、角色清單、獨立瀏覽器環境登入、角色選單和設定焦點。三種裝置共用本機 IP，若後端回 429，等 `Retry-After` 倒數結束才再次點擊。視窗另依核准畫板驗收。
+- `pnpm test:e2e --grep '@session'` 涵蓋建立測試身分與下列站內身分流程。`/e2e/session.html` 透過共用 API client 跨來源呼叫 `POST /dev/sessions`，由瀏覽器帶同一個 cookie 呼叫 `GET /me`。檢查核發時的 `Secure`、`HttpOnly` 屬性，比對 `/me` 實際送出的 cookie、帳號與角色代碼，並驗證允許憑證的 CORS 標頭與 session 變更事件。cookie 比對只回傳布林結果。Discord 登入案例的授權網址取自實際後端，瀏覽器到 `discord.com` 的導覽與後端回呼由測試攔截，不連線到 Discord。真正的授權須在部署後以實際帳號驗收。
+- `pnpm test:e2e --grep '@identity'` 從正式首頁驗證頂列登入、同一視窗切換到訪客建角、取消、離線與小螢幕。測試頁 `/e2e/guest.html` 掛載相同元件，驗證延遲建角、保留篩選與所選對象、跨分頁同步及重新整理。升級前後比對帳號及角色 ID，驗證角色代碼正規化。另驗證註冊只產生帳號、略過空清單、關閉後再建角、角色清單、獨立瀏覽器環境登入、角色選單、設定焦點、訪客編輯角色，以及登出後各分頁同步。三種裝置共用本機 IP，若後端回 429，等 `Retry-After` 倒數結束才再次點擊。視窗另依核准畫板驗收。
 
 *非功能*
 

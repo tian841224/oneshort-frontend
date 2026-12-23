@@ -1,7 +1,7 @@
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
-import { guestCopy, identityCopy as copy } from '../copy';
+import { discordCopy, guestCopy, identityCopy as copy } from '../copy';
 import type { useIdentityFlow } from '../hooks/use-identity-flow';
 import { CharactersDialog, CreateCharacterDialog } from './character-dialog';
 import { QuickDialog } from './quick-dialog';
@@ -51,6 +51,25 @@ export function IdentityDialog({ flow }: { flow: Flow }) {
   }
   if (flow.characterListMember) {
     return <CharactersDialog me={flow.characterListMember} flow={flow} />;
+  }
+  if (flow.step === 'rejected') {
+    return (
+      <ResponsiveDialog
+        open
+        mode="compact"
+        title={discordCopy.failedTitle}
+        onClose={flow.cancel}
+        footer={
+          <Button variant="secondary" className="enabled:text-action" onClick={flow.cancel}>
+            {copy.back}
+          </Button>
+        }
+      >
+        <p role="alert" className="py-1 text-lg leading-6.5">
+          {flow.notice}
+        </p>
+      </ResponsiveDialog>
+    );
   }
   const changed = flow.step === 'changed';
   return (

@@ -144,7 +144,7 @@ export function MemberFields({
   submitting: boolean;
 }) {
   return (
-    <div className="grid gap-3.5 pt-1 pb-2.5">
+    <div className="grid gap-4 pb-1">
       <ProfileFields id={id} form={form.profile} submitting={submitting}>
         <Field
           id={id + '-player'}

@@ -193,6 +193,20 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 - [ ] `/security-review` 已執行並處理；變更只有 `docs/` 與 `README.md` 時，已註明純文件並完成自查（`AGENTS.md` §7）
 - [ ] CI 全綠
 
+### 身分流程的回歸測試
+
+開發中依修改內容挑選下表的案例。測試檔路徑相對於 `src/features/identity/`，例如只查註冊視窗就執行 `pnpm test src/features/identity/components/quick-dialog.test.tsx`。涉及主要流程時，接上本機 HTTPS 後端，執行 `pnpm test:e2e --grep '@identity'` 驗證[大廳與跨分頁操作](../../e2e/session.spec.ts)。收工範圍依上方改動對照表。
+
+從實際按鈕、欄位或事件觸發操作。確認請求已送出後，用 [`pendingResponse()`](../../src/features/identity/fixtures.ts) 控制回應順序。舊回應已處理、新請求還在等待時就檢查畫面與請求次數。另驗證有效操作能成功一次，避免入口根本沒觸發也通過。預期行為依[身分流程](../flows/identity-session.md)與[角色流程](../flows/characters.md)。
+
+| 改動與測試檔 | 如何重現 | 觀察重點 |
+|---|---|---|
+| 帳號查詢 `components/quick-dialog.test.tsx` | 離開帳號欄位後，分別卸載來源再重開、切到登入再切回、改值再還原。確認同帳號查了兩次，先放行舊查詢的 429 | 新表單沒有倒數，按「建立會員」仍等新結果。對照有效的 PIN 限流，重開仍倒數 |
+| 註冊送出 `components/quick-dialog.test.tsx` | 離開欄位立即送出，分別回占用、可用，再測查到可用但寫入才撞號 | 同次只查一次。占用時不寫入，可用時只送一次註冊。撞號留在註冊，不改送登入 |
+| 訪客建立與登入核對 `hooks/use-identity-flow.test.tsx`、`queries.test.tsx` | 以帳號甲完成寫入，讓 `/me` 失敗，再切回前景或送分頁通知。另讓重疊通知依序讀到乙、甲 | 背景讀回甲不自動建角或接續，手動重試只重讀身分。曾換人就不能恢復原操作。對照全程同帳號、同角色，只接續一次 |
+| 角色清單 `components/character-dialog.test.tsx` | 通知後先回清單、再回換人結果，並交換回應順序。另測切回前景時同會員快速回應，以及觸發全站 `online` 事件 | 核對中不顯示新清單，換人不留舊帳號快取。全站重連先讀身分，同會員才重查清單，仍可按「完成」 |
+| 首次建角 `components/character-dialog.test.tsx` | 收到 201 標頭後才中斷本文，另測空白及不完整本文。關閉重開，比對兩次請求的 `Idempotency-Key` | 核對失敗只重讀，已有角色不再建。確認原會員仍無角色後手動重送沿用原鍵，對照代碼重複修正後換鍵，見[重試規則](backend-contract.md) |
+
 ## Unverified
 
 - 若後端改變本機 HTTPS 或 session 行為，同步契約後須重跑三種裝置的 [FQ11](../roadmap.md#待確認事項) 驗收。

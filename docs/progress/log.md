@@ -436,6 +436,14 @@
 - 做了哪些小型決定：依[身分流程](../flows/identity-session.md)統一採用 4 至 16 碼 `account_name`，由 `intent` 區分登入與註冊。依[角色管理](../flows/characters.md)將遊戲的角色代碼顯示在角色名稱旁，登入帳號不公開。比對方式及畫板範圍見[設計規範](../conventions/design.md#f12-角色選單與快速登入)。
 - 下一步：F1.2 的正式 PR 通過 CI 並合併後，依 [Roadmap](../roadmap.md) 核對 F1.3 Discord 登入、回呼、退出與登出所需的設計。
 
+## 2026-12-23 — F1 身分流程回歸與契約核對
+
+- **分支／PR**　`docs/regression-checks`，基於已合併 F1.2 的 `21ab9b3`。
+- **完成**　補上[串接前版本核對](../conventions/backend-contract.md#flow)、[身分流程的回歸測試](../conventions/testing.md#身分流程的回歸測試)和[修正後的畫面比對](../conventions/design.md#flow)。純文件，未執行程式測試。
+- **未完成／已知限制**　[前端快照](../../src/contract/source.json)固定在 `4f6d451`。比對後端 `3df7fcb`，該版已移除 21 個管理端 API 操作及 `is_admin`。前端的 [fixtures.ts](../../src/features/identity/fixtures.ts) 和 [quick-dialog.test.tsx](../../src/features/identity/components/quick-dialog.test.tsx) 尚有引用。本次未同步契約。
+- **做了哪些小型決定**　從[身分模組](../modules/identity.md)連到測試案例，方便依查詢、寫入與分頁同步的異動選測。收工檢查範圍不變。
+- **下一步**　接手 F1.3 時先確認要串接的後端版本與核准畫板。同步含 OS-44 的版本時，一併核對上述測試資料及管理功能的規劃範圍。
+
 ## 2026-12-23 — F1.3 Discord 登入、會員登出與設定、角色選單改版
 - 分支／PR：`feat/F1.3-discord-login` → `develop`。
 - 完成：快速登入可前往 Discord 授權，返回後依結果回到原頁面、開啟「建立角色」或確認訪客升級資料。失敗時到 `/auth/login` 顯示原因，已是會員時改以「登入失敗」視窗提示。會員可登出，其他分頁同步更新。訪客可在「我的角色」編輯名稱、職業與等級。設定視窗直接列出主題，會員選單列出全部角色。小型視窗統一為最寬 360 px。契約同步到後端 `f3ef5bf`。

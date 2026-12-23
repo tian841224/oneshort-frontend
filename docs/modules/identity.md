@@ -49,6 +49,7 @@ doc_type: module
 - PIN 與 Discord 授權碼不放入查詢鍵、mutation 變數、跨分頁通知、網址或持久化儲存。登入帳號僅用於查詢狀態及本人登入設定，狀態查詢不留快取。顯示角色一律使用 `name` 與 `player_code`。快速登入送出後即清除請求參照，重連時不重播寫入。
 - 回呼頁讀完 `code`、`state` 後立即以 `history.replaceState` 清除網址參數，再呼叫後端回呼端點（[security](../conventions/security.md)）。
 - 登入對話框必須能從任何模組開啟並在完成後接續原操作，因此以 `index.ts` 匯出的介面提供，不讓其他模組直接操作 identity 的內部狀態。
+- 改到登入、建角或分頁同步時，依[身分流程的回歸測試](../conventions/testing.md#身分流程的回歸測試)核對回應先後與重送次數。
 
 ## 開發內容與對照
 

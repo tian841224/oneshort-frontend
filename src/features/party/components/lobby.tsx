@@ -13,7 +13,7 @@ import { useParties } from '../queries';
 import { hasConditions, type LobbyFilters } from '../rules';
 import type { Jobs } from '../vacancy';
 import { FilterDialog } from './filter-dialog';
-import { RoomList } from './room-list';
+import { RoomList, RoomListSkeleton } from './room-list';
 import { RoomPreview } from './room-preview';
 
 const types = [undefined, 'BOSS', 'GROUP', 'TRAINING'] as const;
@@ -173,7 +173,7 @@ export function Lobby({ filters, onFilter, openedId, onOpen, onBack, onGone }: L
             </>
           )}
         </div>
-        {!rooms && <Skeleton />}
+        {!rooms && <RoomListSkeleton desktop={desktop} />}
         {rooms && list.isError && !list.nextPageFailed && (
           <div className="mb-3 flex items-center justify-between gap-3 rounded-lg bg-surface py-2 pr-2 pl-4">
             <p role="alert" className="text-md text-notice">
@@ -283,16 +283,5 @@ function Notice({
         <div className="mt-auto grid w-full max-w-154 grid-cols-2 gap-3">{children}</div>
       </div>
     </>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div aria-busy="true" className="grid animate-pulse gap-2.25 lg:gap-3.25">
-      <p className="sr-only">{copy.loading}</p>
-      {Array.from({ length: 5 }, (_, index) => (
-        <div key={index} className="h-22 rounded-lg bg-surface lg:h-27" />
-      ))}
-    </div>
   );
 }

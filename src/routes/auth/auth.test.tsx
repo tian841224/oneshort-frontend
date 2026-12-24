@@ -13,10 +13,18 @@ import {
   otherCharacter,
   pendingResponse,
   problem,
+  roles,
+  serveMember,
 } from '../../features/identity/fixtures';
 import { server } from '../../mocks/server';
 import { routeTree } from '../../routeTree.gen';
-import { createQueryClient, type ErrorCode, notifySessionChanged } from '../../shared/api';
+import {
+  createQueryClient,
+  type ErrorCode,
+  isSessionEventPending,
+  notifySessionChanged,
+  onSessionEvent,
+} from '../../shared/api';
 
 type Me = components['schemas']['IdentityMeResponse'];
 type Login = components['schemas']['IdentityDiscordLoginResponse'];
@@ -639,4 +647,200 @@ it('失敗原因只顯示一次，登入成功後再回到登入頁時直接回�
   const again = await visit(loginPage, linked, router.history);
   await again.at(home);
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+const discordResult = {
+  code: '4/ab+c',
+  state: '0123e4',
+};
+
+/** 會員從選單前往綁定後，由 Discord 帶著授權結果返回。 */
+async function returnFromLink(
+  respond?: (backend: ReturnType<typeof serveMember>) => Response | Promise<Response>,
+  params = '?code=4/ab%2Bc&state=0123e4',
+) {
+  sessionStorage.setItem('oneshort.return-to', home);
+  sessionStorage.setItem('oneshort.discord-intent', 'link');
+  const router = await visit('/', linked);
+  const backend = serveMember({
+    items: [roles.hoshino],
+    login_methods: { discord: false, pin: true },
+  });
+  if (respond) backend.link.mockImplementationOnce(() => respond(backend));
+  act(() => {
+    notifySessionChanged();
+  });
+  // 第一次讀取身分可能已由新會員的資料回應，看到角色名稱不代表通知已處理完。
+  // 先等通知處理完，否則身分會在測試途中重讀。
+  await waitFor(() => {
+    expect(isSessionEventPending()).toBe(false);
+  });
+  await screen.findByRole('button', { name: /星野凜/ });
+  act(() => {
+    router.router.history.push(callbackPath + params);
+  });
+  return { ...router, ...backend };
+}
+
+it('綁定授權完成後回原頁並展開選單，授權碼只送一次，不當成登入', async () => {
+  const { at, link, exchange, client } = await returnFromLink();
+  const item = await screen.findByRole('button', { name: /^Discord/ });
+  expect(item.textContent).toBe('Discord已綁定');
+  await at(home);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(link).toHaveBeenCalledExactlyOnceWith(
+    discordResult,
+    expect.stringMatching(/^[0-9a-f-]{36}$/),
+  );
+  expect(exchange).not.toHaveBeenCalled();
+  expect(sessionStorage).toHaveLength(0);
+  const kept = JSON.stringify([
+    client
+      .getQueryCache()
+      .getAll()
+      .map(({ state }) => state.data),
+    client
+      .getMutationCache()
+      .getAll()
+      .map(({ state }) => state.variables),
+  ]);
+  expect(kept).not.toContain(discordResult.code);
+});
+
+it.each<[string, number, ErrorCode, string]>([
+  [
+    '這個 Discord 已綁定其他帳號',
+    409,
+    'IDENTITY_DISCORD_TAKEN',
+    '這個 Discord 已綁定其他帳號，請先到原帳號解除綁定。',
+  ],
+  [
+    '帳號已綁定別的 Discord',
+    409,
+    'IDENTITY_DISCORD_ALREADY_LINKED',
+    '這個帳號已綁定其他 Discord，請先解除綁定。',
+  ],
+  ['授權已過期', 400, 'IDENTITY_OAUTH_STATE_INVALID', 'Discord 授權已過期，請再試一次。'],
+  ['授權失敗', 400, 'IDENTITY_OAUTH_FAILED', 'Discord 授權失敗，請再試一次。'],
+  ['Discord 異常', 503, 'IDENTITY_DISCORD_UNAVAILABLE', 'Discord 暫時無法使用，請稍後再試。'],
+])('綁定時%s，回原頁說明原因並維持原會員', async (_, status, code, message) => {
+  const { at } = await returnFromLink(() => problem(status, code));
+  const dialog = within(await screen.findByRole('dialog', { name: '無法綁定 Discord' }));
+  dialog.getByText(message);
+  await at(home);
+  // 要再試一次時從選單重新發起，換人後才不會沿用原本的操作。
+  expect(dialog.queryByRole('button', { name: '重新授權' })).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: '返回' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(button(/星野凜/));
+  expect(button('綁定 Discord')).toBeTruthy();
+});
+
+it.each([
+  ['已完成綁定', guest.account.id, true, /^Discord/],
+  ['沒有完成綁定', guest.account.id, false, '綁定 Discord'],
+  ['已換成綁定過的其他會員', otherAccount.account.id, true, /^Discord/],
+])('綁定沒收到結果而%s時，不判斷成敗，請使用者從選單查看', async (_, id, discord, item) => {
+  const { at } = await returnFromLink(({ state }) => {
+    state.me = {
+      ...state.me,
+      account: { ...state.me.account, id },
+      login_methods: { discord, pin: true },
+    };
+    return HttpResponse.error();
+  });
+  const dialog = within(await screen.findByRole('dialog', { name: '無法確認綁定結果' }));
+  dialog.getByText('無法確認 Discord 是否已綁定，請從選單查看。');
+  await at(home);
+  expect(button(/星野凜/).getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(dialog.getByRole('button', { name: '返回' }));
+  fireEvent.click(button(/星野凜/));
+  await screen.findByRole('button', { name: item });
+});
+
+it('在 Discord 取消綁定時直接回原頁，不顯示錯誤', async () => {
+  const { at, link } = await returnFromLink(undefined, '?error=access_denied&state=0123e4');
+  await at(home);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(button(/星野凜/).getAttribute('aria-expanded')).toBe('false');
+  expect(link).not.toHaveBeenCalled();
+  expect(sessionStorage).toHaveLength(0);
+});
+
+it('Discord 回報其他錯誤時不送出綁定，回原頁說明失敗', async () => {
+  const { at, link } = await returnFromLink(undefined, '?error=server_error&state=0123e4');
+  await screen.findByText('Discord 授權失敗，請再試一次。');
+  await at(home);
+  expect(link).not.toHaveBeenCalled();
+});
+
+it('返回時登入已過期，回原頁後重新登入，不顯示綁定失敗', async () => {
+  const { at } = await returnFromLink(({ state }) => {
+    state.signedIn = false;
+    return problem(401, 'ACCESS_SESSION_REQUIRED');
+  });
+  await screen.findByRole('dialog', { name: '快速登入' });
+  await at(home);
+  expect(screen.queryByText(/綁定/)).toBeNull();
+});
+
+it('綁定時帳號被封禁，通知重讀身分後仍說明原因，不提供重新授權', async () => {
+  const received: string[] = [];
+  const stop = onSessionEvent((reason) => received.push(reason));
+  await returnFromLink(async ({ state }) => {
+    // 排除返回前準備資料時的通知。
+    await waitFor(() => {
+      expect(received).toEqual(['changed']);
+    });
+    received.length = 0;
+    // 後端已登出這個帳號，但綁定的回應不會通知身分變更。
+    state.signedIn = false;
+    return problem(403, 'IDENTITY_ACCOUNT_BANNED');
+  });
+  const dialog = within(await screen.findByRole('dialog', { name: '無法綁定 Discord' }));
+  dialog.getByText('這個帳號已遭封禁。');
+  expect(dialog.queryByRole('button', { name: '重新授權' })).toBeNull();
+  await screen.findByRole('button', { name: '登入' });
+  await waitFor(() => {
+    expect(received).toEqual(['changed']);
+  });
+  screen.getByRole('dialog', { name: '無法綁定 Discord' });
+  stop();
+});
+
+it('先前中斷的綁定不影響之後的登入授權', async () => {
+  sessionStorage.setItem('oneshort.discord-intent', 'link');
+  const { authorize } = await visit('/');
+  fireEvent.click(await screen.findByRole('button', { name: '登入' }));
+  await waitFor(() => {
+    expect(button('使用 Discord 登入').disabled).toBe(false);
+  });
+  fireEvent.click(button('使用 Discord 登入'));
+  await waitFor(() => {
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem('oneshort.discord-intent')).toBe('login');
+  });
+});
+
+it('返回時身分已是訪客，引導登入或註冊，不顯示綁定失敗', async () => {
+  await returnFromLink(({ state }) => {
+    state.me = { ...state.me, account: guest.account, character: guest.character };
+    return problem(403, 'ACCESS_MEMBER_REQUIRED');
+  });
+  const dialog = within(await screen.findByRole('dialog', { name: '快速登入' }));
+  dialog.getByText('這個功能需要會員身分，請登入或註冊。');
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+});
+
+it('綁定完成後換成其他帳號時，不展開新帳號的選單', async () => {
+  const { state } = await returnFromLink();
+  await screen.findByRole('button', { name: /^Discord/ });
+  state.me = { ...state.me, account: { ...state.me.account, id: otherAccount.account.id } };
+  act(() => {
+    notifySessionChanged();
+  });
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: /^Discord/ })).toBeNull();
+  });
+  expect((await screen.findByRole('button', { name: /星野凜/ })).ariaExpanded).toBe('false');
 });

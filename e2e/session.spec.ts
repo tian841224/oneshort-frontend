@@ -521,7 +521,7 @@ test('@session @identity 明確選擇註冊，在另一個瀏覽器環境用帳�
     const panelId = await trigger.getAttribute('aria-controls');
     const menu = next.locator('[id="' + String(panelId) + '"]');
     await expect(menu.getByRole('status')).toHaveCount(0);
-    expect(await menu.boundingBox()).toMatchObject({ y: 64, width: 280, height: 308 });
+    expect(await menu.boundingBox()).toMatchObject({ y: 64, width: 280, height: 354 });
     await expect(next.getByText('目前', { exact: true })).toBeVisible();
     expect(await menu.getByText('目前', { exact: true }).locator('..').boundingBox()).toMatchObject(
       {
@@ -809,5 +809,166 @@ test('@session @identity 訪客使用新的 Discord 時確認角色資料，取�
   await expired.getByRole('button', { name: '取消' }).click();
   await expect(page).toHaveURL(frontend + '/');
   await expect(role).toBeVisible();
+  await checkPolicy(page);
+});
+
+/** 測試身分端點核發真正的會員 session，不占用三種裝置共用的登入額度。PIN 為後端固定的測試值。 */
+async function signInMember(page: Page, name: string) {
+  const accountName = crypto.randomUUID().slice(0, 8).toUpperCase();
+  const response = await page.request.post(backend + '/api/v3/dev/sessions', {
+    headers: { origin: frontend },
+    data: { account_name: accountName, name },
+  });
+  expect(response.status()).toBe(200);
+  await visit(page, '/');
+  await expect(page.getByRole('banner').getByText(name)).toBeVisible();
+  return { accountName, pin: '1234' };
+}
+
+test('@session @identity 會員新增、切換、編輯、停用、啟用與刪除角色', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signInMember(page, '星野凜');
+  const banner = page.getByRole('banner');
+  const dialog = page.getByRole('dialog');
+  const button = (name: string | RegExp) => page.getByRole('button', { name });
+  await banner.getByText('星野凜').click();
+  await button('新增角色').click();
+  await dialog.getByLabel('角色名稱').fill('青嵐');
+  await dialog.getByLabel('角色代碼').fill(crypto.randomUUID().slice(0, 8));
+  await dialog.getByLabel('職業').selectOption({ label: '主教' });
+  await dialog.getByLabel('等級').fill('178');
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '新增' }).click();
+
+  // 新增後展開選單，目前角色不變。切換後選單留在畫面上，重新整理仍是新角色。
+  await expect(button('切換青嵐')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await verifyPage(page);
+  await button('切換青嵐').click();
+  await expect(button('切換星野凜')).toBeVisible();
+  await expect(banner.getByRole('button', { name: /會員.*青嵐/ })).toBeVisible();
+  await page.reload();
+  const trigger = banner.getByRole('button', { name: /會員.*青嵐/ });
+  await trigger.click();
+
+  await button(/^編輯 星野凜/).click();
+  await dialog.getByLabel('角色名稱').fill('星野凜改');
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await button(/^編輯 星野凜改/).click();
+  await dialog.getByRole('button', { name: '停用角色' }).click();
+  await expect(button('啟用星野凜改')).toBeVisible();
+  await verifyPage(page);
+
+  // 只剩一個啟用角色時先說明後果，停用後沒有目前角色，啟用就直接使用。
+  await button(/^編輯 青嵐/).click();
+  await dialog.getByRole('button', { name: '停用角色' }).click();
+  await expect(page.getByRole('dialog', { name: '停用青嵐？' })).toContainText('離開所有私訊');
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '停用角色' }).click();
+  await expect(button('啟用青嵐')).toBeVisible();
+  await expect(banner.getByRole('button', { name: '會員', exact: true })).toBeVisible();
+  await button('啟用青嵐').click();
+  await expect(trigger).toBeVisible();
+
+  await button(/^編輯 星野凜改/).click();
+  await dialog.getByRole('button', { name: '刪除角色' }).click();
+  await expect(page.getByRole('dialog', { name: '刪除星野凜改？' })).toContainText('無法復原');
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '刪除角色' }).click();
+  await expect(button('新增角色')).toBeVisible();
+  await expect(page.getByText('星野凜改')).toHaveCount(0);
+  await expect(trigger).toBeVisible();
+  await checkPolicy(page);
+});
+
+test('@session @identity 變更 PIN 後所有分頁登出，以新的 PIN 重新登入同一會員', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(150_000);
+  const { accountName, pin } = await signInMember(page, '星野凜');
+  const other = await context.newPage();
+  await visit(other, '/');
+  await expect(other.getByRole('banner').getByText('星野凜')).toBeVisible();
+  await page.getByRole('banner').getByText('星野凜').click();
+  await page.getByRole('button', { name: '變更 PIN' }).click();
+  const change = page.getByRole('dialog', { name: '變更 PIN' });
+  await change.getByLabel('目前的 PIN').fill(pin);
+  await change.getByLabel('新的 PIN').fill('012345');
+  await verifyPage(page);
+  const [response] = await Promise.all([
+    page.waitForResponse((res) => res.url() === backend + '/api/v3/me/pin'),
+    change.getByRole('button', { name: '變更' }).click(),
+  ]);
+  expect(response.status()).toBe(204);
+  const login = page.getByRole('dialog', { name: '快速登入' });
+  await expect(login.getByRole('status')).toHaveText('PIN 已變更，請用新的 PIN 登入。');
+  await expect(login.getByLabel('登入帳號')).toHaveValue(accountName);
+  await expect(login.getByLabel('PIN')).toHaveValue('');
+  await verifyPage(page);
+  await expect(other.getByRole('banner').getByRole('button', { name: '登入' })).toBeVisible();
+  await expect(other.getByRole('dialog')).toHaveCount(0);
+  await fillCredentials(page, accountName);
+  const member = await submitQuick(page, '登入');
+  expect(member.account.account_name).toBe(accountName);
+  for (const tab of [page, other]) {
+    await expect(tab.getByRole('banner').getByText('星野凜')).toBeVisible();
+    await expect(tab.getByRole('dialog')).toHaveCount(0);
+    await checkPolicy(tab);
+  }
+});
+
+test('@session @identity 綁定 Discord 時取消直接回原頁，已綁定其他帳號時說明原因並維持會員', async ({
+  page,
+}) => {
+  await signInMember(page, '星野凜');
+  await visit(page, '/?from=discord');
+  const home = frontend + '/?from=discord';
+  const name = page.getByRole('banner').getByText('星野凜');
+  const link = page.getByRole('button', { name: '綁定 Discord' });
+
+  await returnFromDiscord(page, { error: 'access_denied' });
+  await name.click();
+  // 出發前後的網址相同，要先等到離開原頁，才能確認是從 Discord 返回。
+  await Promise.all([page.waitForURL(/\/auth\/discord\/callback/), link.click()]);
+  await expect(page).toHaveURL(home);
+  await expect(name).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(link).toHaveCount(0);
+
+  // 後端完成綁定需要向 Discord 換取身分。改由測試回覆綁定結果，授權網址仍取自實際後端。
+  const identity = backend + '/api/v3/me/identities/discord';
+  await returnFromDiscord(page, { code: 'one-time-code' });
+  await page.route(identity, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    expect((route.request().postDataJSON() as { code: string }).code).toBe('one-time-code');
+    return route.fulfill({
+      status: 409,
+      contentType: 'application/problem+json',
+      headers: {
+        'access-control-allow-origin': frontend,
+        'access-control-allow-credentials': 'true',
+      },
+      json: {
+        type: 'about:blank',
+        title: 'Conflict',
+        status: 409,
+        code: 'IDENTITY_DISCORD_TAKEN',
+        detail: '',
+      },
+    });
+  });
+  await name.click();
+  await link.click();
+  const refused = page.getByRole('dialog', { name: '無法綁定 Discord' });
+  await expect(refused).toContainText('這個 Discord 已綁定其他帳號，請先到原帳號解除綁定。');
+  await expect(page).toHaveURL(home);
+  await verifyPage(page);
+  expect(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]))).not.toContain(
+    'one-time-code',
+  );
+  await refused.getByRole('button', { name: '返回' }).click();
+  await expect(name).toBeVisible();
   await checkPolicy(page);
 });

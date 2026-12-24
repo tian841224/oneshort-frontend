@@ -23,10 +23,17 @@ async function setup(current: typeof member | null) {
   const create = vi.fn(() => HttpResponse.error());
   const roles = vi.fn(() =>
     HttpResponse.json({
-      items: [
-        { ...role, name: '青嵐', id: '01a23ecd-c647-7234-ba54-08e800177600', player_code: null },
-        role,
-      ],
+      items: current?.character
+        ? [
+            {
+              ...role,
+              name: '青嵐',
+              id: '01a23ecd-c647-7234-ba54-08e800177600',
+              is_primary: false,
+            },
+            role,
+          ]
+        : [],
       next_cursor: null,
     }),
   );
@@ -118,43 +125,53 @@ it('會員選單直接列出全部角色，目前角色在最前面', async () =
   expect(roles).not.toHaveBeenCalled();
   const trigger = button(/雨音/);
   fireEvent.click(trigger);
-  await screen.findByRole('button', { name: /青嵐.*切換$/ });
+  await screen.findByRole('button', { name: '切換青嵐' });
   const menu = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
   expect(Array.from(menu?.querySelectorAll('button') ?? [], (item) => item.textContent)).toEqual([
-    expect.stringMatching(/^雨雨音.*Lv\. 1目前$/),
-    expect.stringMatching(/^青青嵐.*Lv\. 1切換$/),
+    expect.stringMatching(/^編輯雨雨音.*Lv\. 1目前$/),
+    expect.stringMatching(/^編輯青青嵐.*Lv\. 1$/),
+    '切換',
     '新增角色',
     '設定',
-    '綁定 Discord',
+    '設定登入帳號',
+    'Discord已綁定',
     '登出',
   ]);
   expect(screen.getAllByText('雨音')).toHaveLength(2);
   expect(screen.queryByText(/尚未開放|角色清單|登入／成為會員|退出訪客身分/)).toBeNull();
 });
 
-it('會員尚未串接的操作可以按下，但不改變畫面或送出請求', async () => {
-  const { roles, create } = await setup({ ...member, character: guest.character });
-  fireEvent.click(button(/雨音/));
-  await screen.findByRole('button', { name: /青嵐.*切換$/ });
-  for (const name of [/雨音.*目前$/, /青嵐.*切換$/, '新增角色', '綁定 Discord']) {
-    expect(button(name).hasAttribute('disabled')).toBe(false);
-    fireEvent.click(button(name));
+it('會員選單的操作各自開啟視窗，關閉後焦點回到選單按鈕，不送出請求', async () => {
+  const { create } = await setup({ ...member, character: guest.character });
+  const trigger = button(/雨音/);
+  for (const [name, title] of [
+    [/^編輯.*雨音/, '編輯角色'],
+    [/^編輯.*青嵐/, '編輯角色'],
+    ['切換青嵐', '補上角色代碼'],
+    ['新增角色', '新增角色'],
+    ['設定登入帳號', '設定登入帳號'],
+    [/^Discord.*已綁定$/, '無法解除 Discord 綁定'],
+  ] as const) {
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('button', { name }));
+    expect(screen.getByRole('dialog', { name: title })).toBeTruthy();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(button('關閉'));
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   }
-  expect(button('設定')).toBeTruthy();
-  expect(roles).toHaveBeenCalledOnce();
   expect(create).not.toHaveBeenCalled();
 });
 
-it('沒有角色的會員從選單建立第一個角色，不讀取角色清單', async () => {
+it('沒有角色的會員確認清單為空後，從選單建立第一個角色', async () => {
   const { jobs, roles } = await setup(member);
   fireEvent.click(button('會員'));
-  expect(screen.getByText('尚未建立角色')).toBeTruthy();
+  expect(await screen.findByText('尚未建立角色')).toBeTruthy();
   expect(jobs).not.toHaveBeenCalled();
   expect(screen.queryByText(/新增角色|切換|目前/)).toBeNull();
   fireEvent.click(button('建立角色'));
   expect(screen.getByRole('dialog', { name: '建立角色' })).toBeTruthy();
-  expect(roles).not.toHaveBeenCalled();
+  expect(roles).toHaveBeenCalledOnce();
 });
 
 it('換人後關閉既有選單，訪客升級入口隨即移除', async () => {
@@ -190,7 +207,7 @@ async function openMember() {
   const logout = vi.fn<() => Response | Promise<Response>>(signedOut);
   server.use(http.post(base + '/auth/logout', () => logout()));
   fireEvent.click(button(/雨音/));
-  await screen.findByRole('button', { name: /青嵐.*切換$/ });
+  await screen.findByRole('button', { name: '切換青嵐' });
   return logout;
 }
 
@@ -239,11 +256,17 @@ it('登出送出期間不收合選單，失敗時看得到錯誤，之後才能�
   await waitFor(() => {
     expect(button('登出').hasAttribute('disabled')).toBe(true);
   });
-  for (const name of ['新增角色', '設定', '綁定 Discord']) {
+  const operations = [
+    /雨音.*目前$/,
+    /^編輯.*青嵐/,
+    '切換青嵐',
+    '新增角色',
+    '設定',
+    '設定登入帳號',
+    /^Discord.*已綁定$/,
+  ];
+  for (const name of operations) {
     expect(button(name).hasAttribute('disabled')).toBe(true);
-  }
-  for (const name of [/雨音.*目前$/, /青嵐.*切換$/]) {
-    expect(button(name).hasAttribute('disabled')).toBe(false);
   }
   fireEvent.pointerDown(button('其他操作'));
   fireEvent.focusIn(button('其他操作'));
@@ -252,7 +275,7 @@ it('登出送出期間不收合選單，失敗時看得到錯誤，之後才能�
   expect(trigger.getAttribute('aria-expanded')).toBe('true');
   gate.resolve(problem(503, 'SYSTEM_SHUTTING_DOWN'));
   expect((await screen.findByRole('alert')).textContent).toBe('登出失敗，請再試一次。');
-  for (const name of ['新增角色', '設定', '綁定 Discord']) {
+  for (const name of operations) {
     expect(button(name).hasAttribute('disabled')).toBe(false);
   }
   fireEvent.pointerDown(button('其他操作'));
@@ -285,7 +308,7 @@ it('登出失敗的訊息在收合選單後清除，重新展開不再顯示', a
   await screen.findByRole('alert');
   fireEvent.pointerDown(button('其他操作'));
   fireEvent.click(button(/雨音/));
-  await screen.findByRole('button', { name: /青嵐.*切換$/ });
+  await screen.findByRole('button', { name: '切換青嵐' });
   expect(screen.queryByRole('alert')).toBeNull();
   expect(button('登出').hasAttribute('disabled')).toBe(false);
 });
@@ -299,7 +322,7 @@ it('沒有目前角色的會員在登出送出期間，不能改開設定或建�
   await waitFor(() => {
     expect(button('登出').hasAttribute('disabled')).toBe(true);
   });
-  for (const name of ['設定', '建立角色', '綁定 Discord']) {
+  for (const name of ['設定', '建立角色', /^Discord.*已綁定$/]) {
     fireEvent.click(button(name));
     expect(button(name).hasAttribute('disabled')).toBe(true);
   }

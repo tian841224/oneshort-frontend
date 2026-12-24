@@ -57,7 +57,7 @@ export function IdentityDialog({ flow }: { flow: Flow }) {
       <ResponsiveDialog
         open
         mode="compact"
-        title={discordCopy.failedTitle}
+        title={flow.title ?? discordCopy.failedTitle}
         onClose={flow.cancel}
         footer={
           <Button variant="secondary" className="enabled:text-action" onClick={flow.cancel}>
@@ -66,7 +66,7 @@ export function IdentityDialog({ flow }: { flow: Flow }) {
         }
       >
         <p role="alert" className="py-1 text-lg leading-6.5">
-          {flow.notice}
+          {flow.notice ?? flow.hint}
         </p>
       </ResponsiveDialog>
     );

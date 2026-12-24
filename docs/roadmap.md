@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-23）**　F0 已完成 10／10 項。F0.5 已驗收 Demo 公開存取與分支專屬設定。正式部署驗收與移除過渡設定排在 F6.3。F1.1 已完成訪客建角、分頁間的身分同步與手機、桌機畫面驗收。F1.2 已合併，帳號登入、註冊、訪客原地升級與首次建角通過驗收。F1.3 的 Discord 登入、會員登出、訪客編輯角色及設定、選單改版已通過本機驗收，待 PR 檢查與合併。真正的 Discord 授權待部署到 Demo 後以實際帳號驗收。下一項為 F1.4 多角色管理。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
+**目前狀態（2026-12-24）**　F0 已完成 10／10 項。F0.5 已驗收 Demo 公開存取與分支專屬設定。正式部署驗收與移除過渡設定排在 F6.3。F1.1 已完成訪客建角、分頁間的身分同步與手機、桌機畫面驗收。F1.2 已合併，帳號登入、註冊、訪客原地升級與首次建角通過驗收。F1.3 已合併，提供 Discord 登入、會員登出、訪客編輯角色及設定、選單改版。F1.4 至 F1.6 的角色管理、登入帳號與 PIN、Discord 綁定、登入過期與會員限定提示已通過本機驗收，待 PR 檢查與合併。真正的 Discord 登入、綁定與解除待部署到 Demo 後以實際帳號驗收。角色頭像（`OS-37`）另行開發。下一項為 F2 即時與通知。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
 
 ## 使用規則
 
@@ -51,7 +51,7 @@
 
 ## F1 — 身分
 
-**設計前置**　F1.1 曾核對第 282 版訪客流程。F1.2 以 [B4.2 第 14 版補圖](conventions/design.md#f12-角色選單與快速登入) 的 30 組手機、桌機畫面驗收，B15 僅供追溯，B31–B36 只作後續預覽。F1.3 依[改版稿](conventions/design.md#f13-設定我的角色與-discord-登入)驗收。多角色管理、PIN 更新、Discord 綁定與解除及 401／403 依[設計缺口](conventions/design.md#設計缺口)補圖並核准。
+**設計前置**　F1.1 曾核對第 282 版訪客流程。F1.2 以 [B4.2 第 14 版補圖](conventions/design.md#f12-角色選單與快速登入) 的 30 組手機、桌機畫面驗收，B15 僅供追溯，B31–B36 只作後續預覽。F1.3 依[改版稿](conventions/design.md#f13-設定我的角色與-discord-登入)驗收。F1.4–F1.6 依[改版稿](conventions/design.md#f14f16-角色管理登入設定與-discord-綁定)驗收。
 
 - [x] F1.1 `/me` 與身分狀態、建立訪客流程（暱稱、職業、等級），第一次需要身分時才建立
   - [x] 建立訪客時驗收[職業主檔](modules/catalog.md)載入失敗與重試。分別模擬跨來源請求失敗、後端回傳 429 且附 `Retry-After`，確認錯誤提示與可重試時點符合[重試規則](conventions/backend-contract.md)。
@@ -59,9 +59,11 @@
   - [x] [角色代碼](flows/characters.md)緊接角色名稱，訪客建角免填。登入及註冊均使用 4 至 16 碼的 `account_name` 與 PIN，必填 `intent`。登入後沒有角色就直接開建角，關閉後仍可從「會員」選單再開。
 - [x] F1.3 [Discord 登入與回呼頁](flows/identity-session.md)、會員登出、[訪客編輯角色](flows/characters.md)、設定視窗與角色選單改版
   - [ ] 部署到 Demo 後以實際 Discord 帳號驗收登入、取消授權與訪客升級。
-- [ ] F1.4 會員的多角色新增、更新、停用、刪除、在選單直接切換並變更主角色、缺碼時補碼、角色頭像（`icon_version`）、設定登入帳號與 PIN、變更 PIN 後重新登入
-- [ ] F1.5 Discord 綁定與解除、已綁定其他帳號或其他 Discord 時的提示
-- [ ] F1.6 全站 401／403 處理
+- [x] F1.4 會員的[多角色新增、更新、停用、刪除](flows/characters.md)、在選單直接切換並變更主角色、缺碼時補碼、設定登入帳號與 PIN、變更 PIN 後重新登入
+  - [ ] 角色頭像（`icon_version`，`OS-37`）另行開發。
+- [x] F1.5 [Discord 綁定與解除](flows/identity-session.md)、已綁定其他帳號或其他 Discord 時的提示
+  - [ ] 部署到 Demo 後以實際 Discord 帳號驗收綁定、取消授權與解除。
+- [x] F1.6 全站 401／403 處理：登入過期與會員限定時開啟快速登入並說明原因
 
 **完成標準**：端對端走完「建立訪客 → 升級 → 登出 → 登入 → 綁定 Discord」。
 

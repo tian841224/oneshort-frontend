@@ -1,14 +1,13 @@
 import { ChevronDown } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '../../../shared/ui/button';
 import { guestCopy as copy, quickCopy } from '../copy';
-import type { useMemberFields } from '../hooks/use-member-fields';
+import type { useMemberFields, usePlayerCode } from '../hooks/use-member-fields';
 import type { useProfileFields } from '../hooks/use-profile-fields';
 
 const fieldStyle =
   'min-h-11 w-full rounded-md border border-divider bg-nav px-2.75 text-title placeholder:text-md placeholder:text-muted aria-invalid:border-danger max-lg:focus:text-base';
 export const control = fieldStyle + ' text-md';
-export const pinControl = fieldStyle + ' text-lg';
 
 export function hint(id: string, message: string | undefined, description?: string) {
   return {
@@ -55,6 +54,76 @@ export function Field({
         </p>
       )}
     </div>
+  );
+}
+
+export function AccountField({
+  id,
+  field,
+  error,
+  hinted,
+  readOnly,
+}: {
+  id: string;
+  field: ComponentProps<'input'>;
+  error: string | undefined;
+  hinted: boolean;
+  readOnly: boolean;
+}) {
+  return (
+    <Field
+      id={id}
+      label={quickCopy.account}
+      error={error}
+      hintText={hinted ? quickCopy.accountHint : undefined}
+    >
+      <input
+        className={control}
+        required
+        {...field}
+        {...hint(id, error, hinted ? id + '-hint' : undefined)}
+        placeholder={quickCopy.accountPlaceholder}
+        autoComplete="username"
+        autoCapitalize="characters"
+        spellCheck={false}
+        readOnly={readOnly}
+      />
+    </Field>
+  );
+}
+
+/** creating 表示正在設定新的 PIN，顯示格式說明，密碼管理工具也不會填入目前的 PIN。 */
+export function PinField({
+  id,
+  label = quickCopy.pin,
+  placeholder = quickCopy.pinPlaceholder,
+  field,
+  error,
+  creating,
+  readOnly,
+}: {
+  id: string;
+  label?: string;
+  placeholder?: string;
+  field: ComponentProps<'input'>;
+  error: string | undefined;
+  creating: boolean;
+  readOnly: boolean;
+}) {
+  return (
+    <Field id={id} label={label} error={error} hintText={creating ? quickCopy.pinHint : undefined}>
+      <input
+        type="password"
+        inputMode="numeric"
+        className={fieldStyle + ' text-lg'}
+        required
+        {...field}
+        {...hint(id, error, creating ? id + '-hint' : undefined)}
+        placeholder={placeholder}
+        autoComplete={creating ? 'new-password' : 'current-password'}
+        readOnly={readOnly}
+      />
+    </Field>
   );
 }
 
@@ -134,6 +203,37 @@ export function ProfileFields({
   );
 }
 
+export function PlayerCodeField({
+  id,
+  code,
+  submitting,
+}: {
+  id: string;
+  code: ReturnType<typeof usePlayerCode>;
+  submitting: boolean;
+}) {
+  return (
+    <Field
+      id={id + '-player'}
+      label={quickCopy.player}
+      error={code.error}
+      hintText={quickCopy.playerHint}
+    >
+      <input
+        className={control}
+        required
+        {...code.player}
+        {...hint(id + '-player', code.error, id + '-player-hint')}
+        placeholder={quickCopy.playerPlaceholder}
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        readOnly={submitting}
+      />
+    </Field>
+  );
+}
+
 export function MemberFields({
   id,
   form,
@@ -146,24 +246,7 @@ export function MemberFields({
   return (
     <div className="grid gap-4 pb-1">
       <ProfileFields id={id} form={form.profile} submitting={submitting}>
-        <Field
-          id={id + '-player'}
-          label={quickCopy.player}
-          error={form.error}
-          hintText={quickCopy.playerHint}
-        >
-          <input
-            className={control}
-            required
-            {...form.player}
-            {...hint(id + '-player', form.error, id + '-player-hint')}
-            placeholder={quickCopy.playerPlaceholder}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            readOnly={submitting}
-          />
-        </Field>
+        <PlayerCodeField id={id} code={form.code} submitting={submitting} />
       </ProfileFields>
     </div>
   );

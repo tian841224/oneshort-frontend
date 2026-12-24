@@ -29,15 +29,15 @@ doc_type: module
 
 ## Shared state
 
-- 身分：`GET /me` 的查詢資料是全站唯一的身分來源。`src/shared/api` 依回應標頭、錯誤碼、跨分頁通知與 WebSocket 4401 發出帶原因（`changed`／`expired`）的 session 事件，由 `identity` 訂閱後讓它失效（[architecture](../architecture.md)）。
+- 身分：`GET /me` 的查詢資料是全站唯一的身分來源。`src/shared/api` 依回應標頭、錯誤碼、跨分頁通知與 WebSocket 4401 發出帶原因（`changed`／`expired`／`member-required`）的 session 事件，由 `identity` 訂閱，身分可能改變時讓它失效（[architecture](../architecture.md)）。
 - 連線：全站唯一的 `RealtimeClient` 與它的房間訂閱表。
 
 ## Invariants and gotchas
 
 **Session 與身分**
 
-- 未登入：互動前已知未登入時，在 UI 層先開啟登入或建立訪客對話框，站內完成後繼續原操作；若操作途中 session 過期而回 401 `ACCESS_SESSION_REQUIRED` → 依 [architecture](../architecture.md) 的 session 事件規則處理（只有使用者觸發的寫入會開登入對話框），僅站內建立訪客或快速登入完成後視情況重送原操作，Discord 整頁跳轉後不自動重送原寫入。
-- 訪客做會員操作：403 `ACCESS_MEMBER_REQUIRED` → 顯示升級提示（帳號與 PIN 註冊或 Discord），不顯示一般錯誤。
+- 未登入：互動前已知未登入時，在 UI 層先開啟登入或建立訪客對話框，站內完成後繼續原操作；若操作途中 session 過期而回 401 `ACCESS_SESSION_REQUIRED` → 依 [architecture](../architecture.md) 的 session 事件規則處理（只有使用者觸發的操作會開登入對話框），僅站內建立訪客或快速登入完成後視情況重送原操作，Discord 整頁跳轉後不自動重送原寫入。
+- 訪客做會員操作：403 `ACCESS_MEMBER_REQUIRED` → `src/shared/api` 發出 `member-required`，由 `identity` 開啟快速登入並說明原因，不顯示一般錯誤。
 - token 換發或清除：回應帶 `X-Oneshort-Session: changed`（登入、建立訪客、升級、登出，以及變更既有 PIN）→ 重抓 `/me` 並重建 WebSocket。首次設定 PIN、滑動延展與切換目前角色都不帶這個標頭，也不需要重建 WebSocket。
 - 多分頁：cookie 由所有分頁共用，但每個分頁各有自己的 `/me` 快取與 WebSocket。任一分頁偵測到 `X-Oneshort-Session: changed` 時，經 `BroadcastChannel`（頻道名固定，例如 `oneshort-session`）通知其他分頁；收到通知的分頁讓 `/me` 失效並重建 WebSocket。訊息只帶「已變更」，不帶任何資料。
 - 跨來源標頭與 cookie 前提：前後端為同站跨來源（含本機 `localhost:3000` ↔ `localhost:8080`），後端 CORS 須於 `Access-Control-Expose-Headers` 暴露 `X-Oneshort-Session`、`Retry-After` 與 `Idempotent-Replayed`，前端才讀得到這些標頭；cookie 的 `SameSite` 須容許跨子網域與本機跨埠攜帶。
@@ -48,7 +48,7 @@ doc_type: module
 - 快速登入和 Discord 登入的 `character` 可為 `null`。登入帳號 `account_name` 僅本人可透過 `GET /me` 讀取，不用於角色顯示。角色名稱搭配遊戲角色代碼 `player_code`，沒有代碼則只顯示名稱。
 - 會員建角以 `POST /me/characters` 傳送 `name`、`player_code`、`job_class_id`、`level` 及 `Idempotency-Key`。首隻角色建立成功後重讀 `/me` 及 `GET /me/characters`，不另呼叫 `PATCH /me/session`。
 - Discord 登入回呼若回 202，尚未完成升級。`upgrade_id` 與 `upgrade_expires_at` 用於確認流程，須在有效期內以原訪客 session 和授權 cookie 呼叫 `POST /auth/discord/upgrade`，送出 `upgrade_id` 和四個角色資料欄位。一般代碼重複可更正後重送，封禁例外見[身分流程](../flows/identity-session.md)。
-- Discord 回呼頁讀取並清除網址上的 `code`、`state` 後，以 `credentials: 'include'` 完成授權。登入時將兩欄放在 `GET /auth/discord/callback` 的查詢參數，綁定時則放在 `POST /me/identities/discord` 的 JSON 本文。state 與 PKCE 的 cookie 在後端網域，前端不讀寫。成功後依驗證過的 `returnTo` 返回。登入失敗回登入頁，綁定失敗回原綁定入口，詳見[登入與綁定流程](../flows/identity-session.md)。
+- Discord 回呼頁讀取並清除網址上的 `code`、`state` 後，以 `credentials: 'include'` 完成授權。登入時將兩欄放在 `GET /auth/discord/callback` 的查詢參數，綁定時則放在 `POST /me/identities/discord` 的 JSON 本文。state 與 PKCE 的 cookie 在後端網域，前端不讀寫。成功後依驗證過的 `returnTo` 返回。登入失敗回登入頁，綁定失敗回原頁面說明，詳見[登入與綁定流程](../flows/identity-session.md)。
 
 **錯誤與重試**
 

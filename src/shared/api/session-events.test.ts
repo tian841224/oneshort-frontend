@@ -70,6 +70,40 @@ describe('createSessionEvents', () => {
     expect(received).toEqual(['expired']);
   });
 
+  it('同一個時間窗內同時有 changed 與 member-required 時，先通知重讀身分再要求會員身分', () => {
+    const events = setup();
+
+    events.emit('member-required');
+    events.emit('changed');
+    events.emit('member-required');
+    vi.advanceTimersByTime(100);
+
+    expect(received).toEqual(['changed', 'member-required']);
+  });
+
+  it('已要求重新登入時不再通知 member-required', () => {
+    const events = setup();
+
+    events.emit('member-required');
+    events.emit('expired');
+    vi.advanceTimersByTime(100);
+
+    expect(received).toEqual(['expired']);
+  });
+
+  it.each([
+    ['changed', true],
+    ['expired', true],
+    ['member-required', false],
+  ] as const)('等待通知 %s 時，身分是否尚待確認：%s', (reason, pending) => {
+    const events = setup();
+
+    events.emit(reason);
+    expect(events.isPending()).toBe(pending);
+    vi.advanceTimersByTime(100);
+    expect(events.isPending()).toBe(false);
+  });
+
   it('時間窗結束後的事件另外通知', () => {
     const events = setup();
 

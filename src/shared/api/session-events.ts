@@ -1,8 +1,9 @@
 /**
  * session 事件：`changed` 讓身分重讀並重建 WebSocket，`expired` 另外開啟登入對話框。
+ * `member-required` 表示身分仍有效但不是會員，只開啟登入對話框。
  * 本模組只負責發出與跨分頁傳遞，不認得任何查詢鍵；訂閱與處理由 identity 負責。
  */
-export type SessionReason = 'changed' | 'expired';
+export type SessionReason = 'changed' | 'expired' | 'member-required';
 export type SessionListener = (reason: SessionReason) => void;
 export type SessionEmitter = (reason: SessionReason, options?: { broadcast?: boolean }) => void;
 
@@ -45,7 +46,7 @@ export function createSessionEvents({
   let channel: SessionChannel | null | undefined;
 
   // 同時多個請求失效時只處理一次：第一個事件開始計時，時間到才通知，期間的事件都併進這一次。
-  // 有 expired 就通知 expired（identity 處理 expired 時也會讓身分重讀），所以 /me 只失效一次。
+  // 有 expired 就只通知 expired（identity 處理 expired 時也會讓身分重讀並開啟登入），所以 /me 只失效一次。
   // 等到時間窗結束才通知，較晚到的登入回應標頭也會包含在內，重讀時已經是新的 session。
   function schedule(reason: SessionReason) {
     if (pending) {
@@ -56,9 +57,10 @@ export function createSessionEvents({
     setTimeout(() => {
       const reasons = pending;
       pending = null;
-      const merged: SessionReason = reasons?.has('expired') ? 'expired' : 'changed';
+      const merged = (['changed', 'member-required'] as const).filter((item) => reasons?.has(item));
       for (const listener of listeners) {
-        listener(merged);
+        if (reasons?.has('expired')) listener('expired');
+        else merged.forEach(listener);
       }
     }, windowMs);
   }
@@ -92,7 +94,8 @@ export function createSessionEvents({
 
   return {
     emit,
-    isPending: () => pending !== null,
+    /** 身分即將重讀，目前的查詢結果不能用來授權操作。member-required 不改變身分，不需要等待。 */
+    isPending: () => pending !== null && (pending.has('changed') || pending.has('expired')),
     subscribe(listener: SessionListener) {
       getChannel();
       listeners.add(listener);

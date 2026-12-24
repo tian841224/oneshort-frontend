@@ -1,15 +1,15 @@
 import { ChevronRight } from 'lucide-react';
-import { type SyntheticEvent, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
 import { errorMessage } from '../../../shared/api';
 import { Button } from '../../../shared/ui/button';
-import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
 import { catalogName, useJobClasses } from '../../catalog';
-import { guestCopy, identityCopy as copy } from '../copy';
+import { identityCopy as copy } from '../copy';
 import { useProfileFields } from '../hooks/use-profile-fields';
 import { useRetrySeconds } from '../hooks/use-retry-seconds';
 import { useUpdateCharacter } from '../queries';
+import { FormDialog } from './form-dialog';
 import { Initial } from './initial';
 import { ProfileFields } from './profile-fields';
 
@@ -27,13 +27,8 @@ function EditRole({
   const id = useId();
   const form = useProfileFields(true, character);
   const { mutation, retryAt } = useUpdateCharacter(character.id);
-  const online = useOnline();
   const seconds = Math.max(useRetrySeconds(retryAt), form.jobSeconds);
-  const pending = mutation.isPending;
-  const ready = online && form.valid && !pending && !seconds;
-  function submit(event: SyntheticEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!ready) return;
+  function submit() {
     const { name, job_class_id, level } = form.getValues();
     mutation.mutate(
       { name, job_class_id, level },
@@ -46,38 +41,23 @@ function EditRole({
     );
   }
   return (
-    <ResponsiveDialog
-      open
-      mode="compact"
+    <FormDialog
       title={copy.editRole}
-      busy={pending}
+      submit={copy.save}
+      sending={copy.saving}
+      cancel={copy.back}
+      error={mutation.error ? errorMessage(mutation.error) : undefined}
+      ready={form.valid}
+      pending={mutation.isPending}
+      seconds={seconds}
+      onSubmit={submit}
+      onCancel={onBack}
       onClose={onClose}
-      footer={
-        <>
-          <Button
-            variant="secondary"
-            className="enabled:text-action"
-            disabled={pending}
-            onClick={onBack}
-          >
-            {copy.back}
-          </Button>
-          <Button type="submit" form={id} disabled={!ready}>
-            {seconds ? guestCopy.retryIn(seconds) : pending ? copy.saving : copy.save}
-          </Button>
-        </>
-      }
     >
-      <form id={id} className="grid gap-4.5 pb-1" noValidate autoComplete="off" onSubmit={submit}>
-        <ProfileFields id={id} form={form} submitting={pending} />
-        {mutation.error && (
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(mutation.error)}
-          </p>
-        )}
-        {!online && <p role="status">{guestCopy.offline}</p>}
-      </form>
-    </ResponsiveDialog>
+      <div className="grid gap-4 pb-1">
+        <ProfileFields id={id} form={form} submitting={mutation.isPending} />
+      </div>
+    </FormDialog>
   );
 }
 

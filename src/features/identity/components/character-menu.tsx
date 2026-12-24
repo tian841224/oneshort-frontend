@@ -1,110 +1,31 @@
-import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
-import { errorMessage } from '../../../shared/api';
-import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { SettingsDialog } from '../../../shared/ui/theme-settings';
-import { catalogName, useJobClasses } from '../../catalog';
-import { guestCopy, identityCopy as copy } from '../copy';
-import { useRetrySeconds } from '../hooks/use-retry-seconds';
-import { retryDeadline, useCharacters, useLogout } from '../queries';
+import { guestCopy, identityCopy as copy, linkCopy, pinCopy } from '../copy';
+import { useDiscordLink } from '../hooks/use-discord-redirect';
+import { useRoleActions } from '../hooks/use-role-actions';
+import { useLogout } from '../queries';
+import { UnlinkDiscordDialog } from './discord-link-dialog';
 import { Initial } from './initial';
+import { AddRoleDialog, EditRoleDialog, PlayerCodeDialog } from './member-role-dialog';
+import { CurrentRole, Forward, type Me, MemberRoles, reveal, type RoleInfo } from './menu-roles';
+import { PinDialog } from './pin-dialog';
 import { RoleDialog } from './role-dialog';
 
-type Me = components['schemas']['IdentityMeResponse'];
-type Character = NonNullable<Me['character']>;
+type Dialog =
+  | { kind: 'settings' | 'guest' | 'add' | 'account' | 'pin' | 'unlink' }
+  | { kind: 'edit' | 'code'; role: RoleInfo };
 
 const row =
   'flex min-h-11.5 w-full items-center justify-between gap-2 rounded-md px-3 text-left font-bold text-title enabled:hover:bg-secondary disabled:text-muted';
-const status = 'px-2.5 py-3 text-sm leading-5 text-muted';
 
 function Divider() {
   return <div className="mx-1.5 my-2 border-t border-divider" />;
 }
 
-function Forward() {
-  return <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-muted" />;
-}
-
-function RoleRow({
-  character,
-  tag,
-  onClick,
-}: {
-  character: Pick<Character, 'name' | 'player_code' | 'job_class_id' | 'level'>;
-  /** 目前角色的標籤。沒有標籤的是可以切換的其他角色。 */
-  tag?: string;
-  onClick?: (() => void) | undefined;
-}) {
-  const jobs = useJobClasses();
-  return (
-    <button
-      type="button"
-      className={
-        'flex min-h-15 w-full items-center gap-2 rounded-row px-2.5 py-2 text-left text-muted ' +
-        (tag ? 'bg-current-role' : 'hover:bg-secondary')
-      }
-      onClick={onClick}
-    >
-      <Initial name={character.name} size="menu" other={!tag} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-2 leading-5.5">
-          <bdi className="truncate font-bold text-title">{character.name}</bdi>
-          {character.player_code && (
-            <bdi className="shrink-0 text-xs text-body">#{character.player_code}</bdi>
-          )}
-        </span>
-        <span className="block text-xs leading-5">
-          {catalogName(jobs.data, character.job_class_id)} · Lv. {character.level}
-        </span>
-      </span>
-      {tag ? (
-        <>
-          <span className="shrink-0 rounded-full bg-badge px-2.5 text-xs leading-6.5 font-bold text-badge-text">
-            {tag}
-          </span>
-          <Forward />
-        </>
-      ) : (
-        <span className="shrink-0 px-3 text-sm leading-6.5 font-bold text-tab">
-          {copy.switchRole}
-        </span>
-      )}
-    </button>
-  );
-}
-
-function AddRole({
-  children,
-  disabled,
-  onClick,
-}: {
-  children: ReactNode;
-  disabled?: boolean;
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="group flex min-h-12 w-full items-center gap-2 rounded-row px-2.5 text-left font-bold text-title enabled:hover:bg-secondary disabled:text-muted"
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <span className="grid w-9 shrink-0 place-items-center text-tab group-disabled:text-muted">
-        <Plus aria-hidden="true" size={20} />
-      </span>
-      {children}
-    </button>
-  );
-}
-
-// 矮螢幕的選單需要捲動，新出現的訊息可能在可視範圍外。
-function reveal(node: HTMLElement | null) {
-  node?.scrollIntoView({ block: 'nearest' });
-}
-
-function Logout({ logout }: { logout: ReturnType<typeof useLogout> }) {
+function Logout({ logout, disabled }: { logout: ReturnType<typeof useLogout>; disabled: boolean }) {
   const { mutate, isPending, isSuccess, isError } = logout;
   const online = useOnline();
   return (
@@ -113,7 +34,7 @@ function Logout({ logout }: { logout: ReturnType<typeof useLogout> }) {
         type="button"
         className={row + ' enabled:text-danger'}
         // 成功後到身分重讀完成前，這個選單仍在畫面上。
-        disabled={!online || isPending || isSuccess}
+        disabled={disabled || !online || isPending || isSuccess}
         onClick={() => {
           mutate();
         }}
@@ -129,61 +50,63 @@ function Logout({ logout }: { logout: ReturnType<typeof useLogout> }) {
   );
 }
 
-function OtherRoles({ account, current }: { account: string; current: string }) {
-  const list = useCharacters(account);
+function LinkDiscord({
+  link,
+  disabled,
+}: {
+  link: ReturnType<typeof useDiscordLink>;
+  disabled: boolean;
+}) {
+  const { go, seconds, error } = link;
   const online = useOnline();
-  const seconds = useRetrySeconds(retryDeadline(list.error, list.errorUpdatedAt));
-  if (list.isSuccess) {
-    return list.data
-      .filter(({ id }) => id !== current)
-      .map((character) => <RoleRow key={character.id} character={character} />);
-  }
-  if (!online) {
-    return (
-      <p role="status" className={status}>
-        {guestCopy.offline}
-      </p>
-    );
-  }
-  if (list.isPending) {
-    return (
-      <p role="status" className={status}>
-        {copy.loadingCharacters}
-      </p>
-    );
-  }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
-      <p role="alert" className="text-sm leading-5 text-danger">
-        {errorMessage(list.error)}
-      </p>
-      <Button
-        variant="secondary"
-        disabled={Boolean(seconds) || list.isFetching}
-        onClick={() => {
-          void list.refetch();
-        }}
+    <>
+      <button
+        type="button"
+        className={row}
+        disabled={disabled || !online || seconds > 0}
+        onClick={go}
       >
-        {seconds ? guestCopy.retryIn(seconds) : copy.retry}
-      </Button>
-    </div>
+        {seconds ? guestCopy.retryIn(seconds) : copy.link}
+        <Forward />
+      </button>
+      {error && (
+        <p ref={reveal} role="alert" className="px-3 pb-1.5 text-sm leading-5 text-danger">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 
 export function CharacterMenu({
   me,
+  requested,
+  onClosed,
   onMembership,
   onFirstCharacter,
+  onChangedPin,
+  onBanned,
 }: {
   me: Me;
+  /** 其他頁面完成操作後要求展開選單顯示結果。收合時由 onClosed 清除要求。 */
+  requested: boolean;
+  onClosed: () => void;
   onMembership: (intent: components['schemas']['IdentityQuickLoginIntent']) => void;
   onFirstCharacter: () => void;
+  /** 變更 PIN 後需要重新登入。confirmed 為 false 表示沒收到結果。 */
+  onChangedPin: (confirmed: boolean) => void;
+  /** 解除 Discord 時才得知帳號遭封禁。登出後選單會消失，說明須由外層保留。 */
+  onBanned: (reason: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const open = expanded || requested;
   const logout = useLogout();
-  // 送出期間收合選單會看不到失敗訊息，誤以為已登出。
-  const pinned = open && logout.isPending;
-  const [dialog, setDialog] = useState<'settings' | 'role' | null>(null);
+  const actions = useRoleActions(me.account.id);
+  const link = useDiscordLink(me.account.id);
+  // 送出期間收合選單會看不到失敗訊息，誤以為已登出或已切換角色。
+  const pinned = open && (logout.isPending || actions.pending || link.leaving);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -191,10 +114,13 @@ export function CharacterMenu({
   const kind = guest ? copy.guestLabel : copy.member;
   const { character } = me;
 
+  const collapse = useEffectEvent(() => {
+    setOpen(false);
+  });
   useEffect(() => {
     if (!open || pinned) return;
     function outside(event: Event) {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
+      if (event.target instanceof Node && !root.current?.contains(event.target)) collapse();
     }
     document.addEventListener('pointerdown', outside);
     document.addEventListener('focusin', outside);
@@ -204,13 +130,36 @@ export function CharacterMenu({
     };
   }, [open, pinned]);
 
+  useEffect(() => {
+    // 切換後原本按下的按鈕已經停用或移除，焦點會落到頁面最外層，選單就收不到鍵盤操作。
+    if (open && !pinned && document.activeElement === document.body)
+      trigger.current?.focus({ preventScroll: true });
+  }, [open, pinned]);
+
+  function setOpen(next: boolean) {
+    setExpanded(next);
+    onClosed();
+  }
+
   function dismiss() {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
   }
 
+  function show(next: Dialog) {
+    dismiss();
+    setDialog(next);
+  }
+
   function closeDialog() {
     setDialog(null);
+  }
+
+  /** 操作完成後重新展開選單，直接顯示結果。 */
+  function reopen() {
+    setDialog(null);
+    actions.clear();
+    setOpen(true);
   }
 
   return (
@@ -234,7 +183,11 @@ export function CharacterMenu({
           onClick={(event) => {
             event.currentTarget.focus({ preventScroll: true });
             // 失敗時選單仍展開，訊息也已捲到可視範圍，重新展開時不再顯示。
-            if (!open && logout.isError) logout.reset();
+            if (!open) {
+              if (logout.isError) logout.reset();
+              actions.clear();
+              link.clear();
+            }
             setOpen(pinned || !open);
           }}
         >
@@ -262,39 +215,37 @@ export function CharacterMenu({
             className="absolute top-full right-0 z-20 mt-3 max-h-[calc(100dvh-var(--topbar-height)-var(--safe-top)-var(--safe-bottom)-1rem)] w-70 max-w-[calc(100vw-2rem-var(--safe-left)-var(--safe-right))] overflow-auto overscroll-contain rounded-xl border border-menu-border bg-menu px-2.25 pt-2.5 pb-3 text-lg shadow-lg"
           >
             <div className="grid grid-cols-1 gap-1">
-              {character ? (
-                <RoleRow
-                  character={character}
-                  tag={guest ? copy.guestLabel : copy.current}
-                  onClick={
-                    guest
-                      ? () => {
-                          dismiss();
-                          setDialog('role');
-                        }
-                      : undefined
-                  }
+              {!guest ? (
+                <MemberRoles
+                  me={me}
+                  actions={actions}
+                  disabled={pinned}
+                  onEdit={(role) => {
+                    show({ kind: 'edit', role });
+                  }}
+                  onCode={(role) => {
+                    show({ kind: 'code', role });
+                  }}
+                  onAdd={() => {
+                    show({ kind: 'add' });
+                  }}
+                  onFirst={() => {
+                    dismiss();
+                    onFirstCharacter();
+                  }}
                 />
               ) : (
-                <p className={status}>{copy.noCharacter}</p>
-              )}
-              {!guest &&
-                (character ? (
-                  <>
-                    <OtherRoles account={me.account.id} current={character.id} />
-                    <AddRole disabled={pinned}>{copy.addRole}</AddRole>
-                  </>
-                ) : (
-                  <AddRole
-                    disabled={pinned}
+                character && (
+                  <CurrentRole
+                    role={character}
+                    tag={copy.guestLabel}
+                    disabled={false}
                     onClick={() => {
-                      dismiss();
-                      onFirstCharacter();
+                      show({ kind: 'guest' });
                     }}
-                  >
-                    {guestCopy.title}
-                  </AddRole>
-                ))}
+                  />
+                )
+              )}
             </div>
             <Divider />
             <button
@@ -303,18 +254,46 @@ export function CharacterMenu({
               aria-haspopup="dialog"
               disabled={pinned}
               onClick={() => {
-                dismiss();
-                setDialog('settings');
+                show({ kind: 'settings' });
               }}
             >
               {copy.settings}
               <Forward />
             </button>
             {!guest && (
-              <button type="button" className={row} disabled={pinned}>
-                {copy.link}
-                <Forward />
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={row}
+                  aria-haspopup="dialog"
+                  disabled={pinned}
+                  onClick={() => {
+                    show({ kind: me.login_methods.pin ? 'pin' : 'account' });
+                  }}
+                >
+                  {me.login_methods.pin ? pinCopy.change : pinCopy.account}
+                  <Forward />
+                </button>
+                {me.login_methods.discord ? (
+                  <button
+                    type="button"
+                    className={row}
+                    aria-haspopup="dialog"
+                    disabled={pinned}
+                    onClick={() => {
+                      show({ kind: 'unlink' });
+                    }}
+                  >
+                    Discord
+                    <span className="flex items-center gap-2 text-sm font-normal text-muted">
+                      {linkCopy.linked}
+                      <Forward />
+                    </span>
+                  </button>
+                ) : (
+                  <LinkDiscord link={link} disabled={pinned} />
+                )}
+              </>
             )}
             <Divider />
             {guest ? (
@@ -331,13 +310,13 @@ export function CharacterMenu({
                 <Forward />
               </button>
             ) : (
-              <Logout logout={logout} />
+              <Logout logout={logout} disabled={pinned} />
             )}
           </div>
         )}
       </div>
-      {dialog === 'settings' && <SettingsDialog onClose={closeDialog} />}
-      {dialog === 'role' && character && (
+      {dialog?.kind === 'settings' && <SettingsDialog onClose={closeDialog} />}
+      {dialog?.kind === 'guest' && character && (
         <RoleDialog
           character={character}
           onClose={closeDialog}
@@ -345,6 +324,66 @@ export function CharacterMenu({
             closeDialog();
             onMembership('register');
           }}
+        />
+      )}
+      {dialog?.kind === 'add' && (
+        <AddRoleDialog account={me.account.id} onDone={reopen} onCancel={closeDialog} />
+      )}
+      {dialog?.kind === 'edit' && (
+        <EditRoleDialog
+          account={me.account.id}
+          role={dialog.role}
+          current={dialog.role.id === character?.id}
+          onDone={reopen}
+          onEnable={() => {
+            reopen();
+            actions.run('enable', dialog.role.id);
+          }}
+          onCancel={closeDialog}
+        />
+      )}
+      {(dialog?.kind === 'account' || dialog?.kind === 'pin') && (
+        <PinDialog
+          key={dialog.kind}
+          account={me.account}
+          changing={dialog.kind === 'pin'}
+          onDone={() => {
+            if (dialog.kind === 'account') {
+              reopen();
+              return;
+            }
+            closeDialog();
+            onChangedPin(true);
+          }}
+          onUncertain={() => {
+            closeDialog();
+            onChangedPin(false);
+          }}
+          onCancel={closeDialog}
+        />
+      )}
+      {dialog?.kind === 'unlink' && (
+        <UnlinkDiscordDialog
+          me={me}
+          onDone={reopen}
+          onSetUp={() => {
+            setDialog({ kind: 'account' });
+          }}
+          onBanned={(reason) => {
+            closeDialog();
+            onBanned(reason);
+          }}
+          onCancel={closeDialog}
+        />
+      )}
+      {dialog?.kind === 'code' && (
+        <PlayerCodeDialog
+          role={dialog.role}
+          onDone={() => {
+            reopen();
+            actions.run('switch', dialog.role.id);
+          }}
+          onCancel={closeDialog}
         />
       )}
     </>

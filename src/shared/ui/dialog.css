@@ -181,6 +181,7 @@ html.modal-open body {
 
   .dialog-header {
     min-height: calc(var(--topbar-height) + var(--spacing));
+    padding-block: calc(2 * var(--spacing));
     border-bottom: 1px solid var(--divider);
     font-weight: 700;
   }

@@ -7,7 +7,7 @@ export const api = createApiClient({
   emitSession: emitSessionEvent,
 });
 
-export { asBackgroundWrite, withoutSessionEvents, type ApiClient } from './client';
+export { asBackgroundWrite, asUserAction, withoutSessionEvents, type ApiClient } from './client';
 export { ApiError, isRetryable, NetworkError, type ErrorCode, type ProblemField } from './errors';
 export { keepsIdempotencyKey, useIdempotencyKey } from './idempotency';
 export { errorMessage } from './messages';

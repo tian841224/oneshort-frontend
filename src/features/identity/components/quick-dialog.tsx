@@ -7,7 +7,7 @@ import { useGuestForm } from '../hooks/use-guest-form';
 import { useQuickForm } from '../hooks/use-quick-form';
 import { DiscordGlyph } from './discord-glyph';
 import { GuestForm } from './guest-dialog';
-import { control, Field, hint, MemberFields, pinControl } from './profile-fields';
+import { AccountField, MemberFields, PinField } from './profile-fields';
 
 type Form = ReturnType<typeof useQuickForm>;
 
@@ -15,42 +15,20 @@ function Credentials({ id, form }: { id: string; form: Form }) {
   const { fields, registering, busy, accountError, pinError } = form;
   return (
     <>
-      <Field
+      <AccountField
         id={id + '-account'}
-        label={copy.account}
+        field={fields.accountName}
         error={accountError}
-        hintText={registering ? copy.accountHint : undefined}
-      >
-        <input
-          className={control}
-          required
-          {...fields.accountName}
-          {...hint(id + '-account', accountError, registering ? id + '-account-hint' : undefined)}
-          placeholder={copy.accountPlaceholder}
-          autoComplete="username"
-          autoCapitalize="characters"
-          spellCheck={false}
-          readOnly={busy}
-        />
-      </Field>
-      <Field
+        hinted={registering}
+        readOnly={busy}
+      />
+      <PinField
         id={id + '-pin'}
-        label={copy.pin}
+        field={fields.pin}
         error={pinError}
-        hintText={registering ? copy.pinHint : undefined}
-      >
-        <input
-          type="password"
-          inputMode="numeric"
-          className={pinControl}
-          required
-          {...fields.pin}
-          {...hint(id + '-pin', pinError, registering ? id + '-pin-hint' : undefined)}
-          placeholder={copy.pinPlaceholder}
-          autoComplete={registering ? 'new-password' : 'current-password'}
-          readOnly={busy}
-        />
-      </Field>
+        creating={registering}
+        readOnly={busy}
+      />
     </>
   );
 }
@@ -227,10 +205,16 @@ export function QuickDialog({
             <MemberFields id={id} form={form.role} submitting={busy} />
           ) : (
             <>
-              {form.notice && (
+              {form.notice ? (
                 <p role="alert" className="mb-3.5 text-md leading-5.5 font-bold text-danger">
                   {form.notice}
                 </p>
+              ) : (
+                flow.hint && (
+                  <p role="status" className="mb-3.5 text-md leading-5.5 font-bold text-notice">
+                    {flow.hint}
+                  </p>
+                )
               )}
               <Tabs id={id} form={form} />
               <div

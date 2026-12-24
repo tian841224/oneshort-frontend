@@ -18,6 +18,7 @@ import {
   rememberLimit,
   retryDeadline,
   type SessionListener,
+  sessionEventSettled,
   useIdempotencyKey,
   useRetryAt,
   useSecretMutation,
@@ -267,10 +268,12 @@ function confirmedMember(client: QueryClient, account: string) {
   if (ready && data?.account.kind === 'MEMBER' && data.account.id === account) return data;
 }
 
-/** 等到身分沒有進行中的重讀，不論成敗。失敗由身分流程處理。 */
+/** 等到身分沒有即將開始或進行中的重讀，不論成敗。失敗由身分流程處理。 */
 export async function pendingIdentityRead(client: QueryClient) {
   // 全站重新整理可能在選好要更新的清單後才開始重讀身分。重讀也可能暫停，或被新的重讀取代。
   for (;;) {
+    // 剛登入時通知還沒送達，直接比對帳號會把正常的讀取當成失敗，而且之後不一定會再讀一次。
+    await sessionEventSettled();
     const query = client.getQueryCache().find({ queryKey: identityKeys.me(), exact: true });
     if (!query || query.state.fetchStatus === 'idle') return;
     await query.promise?.catch(() => undefined);

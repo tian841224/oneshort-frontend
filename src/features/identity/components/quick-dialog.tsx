@@ -1,4 +1,5 @@
 import { useId, useEffect, useRef, type ReactNode } from 'react';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
 import { discordCopy, guestCopy, identityCopy, quickCopy as copy } from '../copy';
@@ -103,7 +104,7 @@ function LoginActions({
       >
         <DiscordGlyph />
         <span className="min-w-34.5">
-          {form.discordSeconds ? guestCopy.retryIn(form.discordSeconds) : identityCopy.discord}
+          {form.discordSeconds ? commonCopy.retryIn(form.discordSeconds) : identityCopy.discord}
         </span>
       </button>
       {showGuest && (
@@ -129,7 +130,7 @@ function fieldsTitle(form: Form) {
 }
 
 function submitLabel(form: Form) {
-  if (form.seconds) return guestCopy.retryIn(form.seconds);
+  if (form.seconds) return commonCopy.retryIn(form.seconds);
   if (form.confirming === 'discord') return discordCopy.proceed;
   if (form.busy)
     return form.editingRole ? copy.upgrading : form.registering ? copy.registering : copy.signingIn;
@@ -235,7 +236,7 @@ export function QuickDialog({
               {form.failure}
             </p>
           )}
-          {!form.online ? <p role="status">{guestCopy.offline}</p> : children}
+          {!form.online ? <p role="status">{commonCopy.offline}</p> : children}
           {login && (
             <LoginActions form={form} showGuest={!flow.guest}>
               {actions}

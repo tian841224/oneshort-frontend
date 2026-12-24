@@ -1,6 +1,7 @@
 import { useId, type ReactNode, type SyntheticEvent } from 'react';
 import type { components } from '../../../contract/openapi.gen';
 import { errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
@@ -72,7 +73,7 @@ export function CreateCharacterDialog({
             {copy.cancel}
           </Button>
           <Button type="submit" form={id} disabled={!ready}>
-            {pending ? guestCopy.sending : seconds ? guestCopy.retryIn(seconds) : guestCopy.title}
+            {pending ? guestCopy.sending : seconds ? commonCopy.retryIn(seconds) : guestCopy.title}
           </Button>
         </>
       }
@@ -91,7 +92,7 @@ export function CreateCharacterDialog({
               disabled={Boolean(verifySeconds) || !flow.canRetry}
               onClick={verify}
             >
-              {verifySeconds ? guestCopy.retryIn(verifySeconds) : copy.retry}
+              {verifySeconds ? commonCopy.retryIn(verifySeconds) : copy.retry}
             </Button>
           </div>
         )}
@@ -100,7 +101,7 @@ export function CreateCharacterDialog({
             {errorMessage(mutation.error)}
           </p>
         )}
-        {!online ? <p role="status">{guestCopy.offline}</p> : children}
+        {!online ? <p role="status">{commonCopy.offline}</p> : children}
       </form>
     </ResponsiveDialog>
   );
@@ -170,7 +171,7 @@ export function CharactersDialog({
     <ResponsiveDialog open mode="compact" title={copy.characters} onClose={flow.cancel}>
       <div className="grid gap-4.5 pt-1 pb-1.25">
         {!online ? (
-          <p role="status">{guestCopy.offline}</p>
+          <p role="status">{commonCopy.offline}</p>
         ) : loading ? (
           <p role="status">{copy.loadingCharacters}</p>
         ) : list.isError || missing ? (
@@ -185,7 +186,7 @@ export function CharactersDialog({
                 void list.refetch();
               }}
             >
-              {seconds ? guestCopy.retryIn(seconds) : copy.retry}
+              {seconds ? commonCopy.retryIn(seconds) : copy.retry}
             </Button>
           </div>
         ) : (

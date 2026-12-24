@@ -6,7 +6,7 @@ import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { DiscordFailure } from './features/identity';
-import type { LobbyFilters } from './features/party';
+import type { BlockedRoom, LobbyFilters } from './features/party';
 import { routeTree } from './routeTree.gen';
 // 從 shared/api 的入口匯入，啟動時就建立 API client；缺少 VITE_API_BASE_URL 會在這裡直接報錯。
 import { createQueryClient } from './shared/api';
@@ -30,8 +30,10 @@ declare module '@tanstack/react-router' {
     partyPreview?: string;
     /** 從大廳進入房間時的篩選條件。有值代表上一筆瀏覽紀錄就是大廳。 */
     lobby?: LobbyFilters;
-    /** 所在的房間關閉後回到大廳，用來說明原因。 */
-    partyClosed?: boolean;
+    /** 從登入頁或 Discord 返回原頁，不論是否登入成功。 */
+    fromLogin?: boolean;
+    /** 看不到而退回大廳的房間。大廳依原因顯示通知，或接著要求輸入密碼。 */
+    partyBlocked?: BlockedRoom;
   }
 }
 

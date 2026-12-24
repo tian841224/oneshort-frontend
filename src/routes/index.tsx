@@ -10,7 +10,7 @@ function HomePage() {
   const router = useRouter();
   const navigate = Route.useNavigate();
   const filters = lobbyFilters(Route.useSearch());
-  const { partyPreview: openedId, partyClosed = false } = useLocation({
+  const { partyPreview: openedId, partyBlocked } = useLocation({
     select: ({ state }) => state,
   });
   function stay() {
@@ -42,8 +42,8 @@ function HomePage() {
             replace: state.partyPreview !== undefined,
           });
         }}
-        roomClosed={partyClosed}
-        onNoticeEnd={stay}
+        blocked={partyBlocked}
+        onBlockedRead={stay}
       />
     </>
   );

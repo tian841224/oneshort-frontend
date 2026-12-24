@@ -305,7 +305,12 @@ export function useIdentityFlow() {
     },
     [setPrompt],
   );
-  function request(resume?: Resume, entry: Entry = 'quick', source: string | null = null) {
+  function request(
+    resume?: Resume,
+    entry: Entry = 'quick',
+    source: string | null = null,
+    returnTo?: string,
+  ) {
     if (active.current) return;
     // 重讀可能早於畫面更新開始或結束。操作當下核對查詢狀態，避免把操作交給另一個身分。
     const { data: latest, ready } = readMeState();
@@ -326,7 +331,7 @@ export function useIdentityFlow() {
     }
     const step = ready ? entry : 'checking';
     const expected = actor && identify(actor);
-    setPrompt({ step, entry, resume, source, expected });
+    setPrompt({ step, entry, resume, source, expected, returnTo });
   }
 
   return {

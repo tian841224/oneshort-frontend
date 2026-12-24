@@ -1,7 +1,8 @@
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
-import { discordCopy, guestCopy, identityCopy as copy } from '../copy';
+import { discordCopy, identityCopy as copy } from '../copy';
 import type { useIdentityFlow } from '../hooks/use-identity-flow';
 import { CharactersDialog, CreateCharacterDialog } from './character-dialog';
 import { QuickDialog } from './quick-dialog';
@@ -17,7 +18,7 @@ function IdentityStatus({ flow }: { flow: Flow }) {
         ? copy.unconfirmedMember
         : copy.unconfirmed
       : undefined);
-  if (!online) return <p role="status">{guestCopy.offline}</p>;
+  if (!online) return <p role="status">{commonCopy.offline}</p>;
   if (error) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -25,7 +26,7 @@ function IdentityStatus({ flow }: { flow: Flow }) {
           {error}
         </p>
         <Button variant="secondary" disabled={!flow.canRetry} onClick={flow.retry}>
-          {flow.retrySeconds ? guestCopy.retryIn(flow.retrySeconds) : copy.retry}
+          {flow.retrySeconds ? commonCopy.retryIn(flow.retrySeconds) : copy.retry}
         </Button>
       </div>
     );

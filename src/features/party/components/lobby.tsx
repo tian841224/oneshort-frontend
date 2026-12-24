@@ -1,7 +1,7 @@
 import { LayoutGrid, ListFilter, SlidersHorizontal, Users } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { errorMessage, isRetryable, retryDeadline, useRetrySeconds } from '../../../shared/api';
-import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { SidePanel } from '../../../shared/ui/app-shell';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
@@ -10,9 +10,11 @@ import { catalogName, useJobClasses } from '../../catalog';
 import { useOwnCharacters } from '../../identity';
 import { lobbyCopy as copy, partyTypes, roomCopy } from '../copy';
 import { usePartyListEvents } from '../events';
+import { useBlockedRoom } from '../hooks/use-blocked-room';
 import { useHoverPreview } from '../hooks/use-hover-preview';
 import { usePartyEntry } from '../hooks/use-party-entry';
 import { useParties } from '../queries';
+import type { BlockedRoom } from '../room';
 import { hasConditions, type LobbyFilters } from '../rules';
 import type { Jobs } from '../vacancy';
 import { EntryDialogs } from './entry-dialogs';
@@ -46,9 +48,10 @@ interface LobbyProps {
   /** 開啟中的房間已不在列表。 */
   onGone: () => void;
   onEntered: (partyId: string) => void;
-  /** 剛才所在的房間已關閉或隱藏。 */
-  roomClosed: boolean;
-  onNoticeEnd: () => void;
+  /** 看不到而退回大廳的房間。 */
+  blocked: BlockedRoom | undefined;
+  /** 讀完 blocked 後呼叫，由路由從瀏覽紀錄清除。 */
+  onBlockedRead: () => void;
 }
 
 export function Lobby({
@@ -59,8 +62,8 @@ export function Lobby({
   onBack,
   onGone,
   onEntered,
-  roomClosed,
-  onNoticeEnd,
+  blocked,
+  onBlockedRead,
 }: LobbyProps) {
   usePartyListEvents();
   const desktop = useIsDesktop();
@@ -86,9 +89,12 @@ export function Lobby({
   const failed = entry.failure;
   // 目前預覽的房間在預覽內說明原因，其他的顯示在列表上方。
   const inPreview = failed?.partyId !== undefined && failed.partyId === previewed?.id;
-  const notice =
-    (inPreview ? undefined : failed?.text) ??
-    (roomClosed ? ERROR_MESSAGES.PARTY_NOT_FOUND : undefined);
+  const returned = useBlockedRoom(blocked, {
+    busy: entry.active || failed !== undefined || filtering || openedId !== undefined,
+    onRead: onBlockedRead,
+    enter: entry.enter,
+  });
+  const notice = (inPreview ? undefined : failed?.text) ?? returned.notice;
   const collapse = useEffectEvent(() => {
     if (desktop) hover.hide();
     else onGone();
@@ -113,7 +119,7 @@ export function Lobby({
         void (list.nextPageFailed ? list.fetchNextPage() : list.refetch());
       }}
     >
-      {seconds ? copy.retryIn(seconds) : copy.reload}
+      {seconds ? commonCopy.retryIn(seconds) : copy.reload}
     </Button>
   );
 
@@ -163,7 +169,7 @@ export function Lobby({
                 }}
               >
                 {entry.seconds
-                  ? copy.retryIn(entry.seconds)
+                  ? commonCopy.retryIn(entry.seconds)
                   : entry.quickJoining
                     ? copy.quickJoining
                     : copy.quickJoin}
@@ -284,7 +290,7 @@ export function Lobby({
         text={notice}
         onEnd={() => {
           entry.clear();
-          if (roomClosed) onNoticeEnd();
+          returned.clearNotice();
         }}
       />
       <EntryDialogs entry={entry} />

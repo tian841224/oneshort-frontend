@@ -16,7 +16,7 @@ export function EntryDialogs({ entry: { step, cancel, seconds } }: { entry: Part
   // 手機的預覽會讓主畫面失效，視窗要放在主畫面之外才能操作。
   return createPortal(
     step.kind === 'password' ? (
-      <PasswordDialog onSubmit={step.submit} onCancel={cancel} />
+      <PasswordDialog expired={step.expired} onSubmit={step.submit} onCancel={cancel} />
     ) : (
       <CharacterDialog {...step} seconds={seconds} onCancel={cancel} />
     ),
@@ -25,15 +25,19 @@ export function EntryDialogs({ entry: { step, cancel, seconds } }: { entry: Part
 }
 
 function PasswordDialog({
+  expired,
   onSubmit,
   onCancel,
 }: {
+  expired: boolean;
   onSubmit: (password: Password) => Promise<void>;
   onCancel: () => void;
 }) {
   const id = useId();
   const [password, setPassword] = useState<Password>({ value: '', id: '' });
-  const [failure, setFailure] = useState<{ text: string; incorrect: boolean }>();
+  const [failure, setFailure] = useState<{ text: string; incorrect: boolean } | undefined>(
+    expired ? { text: copy.passwordExpired, incorrect: false } : undefined,
+  );
   const [pending, setPending] = useState(false);
   const { passwordSeconds } = usePartyLimits();
   const error = isPasswordTooLong(password.value) ? copy.passwordTooLong : failure?.text;

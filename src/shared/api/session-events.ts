@@ -43,6 +43,7 @@ export function createSessionEvents({
 } = {}) {
   const listeners = new Set<SessionListener>();
   let pending: Set<SessionReason> | null = null;
+  let flushed: Promise<void> | undefined;
   let channel: SessionChannel | null | undefined;
 
   // 同時多個請求失效時只處理一次：第一個事件開始計時，時間到才通知，期間的事件都併進這一次。
@@ -54,7 +55,7 @@ export function createSessionEvents({
       return;
     }
     pending = new Set([reason]);
-    setTimeout(() => {
+    const deliver = () => {
       const reasons = pending;
       pending = null;
       const merged = (['changed', 'member-required'] as const).filter((item) => reasons?.has(item));
@@ -62,7 +63,14 @@ export function createSessionEvents({
         if (reasons?.has('expired')) listener('expired');
         else merged.forEach(listener);
       }
-    }, windowMs);
+    };
+    flushed = new Promise((resolve) => {
+      setTimeout(() => {
+        // 等待的程式在這次通知全部送達後才會繼續。
+        resolve();
+        deliver();
+      }, windowMs);
+    });
   }
 
   function getChannel() {
@@ -92,10 +100,18 @@ export function createSessionEvents({
     schedule(reason);
   };
 
+  /** 身分即將重讀，目前的查詢結果不能用來授權操作。member-required 不改變身分，不需要等待。 */
+  function isPending() {
+    return pending !== null && (pending.has('changed') || pending.has('expired'));
+  }
+
   return {
     emit,
-    /** 身分即將重讀，目前的查詢結果不能用來授權操作。member-required 不改變身分，不需要等待。 */
-    isPending: () => pending !== null && (pending.has('changed') || pending.has('expired')),
+    isPending,
+    /** 等到改變身分的通知都已送達，這時身分已開始重讀。 */
+    settled: async () => {
+      while (isPending()) await flushed;
+    },
     subscribe(listener: SessionListener) {
       getChannel();
       listeners.add(listener);
@@ -110,6 +126,7 @@ const sessionEvents = createSessionEvents();
 
 export const emitSessionEvent: SessionEmitter = sessionEvents.emit;
 export const isSessionEventPending = sessionEvents.isPending;
+export const sessionEventSettled = sessionEvents.settled;
 export function onSessionEvent(listener: SessionListener) {
   return sessionEvents.subscribe(listener);
 }

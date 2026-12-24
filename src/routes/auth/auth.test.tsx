@@ -3,7 +3,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { StrictMode } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '../../contract/openapi.gen';
 import {
   base,
@@ -16,6 +16,7 @@ import {
   roles,
   serveMember,
 } from '../../features/identity/fixtures';
+import { party, serveParty } from '../../features/party/fixtures';
 import { server } from '../../mocks/server';
 import { routeTree } from '../../routeTree.gen';
 import {
@@ -846,4 +847,94 @@ it('綁定完成後換成其他帳號時，不展開新帳號的選單', async (
     expect(screen.queryByRole('button', { name: /^Discord/ })).toBeNull();
   });
   expect((await screen.findByRole('button', { name: /星野凜/ })).ariaExpanded).toBe('false');
+});
+
+describe('原頁是需要密碼的房間', () => {
+  const { id } = party(2);
+  const path = '/parties/' + id;
+  const locked = '這間房需要密碼才能進入。';
+
+  beforeEach(() => {
+    sessionStorage.setItem('oneshort.return-to', path);
+    serveParty(party(2, { requires_password: true }), { password: '1234' });
+    server.use(
+      http.get(base + '/parties', () => HttpResponse.json({ items: [], next_cursor: null })),
+    );
+  });
+
+  it('登入後接著要求密碼', async () => {
+    const { at } = await visit(callbackUrl);
+    await screen.findByRole('dialog', { name: '請輸入房間密碼' });
+    await at('/');
+  });
+
+  it('新會員先建立角色，完成後才要求密碼', async () => {
+    const { router, exchange, signIn } = await visit('/');
+    const created = roles.hoshino;
+    exchange.mockImplementation(() => signIn(member));
+    server.use(
+      http.post(base + '/me/characters', () => {
+        signIn({ ...member, character: created });
+        return HttpResponse.json(created, { status: 201 });
+      }),
+      http.get(base + '/me/characters', () =>
+        HttpResponse.json({ items: [created], next_cursor: null }),
+      ),
+    );
+    act(() => {
+      router.history.push(callbackUrl);
+    });
+    await screen.findByRole('dialog', { name: '建立角色' });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    fill('角色名稱', '雨音');
+    await screen.findByRole('option', { name: '初心者' });
+    fill('職業', '0');
+    fill('等級', '1');
+    fill('角色代碼', 'ABC123');
+    await waitFor(() => {
+      expect(button('建立角色').disabled).toBe(false);
+    });
+    fireEvent.click(button('建立角色'));
+    await screen.findByRole('dialog', { name: '角色清單' });
+    await waitFor(() => {
+      expect(button('完成').disabled).toBe(false);
+    });
+    expect(screen.queryByRole('dialog', { name: '請輸入房間密碼' })).toBeNull();
+    fireEvent.click(button('完成'));
+    await screen.findByRole('dialog', { name: '請輸入房間密碼' });
+  });
+
+  it('登入返回後重新整理時已不算剛返回，未登入仍要求登入', async () => {
+    serveParty(party(2));
+    const history = createMemoryHistory({ initialEntries: [callbackUrl] });
+    const { at } = await visit(callbackUrl, null, history);
+    await screen.findByRole('heading', { name: '隊伍詳情' });
+    await at(path);
+    cleanup();
+    serveParty(party(2, { requires_password: true }), { password: '1234' });
+    await visit(path, null, history);
+    await screen.findByRole('dialog', { name: '快速登入' });
+  });
+
+  it('在 Discord 取消後回到大廳說明，不再要求登入', async () => {
+    const { at } = await visit(callbackPath + '?error=access_denied&state=0123e4');
+    await screen.findByText(locked);
+    await at('/');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('登入失敗後關閉登入視窗，回到大廳說明，不再要求登入', async () => {
+    const { exchange, at, router } = await visit('/');
+    exchange.mockImplementation(() => problem(401, 'IDENTITY_OAUTH_FAILED'));
+    act(() => {
+      router.history.push(callbackUrl);
+    });
+    await screen.findByRole('dialog', { name: '快速登入' });
+    fireEvent.click(button('關閉'));
+    await screen.findByText(locked);
+    await at('/');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });

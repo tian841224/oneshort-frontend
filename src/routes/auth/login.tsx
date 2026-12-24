@@ -1,4 +1,9 @@
-import { createFileRoute, useRouter, useRouterState } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  type HistoryState,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router';
 import { LoginPage, returnPath } from '../../features/identity';
 
 export const Route = createFileRoute('/auth/login')({
@@ -22,7 +27,7 @@ function Login() {
         router.history.replace(router.history.location.href);
       }}
       onLeave={() => {
-        router.history.replace(returnTo);
+        router.history.replace(returnTo, { fromLogin: true } satisfies HistoryState);
       }}
     />
   );

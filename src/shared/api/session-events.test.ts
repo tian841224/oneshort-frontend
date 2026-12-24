@@ -115,6 +115,24 @@ describe('createSessionEvents', () => {
     expect(received).toEqual(['changed', 'changed']);
   });
 
+  it('等待身分通知時，到通知送達後才完成，不改變身分的通知不需要等待', async () => {
+    const events = setup();
+    const done = vi.fn();
+
+    events.emit('member-required');
+    await events.settled().then(done);
+    expect(done).toHaveBeenCalledTimes(1);
+
+    events.emit('changed');
+    void events.settled().then(() => {
+      done([...received]);
+    });
+    await vi.advanceTimersByTimeAsync(99);
+    expect(done).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenLastCalledWith(['changed', 'member-required']);
+  });
+
   it('標頭觸發的 changed 立刻廣播給其他分頁，內容只有變更訊號', () => {
     const events = setup();
 

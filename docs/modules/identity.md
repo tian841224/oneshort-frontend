@@ -23,7 +23,7 @@ doc_type: module
 | 綁定 | `POST`／`DELETE /me/identities/discord` | 綁定使用 `intent=link` 取得的授權碼與 `state` |
 | 頭像 | `GET /characters/{characterId}/avatar` | 寫入 `icon_base64`，依 `icon_version` 讀取圖片 |
 | 即時事件 | `character.updated`、`subscription.revoked` | `account:{id}` 連線後自動訂閱 |
-| 對其他模組 | `useMe()` 取得目前帳號與角色，`useOwnCharacters()` 取得本人全部角色（目前角色在前，含停用中的角色），`useRequestIdentity()` 在需要身分時交給共用流程，`useReadMeState()` 在事件或非同步流程中讀取當下的身分，不受渲染時間影響。身分變動的事件合併期間，`data` 可能仍屬於前一個帳號，要據此授權操作時須確認 `ready`。`pendingIdentityRead()` 等到 `/me` 沒有進行中的重讀（含暫停或被新的重讀取代），讀取因人而異的資料時先等待再比對帳號 | 與根層的 `IdentityProvider` 一起由 `index.ts` 匯出。`DiscordCallback`、`LoginPage` 與 `returnPath()` 只供路由檔使用 |
+| 對其他模組 | `useMe()` 取得目前帳號與角色，`useOwnCharacters()` 取得本人全部角色（目前角色在前，含停用中的角色），`useRequestIdentity()` 在需要身分時交給共用流程，`useReadMeState()` 在事件或非同步流程中讀取當下的身分，不受渲染時間影響。身分變動的事件合併期間，`data` 可能仍屬於前一個帳號，要據此授權操作時須確認 `ready`。`pendingIdentityRead()` 等到身分變動的通知都已送達，且 `/me` 沒有進行中的重讀（含暫停或被新的重讀取代），讀取因人而異的資料時先等待再比對帳號。`useIdentitySettled()` 在 `/me` 沒有重讀且沒有開啟身分視窗時為真，不是由使用者按下的接續操作等到這時才開始 | 與根層的 `IdentityProvider` 一起由 `index.ts` 匯出。`DiscordCallback`、`LoginPage` 與 `returnPath()` 只供路由檔使用 |
 
 ## Flow
 
@@ -34,7 +34,7 @@ doc_type: module
 - `CharacterMenu` 管理會員選單與它開啟的視窗。`MemberRoles` 列出角色，`useRoleActions()` 執行切換與啟用，並保存最近一次操作的狀態。新增、編輯、補代碼、停用與刪除在 `member-role-dialog.tsx`，登入帳號與 PIN 在 `PinDialog`，解除綁定在 `UnlinkDiscordDialog`。只有一組欄位的視窗共用 `src/shared/ui` 的 `FormDialog`，只需確認的視窗共用 `ConfirmDialog`。
 - `useLogout()` 以背景寫入送出登出。session 已失效時視為已登出，不開啟登入引導。
 - `__root.tsx` 只掛載一個 `IdentityProvider`。它接收 `src/shared/api` 發出的 `changed` 與 `expired` 事件，先清除舊身分再重讀 `/me`。`expired` 另啟動登入引導。`member-required` 只開啟快速登入，不清除身分。來源元件卸載時取消該來源的接續動作。首次查詢期間收到身分變更、無法比對原帳號時也停止接續。
-- 根版面將 `IdentityEntry` 傳給 `AppShell` 的頂列。快速登入、註冊、建角、角色清單與身分確認共用同一個 `IdentityDialog`，由 `IdentityProvider` 統一掛載。需要接回原操作時呼叫 `useRequestIdentity()` 傳回的函式並提供接續動作，私訊來源指定 `guest`。
+- 根版面將 `IdentityEntry` 傳給 `AppShell` 的頂列。快速登入、註冊、建角、角色清單與身分確認共用同一個 `IdentityDialog`，由 `IdentityProvider` 統一掛載。需要接回原操作時呼叫 `useRequestIdentity()` 傳回的函式並提供接續動作，私訊來源指定 `guest`。Discord 登入後不回到目前頁面時，另外提供返回位置。
 
 ## Shared state
 

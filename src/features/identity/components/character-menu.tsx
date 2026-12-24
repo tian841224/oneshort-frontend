@@ -1,10 +1,11 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { SettingsDialog } from '../../../shared/ui/theme-settings';
 import { Initial } from '../../../shared/ui/initial';
-import { guestCopy, identityCopy as copy, linkCopy, pinCopy } from '../copy';
+import { identityCopy as copy, linkCopy, pinCopy } from '../copy';
 import { useDiscordLink } from '../hooks/use-discord-redirect';
 import { useRoleActions } from '../hooks/use-role-actions';
 import { useLogout } from '../queries';
@@ -67,7 +68,7 @@ function LinkDiscord({
         disabled={disabled || !online || seconds > 0}
         onClick={go}
       >
-        {seconds ? guestCopy.retryIn(seconds) : copy.link}
+        {seconds ? commonCopy.retryIn(seconds) : copy.link}
         <Forward />
       </button>
       {error && (

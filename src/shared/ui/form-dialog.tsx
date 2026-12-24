@@ -1,4 +1,5 @@
 import { type ReactNode, type SyntheticEvent, useId } from 'react';
+import { commonCopy } from '../i18n/common-copy';
 import { Button } from './button';
 import { useOnline } from './connectivity';
 import { ResponsiveDialog } from './dialog';
@@ -66,7 +67,7 @@ export function FormDialog({
             disabled={!enabled}
             variant={destructive ? 'danger' : 'default'}
           >
-            {seconds ? `${String(seconds)} 秒後可重試` : pending ? sending : submit}
+            {seconds ? commonCopy.retryIn(seconds) : pending ? sending : submit}
           </Button>
         </>
       }
@@ -78,7 +79,7 @@ export function FormDialog({
             {error}
           </p>
         )}
-        {!online && <p role="status">目前離線，恢復連線後就能繼續。</p>}
+        {!online && <p role="status">{commonCopy.offline}</p>}
       </form>
     </ResponsiveDialog>
   );

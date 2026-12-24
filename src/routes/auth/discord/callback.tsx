@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router';
+import { createFileRoute, type HistoryState, useRouter } from '@tanstack/react-router';
 import { DiscordCallback } from '../../../features/identity';
 
 export const Route = createFileRoute('/auth/discord/callback')({
@@ -16,7 +16,7 @@ function Callback() {
         history.replace(history.location.pathname);
       }}
       onLeave={(returnTo) => {
-        history.replace(returnTo);
+        history.replace(returnTo, { fromLogin: true } satisfies HistoryState);
       }}
       onFailed={(discordFailure, returnTo) => {
         void navigate({

@@ -19,6 +19,7 @@ export {
   isSessionEventPending,
   notifySessionChanged,
   onSessionEvent,
+  sessionEventSettled,
   type SessionListener,
   type SessionReason,
 } from './session-events';

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { useOnline } from '../../../shared/ui/connectivity';
-import { guestCopy as copy } from '../copy';
 import type { useGuestForm } from '../hooks/use-guest-form';
 import { ProfileFields } from './profile-fields';
 
@@ -32,10 +32,10 @@ export function GuestForm({
       )}
       {form.retrySeconds > 0 && (
         <p role="status" className="text-sm text-notice">
-          {copy.retryIn(form.retrySeconds)}
+          {commonCopy.retryIn(form.retrySeconds)}
         </p>
       )}
-      {!online ? <p role="status">{copy.offline}</p> : children}
+      {!online ? <p role="status">{commonCopy.offline}</p> : children}
     </form>
   );
 }

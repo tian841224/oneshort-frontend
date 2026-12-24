@@ -66,14 +66,14 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
   - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`。開啟登入對話框並說明登入已過期。不是使用者直接觸發的背景寫入，呼叫時加上單一請求的 middleware `asBackgroundWrite`，改發 `changed`。使用者直接觸發的讀取（例如按下「綁定 Discord」取得授權網址）加上 `asUserAction`，比照寫入發出 `expired`。
   - `member-required`：使用者觸發的寫入，或加上 `asUserAction` 的讀取回 403 `ACCESS_MEMBER_REQUIRED`。身分沒有改變，不讓 `/me` 失效，也不重建 WebSocket，只開啟快速登入說明需要會員身分。只有目前讀到的身分仍是會員時，才先重讀 `/me` 核對。
   - `identity` 查詢 `GET /me` 使用 `src/shared/api` 的 `withoutSessionEvents`，這次請求不再發出 session 事件。只有 401 `ACCESS_SESSION_REQUIRED` 轉成代表未登入的 `null`，其他 401 保留錯誤碼。
-  - 接續操作或送出建角時，`identity` 會即時檢查查詢和 `isSessionEventPending()`（只計算 `changed` 與 `expired`）。事件還在合併、查詢重讀或因離線暫停時，先前的身分與期間抵達的舊回應都不能用來授權操作。重新確認後仍以後端判斷為準。
-  - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）只在 `/me` 已成功確認身分時啟用。未登入的 `null` 和尚未取得或正在重新確認身分的 `undefined` 都不啟用。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。
+  - 接續操作或送出建角時，`identity` 會即時檢查查詢和 `isSessionEventPending()`（只計算 `changed` 與 `expired`）。事件還在合併、查詢重讀或因離線暫停時，先前的身分與期間抵達的舊回應都不能用來授權操作。讀取因人而異的資料時，先以 `sessionEventSettled()` 等通知送達再比對帳號，不當成讀取失敗。重新確認後仍以後端判斷為準。
+  - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）只在 `/me` 已成功確認身分時啟用。未登入的 `null` 和尚未取得或正在重新確認身分的 `undefined` 都不啟用。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。唯一例外是直接開啟密碼房的網址，會回到大廳並開啟登入對話框（[party-join](flows/party-join.md)）。
   - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：`changed` 與 `expired` 都讓 `/me` 查詢失效；`expired` 與 `member-required` 開啟登入對話框。
   - `src/shared/realtime` 的 `useRealtimeConnection()` 掛在同一處，訂閱 `changed` 與 `expired` 重建 WebSocket。
 - 業務規則與功能流程寫在 `docs/flows/`；`docs/modules/` 只寫模組定位、契約範圍與技術限制。
 - 某功能專用的 API 呼叫、查詢 hook、事件處理、元件放 `src/features/<功能>/`，檔名慣例：`api.ts`（呼叫）、`queries.ts`（查詢鍵與 hook）、`events.ts`（即時事件處理：預設讓查詢鍵失效，例外情況直接更新快取）、`components/`、`hooks/`。
 - 功能目錄名稱與後端模組一致；跨兩個以上功能都要用、且與業務無關的程式才放 `src/shared/`。
-- 錯誤碼的使用者文案放 `src/shared/i18n/`，以後端錯誤碼為鍵；沒有錯誤碼可查時（網路失敗、閘道錯誤）的通用文案也放這裡；功能專屬的處理流程（例如 409 重讀）留在該功能。
+- 錯誤碼的使用者文案放 `src/shared/i18n/`，以後端錯誤碼為鍵；沒有錯誤碼可查時（網路失敗、閘道錯誤）的通用文案也放這裡；多個功能共用的狀態文案（離線、限流倒數）放同目錄的 `common-copy.ts`；功能專屬的處理流程（例如 409 重讀）留在該功能。
 - 測試檔與被測檔放同目錄，命名 `*.test.ts(x)`；端對端測試放 `e2e/`；多個測試共用的 MSW handler 放 `src/mocks/`，正式程式不引用它。
 - 跨頁持續訂閱（例如帳號在隊期間持續訂閱 `party:{id}:chat`）由對應功能匯出無畫面元件或 hook，掛在 `src/routes/__root.tsx` 內，不放進 `src/shared/realtime`。
 - 監控（Faro）由 `src/shared/monitoring/` 初始化，於 `src/routes/__root.tsx`（或 `src/main.tsx`）啟動一次。

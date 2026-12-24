@@ -116,7 +116,11 @@ test('@smoke @session @identity 首次建角和原地升級，其他分頁及重
   context.on('request', (request) => {
     if (request.method() === 'POST' && request.url() === backend + '/api/v3/guest-sessions')
       writes++;
-    if (request.method() === 'GET' && request.url() === backend + '/api/v3/catalog/job-classes')
+    // 大廳也會讀職業名稱，這裡只計算測試頁為了建角而讀取的次數。
+    if (
+      request.url() === backend + '/api/v3/catalog/job-classes' &&
+      request.frame().url() === frontend + '/e2e/guest.html'
+    )
       catalogs++;
   });
   const [anonymous] = await Promise.all([
@@ -661,7 +665,7 @@ async function returnFromDiscord(page: Page, params: Record<string, string>) {
   });
 }
 
-/** 回呼與快速登入共用每分鐘 5 次的 IP 額度，三種裝置同時測試時不直接呼叫後端。 */
+/** 回呼與快速登入共用每分鐘 5 次的 IP 額度，三種裝置的案例共用，因此不直接呼叫後端。 */
 async function rejectCallback(page: Page, status: number, code: string) {
   await page.route(callbackApi + '?*', async (route) => {
     await route.fulfill({

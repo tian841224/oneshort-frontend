@@ -1,11 +1,10 @@
 import { type SyntheticEvent, useRef } from 'react';
 import type { components } from '../../../contract/openapi.gen';
-import { errorMessage } from '../../../shared/api';
+import { errorMessage, useRetrySeconds } from '../../../shared/api';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useCreateGuest, useGuestWriteState, useReadMeState } from '../queries';
 import { useProfileFields } from './use-profile-fields';
 import type { useIdentityFlow } from './use-identity-flow';
-import { useRetrySeconds } from './use-retry-seconds';
 
 type Profile = components['schemas']['IdentityCreateGuestRequest'];
 type Created = components['schemas']['IdentityGuestSessionResponse'];

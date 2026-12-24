@@ -1,12 +1,10 @@
 import { useForm, useWatch } from 'react-hook-form';
 import type { components } from '../../../contract/openapi.gen';
-import { ApiError, errorMessage } from '../../../shared/api';
+import { ApiError, errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useJobClasses } from '../../catalog';
 import { guestCopy } from '../copy';
-import { retryDeadline } from '../queries';
 import { isGuestJob, isGuestLevel, isGuestName } from '../rules';
-import { useRetrySeconds } from './use-retry-seconds';
 
 type Profile = components['schemas']['IdentityCreateGuestRequest'];
 

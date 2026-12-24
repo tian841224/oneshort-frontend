@@ -1,16 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
-import { errorMessage, notifySessionChanged } from '../../../shared/api';
+import {
+  errorMessage,
+  notifySessionChanged,
+  retryDeadline,
+  useRetrySeconds,
+} from '../../../shared/api';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { identityCopy, linkCopy } from '../copy';
-import {
-  retryDeadline,
-  useMe,
-  useReadMeState,
-  useRefreshCharacters,
-  useSessionSync,
-} from '../queries';
-import { useRetrySeconds } from './use-retry-seconds';
+import { useMe, useReadMeState, useRefreshCharacters, useSessionSync } from '../queries';
 
 type Me = components['schemas']['IdentityMeResponse'];
 interface Actor {

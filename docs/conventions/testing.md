@@ -41,7 +41,7 @@ doc_type: module
 
 `pnpm check` 依序跑 `pnpm contract:check`、Prettier 檢查、`pnpm build --manifest`、`node scripts/check-size.ts`、ESLint、`tsc --noEmit`、`pnpm test:coverage`。先比對提交的 `src/routeTree.gen.ts`，再建置，避免路由外掛重寫檔案而掩蓋差異。ESLint 與型別檢查都依賴建置時產生的路由型別。
 
-先以 `pnpm exec playwright install --with-deps chromium webkit` 安裝測試瀏覽器。`e2e/vite.config.ts` 沿用正式建置設定，另外編譯彈出層、遊戲主檔與 session 測試頁，輸出在 `node_modules/.cache/oneshort-ui`。靜態 UI 案例可用 `pnpm test:e2e --grep-invert '@catalog|@session|@realtime'` 獨立執行，未指定憑證時走 HTTP。
+先以 `pnpm exec playwright install --with-deps chromium webkit` 安裝測試瀏覽器。`e2e/vite.config.ts` 沿用正式建置設定，另外編譯彈出層、遊戲主檔與 session 測試頁，輸出在 `node_modules/.cache/oneshort-ui`。靜態 UI 案例可用 `pnpm test:e2e --grep-invert '@catalog|@session|@realtime|@party'` 獨立執行，未指定憑證時走 HTTP。
 
 全套測試與 `@smoke` 包含 `@catalog` 和 `@session`。先依 [local](../../.agents/skills/local/SKILL.md) 設定兩端的 TLS 憑證路徑、讓瀏覽器和 Node 信任測試 CA，啟動含主檔的本機 HTTPS 後端。Playwright 的 `webServer` 自動指定 `VITE_API_BASE_URL=https://localhost:8080/api/v3`、`VITE_WS_URL=wss://localhost:8080/ws`，建置後以 `vite preview` 在 `https://localhost:3000` 提供測試頁，不依賴 `.env.local`。不可忽略憑證錯誤、注入 cookie 或略過 WebKit。
 
@@ -100,6 +100,7 @@ doc_type: module
 - `pnpm test:e2e --grep '@session'` 涵蓋建立測試身分與下列站內身分流程。`/e2e/session.html` 透過共用 API client 跨來源呼叫 `POST /dev/sessions`，由瀏覽器帶同一個 cookie 呼叫 `GET /me`。檢查核發時的 `Secure`、`HttpOnly` 屬性，比對 `/me` 實際送出的 cookie、帳號與角色代碼，並驗證允許憑證的 CORS 標頭與 session 變更事件。cookie 比對只回傳布林結果。Discord 登入與綁定案例的授權網址取自實際後端，瀏覽器到 `discord.com` 的導覽、後端回呼與綁定的回應由測試攔截，不連線到 Discord。真正的授權須在部署後以實際帳號驗收。
 - `pnpm test:e2e --grep '@identity'` 從正式首頁驗證頂列登入、同一視窗切換到訪客建角、取消、離線與小螢幕。測試頁 `/e2e/guest.html` 掛載相同元件，驗證延遲建角、保留篩選與所選對象、跨分頁同步及重新整理。升級前後比對帳號及角色 ID，驗證角色代碼正規化。另驗證註冊只產生帳號、略過空清單、關閉後再建角、角色清單、獨立瀏覽器環境登入、角色選單、設定焦點、訪客編輯角色，登出後各分頁同步，會員新增、切換、編輯、停用、啟用與刪除角色，變更 PIN 後重新登入，以及綁定 Discord 取消與失敗後返回。三種裝置共用本機 IP，若後端回 429，等 `Retry-After` 倒數結束才再次點擊。視窗另依核准畫板驗收。
 - `pnpm test:e2e --grep '@realtime'` 以本機後端驗證：另一個瀏覽器連線後，大廳依推送的事件更新在線人數。登出後換成新身分的連線，離線恢復後重新連線。同帳號連線滿 10 條時顯示暫停提示，釋出後恢復。另外檢查頂列在各種寬度都不重疊，人數多寡會影響寬度，因此只有這個排版案例攔截 `GET /stats/online` 與即時連線，固定人數。
+- `pnpm test:e2e --grep '@party'` 以本機後端驗證：其他會員建立房間後，大廳不重新整理就出現新房間。篩選條件在重新整理後保留，等級格式錯誤時不能套用。桌機以游標與鍵盤預覽，手機以點選預覽，關閉後恢復原本的畫面與捲動位置。每個案例用不同的目標名稱建立房間，結束時關閉。匿名寫入依 IP 每分鐘最多 20 次，因此一個案例只建立一個測試會員，以錯開時間的預約房取得多間房。
 
 *非功能*
 
@@ -160,12 +161,13 @@ doc_type: module
 - MSW 只用在元件測試；mock 回應的型別取自 `src/contract/`，不手寫回應型別。端對端測試不 mock 後端，需要固定數值的排版檢查與 Discord 授權例外，見上方各標籤的說明。
 - 不 mock TanStack Query 與 React；需要替身時用手寫 fake（例如假 WebSocket），不引入 mock 產生工具。
 - 覆蓋率門檻：Vitest v8 計入未被測試匯入的檔案。`src/features/*/rules.ts` 分支須達 100%，`src/shared/{api,realtime,text,time,i18n}/` 下的共用邏輯（含子目錄的 `.ts`，排除測試與型別宣告）整體行數須達 90%。`src/shared/ui/`、`src/shared/monitoring/` 與元件（`.tsx`）不設百分比，以上列必測場景為準。
+- 執行順序：`playwright.config.ts` 固定逐一執行。所有測試共用本機 IP，後端限制匿名讀取每分鐘 100 次，同時執行會用完額度而收到 429。
 - 不穩定的測試：本機不重試；CI 端對端重試 1 次，禁止 `test.only`，重試才通過也會讓 CI 失敗。在同一個 Roadmap 項目內修好不穩定的測試；暫時無法修好時標 `test.fixme` 並開 Issue 記錄，不直接刪除。
 
 **CI 關卡**（所有 PR 與 push 到 `develop`、`master` 時執行；`develop` 的 ruleset 列為必要檢查的 job 全部通過才能合併，AI PR 的自動合併也會等它們通過）
 
 1. `check` job：`pnpm check`（靜態檢查、契約一致性、單元與元件測試含覆蓋率、建置與大小檢查）。契約一致性不需要後端 repo 權杖，見 [contract-from-backend-openapi](../decisions/contract-from-backend-openapi.md)。
-2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 支援本機 HTTPS 的後端，以後端的 `deploy/compose.local.yaml` 起資料庫，執行 migrate 與 seed-catalog。用 `scripts/ci-https.sh` 在隔離環境簽發 localhost 測試憑證，僅在該環境讓 Node 和測試瀏覽器信任簽發 CA。設定兩端的 TLS 路徑後啟動後端，等 `/readyz` 回應成功再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）。失敗時僅上傳 Playwright HTML 報告，保留 3 天。只有匿名的 `ui.spec.ts` 會附失敗時的 trace。會建立身分的測試放在 `session.spec.ts` 與 `realtime.spec.ts`，停用 trace，避免記錄 Cookie 和 Set-Cookie。憑證與私鑰留在 runner 暫存目錄。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
+2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 支援本機 HTTPS 的後端，以後端的 `deploy/compose.local.yaml` 起資料庫，執行 migrate 與 seed-catalog。用 `scripts/ci-https.sh` 在隔離環境簽發 localhost 測試憑證，僅在該環境讓 Node 和測試瀏覽器信任簽發 CA。設定兩端的 TLS 路徑後啟動後端，等 `/readyz` 回應成功再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）。失敗時僅上傳 Playwright HTML 報告，保留 3 天。只有匿名的 `ui.spec.ts` 會附失敗時的 trace。會建立身分的測試放在 `session.spec.ts`、`realtime.spec.ts` 與 `party.spec.ts`，停用 trace，避免記錄 Cookie 和 Set-Cookie。憑證與私鑰留在 runner 暫存目錄。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
 3. 資安檢查（`ci.yml` 的 `gitleaks`、`Workflow lint`、`Dependency review`、`pnpm audit`，以及 `codeql.yml`）見 [security](security.md) 的「供應鏈與 CI 檢查」；F0.0 建立，`pnpm audit` 於 F0.1 補上。
 
 `develop` 應要求 `check`、`e2e`、`gitleaks`、`Workflow lint`、`Dependency review`、`pnpm audit`、`Analyze (actions)`、`Analyze (javascript-typescript)`、`CodeQL` 全部通過。變更規則時保留其他既有保護，核對實際檢查名稱與最新提交結果後才啟用自動修正。

@@ -1,1 +1,6 @@
-export { useRealtimeConnection, useRealtimeEvent, useRealtimePaused } from './hooks';
+export {
+  useRealtimeConnection,
+  useRealtimeEvent,
+  useRealtimePaused,
+  useRealtimeRoom,
+} from './hooks';

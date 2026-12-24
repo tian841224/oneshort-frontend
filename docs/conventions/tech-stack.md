@@ -77,7 +77,7 @@ none
 ## Unverified
 
 - F1.1 訪客表單已加入 React Hook Form。
-- Valibot 尚未安裝。目前經路由驗證的只有 `returnTo` 一個搜尋參數，規則是站內路徑檢查，由 `rules.ts` 的純函式處理。Discord 回呼頁不經路由解析，見[資安規則](security.md)。第一個有多個搜尋參數的路由（隊伍篩選）開工時再安裝。
+- F3.1 加入 Valibot 與 TanStack Virtual，用於大廳的篩選參數與房間列表。`returnTo` 的規則是站內路徑檢查，仍由 `rules.ts` 的純函式處理。Discord 回呼頁不經路由解析，見[資安規則](security.md)。
 - 已安裝：F0.1 的骨架套件（Vite、React、TypeScript、TanStack Router、ESLint、Prettier、Vitest、Testing Library）、F0.2 的 openapi-typescript，F0.3 的 openapi-fetch 與 TanStack Query，以及 F0.4 的 Tailwind CSS v4 與 Vite 外掛、shadcn/ui Button（class-variance-authority）、lucide-react、@fontsource/noto-sans-tc、Playwright 與 @axe-core/playwright。F0.6 加入 MSW 與 Vitest 官方的 @vitest/coverage-v8，後者與 Vitest 使用相同版本。
 - openapi-typescript 7.13 的 peer dependency 宣告 TypeScript 5，本 repo 用 TypeScript 6.0；F0.2 實測產生的型別通過 `tsc --noEmit`，pnpm 安裝時的 peer 警告可忽略。`pnpm contract:check` 以 `@tanstack/router-generator`（TanStack Router 官方套件，路由外掛也依賴它）重新產生路由樹比對；它的版本要和 `@tanstack/router-plugin` 依賴的版本相同，否則兩邊產生的路由樹可能不同，`contract:check` 會一直失敗且 `pnpm build` 修不好。Dependabot 把 TanStack Router 的套件放在同一組升級，只降低不一致的機會；手動升級或兩者發版節奏不同時，先以 `pnpm why @tanstack/router-generator` 確認只有一個版本，不同時手動對齊。
 - ESLint 使用 typescript-eslint 與 `eslint-plugin-react-hooks`。這兩個是 TypeScript 與 React 規則的必要擴充，視為「ESLint」一項。元件測試以 jsdom 作為 Vitest 的 DOM 環境，視為 Vitest 的官方擴充。

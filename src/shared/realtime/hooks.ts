@@ -57,6 +57,25 @@ export function useRealtimeEvent<T extends RealtimeEventType>(
   );
 }
 
+/**
+ * 掛載期間訂閱房間，多個元件可以訂閱同一個房間。
+ * 畫面的資料可能在訂閱成功前就已讀取，用 onJoined 補讀期間的變動。
+ */
+export function useRealtimeRoom(room: string, onJoined: () => void) {
+  const joined = useEffectEvent(onJoined);
+  useEffect(() => {
+    const cleanups = [
+      realtime.onJoined((name) => {
+        if (name === room) joined();
+      }),
+      realtime.subscribe(room),
+    ];
+    return () => {
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, [room]);
+}
+
 /** 連續連線失敗，畫面資料暫時不會自動更新。 */
 export function useRealtimePaused() {
   return useSyncExternalStore(realtime.onPausedChange, realtime.isPaused);

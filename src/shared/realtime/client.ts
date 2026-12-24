@@ -31,6 +31,8 @@ interface Options {
 interface Subscription {
   room: string;
   users: number;
+  /** 曾經訂閱成功。 */
+  joined: boolean;
 }
 
 export function createRealtimeClient({
@@ -45,6 +47,7 @@ export function createRealtimeClient({
   const pending = new Map<string, Subscription>();
   const handlers = new Map<string, Set<(event: never) => void>>();
   const refreshListeners = new Set<() => void>();
+  const joinedListeners = new Set<(room: string) => void>();
   const pausedListeners = new Set<() => void>();
 
   let running = false;
@@ -156,6 +159,10 @@ export function createRealtimeClient({
     const subscription = pending.get(reply.ref ?? '');
     if (!subscription) return;
     pending.delete(reply.ref ?? '');
+    if (reply.op === 'ack') {
+      join(subscription);
+      return;
+    }
     if (!('retry_after' in reply) || !reply.retry_after) return;
     const current = socket;
     setTimeout(() => {
@@ -163,6 +170,12 @@ export function createRealtimeClient({
         sendSubscribe(subscription);
       }
     }, reply.retry_after * 1000);
+  }
+
+  function join(subscription: Subscription) {
+    if (subscription.joined || rooms.get(subscription.room) !== subscription) return;
+    subscription.joined = true;
+    for (const listener of joinedListeners) listener(subscription.room);
   }
 
   function revoke(data: components['schemas']['RealtimeSubscriptionRevoked']) {
@@ -177,7 +190,7 @@ export function createRealtimeClient({
     }
   }
 
-  function listen(listeners: Set<() => void>, listener: () => void) {
+  function listen<T>(listeners: Set<T>, listener: T) {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -215,7 +228,7 @@ export function createRealtimeClient({
       if (subscription) {
         subscription.users++;
       } else {
-        subscription = { room, users: 1 };
+        subscription = { room, users: 1, joined: false };
         rooms.set(room, subscription);
         if (openedAt !== null) sendSubscribe(subscription);
       }
@@ -240,6 +253,8 @@ export function createRealtimeClient({
     },
     /** 可能漏收事件時通知重讀目前畫面的資料。 */
     onRefresh: (listener: () => void) => listen(refreshListeners, listener),
+    /** 房間第一次訂閱成功時通知，在這之前的變動不會收到事件。重連後改由 onRefresh 通知。 */
+    onJoined: (listener: (room: string) => void) => listen(joinedListeners, listener),
     isPaused: () => paused,
     onPausedChange: (listener: () => void) => listen(pausedListeners, listener),
   };

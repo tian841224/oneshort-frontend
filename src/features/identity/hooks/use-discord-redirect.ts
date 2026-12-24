@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError } from '../../../shared/api';
+import { ApiError, useRetrySeconds } from '../../../shared/api';
 import { discordCopy, linkCopy } from '../copy';
 import { confirmMember, useDiscordAuthorize } from '../queries';
 import { isDiscordUrl, returnPath } from '../rules';
-import { useRetrySeconds } from './use-retry-seconds';
 
 const storageKey = 'oneshort.return-to';
 const intentKey = 'oneshort.discord-intent';

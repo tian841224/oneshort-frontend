@@ -1,10 +1,9 @@
 import { useId, useState } from 'react';
-import { ApiError, errorMessage } from '../../../shared/api';
+import { ApiError, errorMessage, useRetrySeconds } from '../../../shared/api';
 import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { identityCopy as copy, roleCopy } from '../copy';
 import { useMemberFields, usePlayerCode } from '../hooks/use-member-fields';
-import { useRetrySeconds } from '../hooks/use-retry-seconds';
 import {
   useAddCharacter,
   useCharacters,

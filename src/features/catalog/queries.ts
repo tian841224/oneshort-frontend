@@ -1,18 +1,11 @@
-import { type Query, useQuery } from '@tanstack/react-query';
-import { ApiError } from '../../shared/api';
+import { useQuery } from '@tanstack/react-query';
+import { canRead } from '../../shared/api';
 import { getJobClasses, getMaps, getRaidTargets } from './api';
 
 const catalogOptions = {
   staleTime: 5 * 60 * 1000,
   // 三個固定查詢隨 QueryClient 保留，避免卸載後遺失超過五分鐘的 Retry-After。
   gcTime: Infinity,
-  enabled: ({ state }: Pick<Query, 'state'>) => {
-    const { error, errorUpdatedAt } = state;
-    if (!(error instanceof ApiError) || error.status !== 429 || !error.retryAfterSeconds) {
-      return true;
-    }
-    return Date.now() >= errorUpdatedAt + error.retryAfterSeconds * 1000;
-  },
 };
 
 export const catalogKeys = {
@@ -25,15 +18,16 @@ export function useJobClasses(enabled = true) {
   return useQuery({
     queryKey: catalogKeys.jobClasses(),
     ...catalogOptions,
-    enabled: enabled && catalogOptions.enabled,
+    enabled: enabled && canRead,
     queryFn: ({ signal }) => getJobClasses(signal),
   });
 }
 
-export function useMaps() {
+export function useMaps(enabled = true) {
   return useQuery({
     queryKey: catalogKeys.maps(),
     ...catalogOptions,
+    enabled: enabled && canRead,
     queryFn: ({ signal }) => getMaps(signal),
   });
 }
@@ -42,6 +36,7 @@ export function useRaidTargets() {
   return useQuery({
     queryKey: catalogKeys.raidTargets(),
     ...catalogOptions,
+    enabled: canRead,
     queryFn: ({ signal }) => getRaidTargets(signal),
   });
 }

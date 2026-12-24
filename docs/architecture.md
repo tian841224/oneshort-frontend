@@ -37,7 +37,7 @@ src/
 ├─ shared/
 │  ├─ api/              openapi-fetch client、problem+json 轉 ApiError、Idempotency-Key、X-Oneshort-Session 處理
 │  ├─ realtime/         RealtimeClient、房間訂閱 hook、事件分派
-│  ├─ ui/               shadcn/ui 元件與設計 token
+│  ├─ ui/               shadcn/ui 元件、設計 token 與應用外框（功能以 SidePanel 暫時取代右側欄內容）
 │  ├─ text/             純文字、HTML 白名單、Markdown 的安全渲染
 │  ├─ time/             Asia/Taipei 的格式化與輸入
 │  ├─ monitoring/       Faro 初始化模組（F6）
@@ -45,7 +45,7 @@ src/
 ├─ test-setup.ts        Vitest 的共用設定（每個測試後清除 Testing Library 渲染的 DOM，並以假 WebSocket 取代全域的 WebSocket），正式程式不引用
 ├─ mocks/               MSW 的共用 handler 與 server／browser 設定、假 WebSocket，只供測試與本機開發
 └─ contract/            後端契約快照（openapi.json）、來源紀錄（source.json）與產生的型別（openapi.gen.ts），禁止手改
-e2e/                    Playwright 端對端測試，涵蓋靜態畫面、共用元件、跨來源讀取主檔、session 與即時連線驗證
+e2e/                    Playwright 端對端測試，涵蓋靜態畫面、共用元件、跨來源讀取主檔、session、大廳與即時連線驗證
 playwright.config.ts    桌機、Android 與 iPhone 模擬設定及本機預覽啟動指令
 scripts/                契約同步與檢查、首頁 JavaScript 大小檢查、部署標頭及主題初始化測試
 tsr.config.json         TanStack Router 路由產生設定，Vite 外掛與 pnpm contract:check 共用

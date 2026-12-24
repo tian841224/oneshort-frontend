@@ -1,6 +1,6 @@
 import { type SyntheticEvent, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
-import { ApiError, errorMessage, notifySessionChanged } from '../../../shared/api';
+import { ApiError, errorMessage, notifySessionChanged, useRetrySeconds } from '../../../shared/api';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
@@ -15,7 +15,6 @@ import {
   useDiscordRedirect,
 } from '../hooks/use-discord-redirect';
 import { useMemberFields } from '../hooks/use-member-fields';
-import { useRetrySeconds } from '../hooks/use-retry-seconds';
 import { isUncertain, useDiscordCallback, useDiscordUpgrade, useLinkDiscord } from '../queries';
 import { DiscordGlyph } from './discord-glyph';
 import { useIdentityPrompt } from './identity-provider';

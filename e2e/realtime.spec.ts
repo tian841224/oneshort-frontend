@@ -1,11 +1,6 @@
-import {
-  test,
-  expect,
-  type BrowserContext,
-  type Page,
-  type WebSocket as PageSocket,
-} from '@playwright/test';
+import { test, expect, type Page, type WebSocket as PageSocket } from '@playwright/test';
 import { localConnection } from '../scripts/local-https';
+import { signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 
 const { frontend, backend, websocket } = localConnection(process.env);
@@ -23,15 +18,6 @@ function watchSockets(page: Page) {
   return sockets;
 }
 
-/** 以測試專用的路由取得會員身分，不占用建立訪客的 IP 額度。 */
-async function signIn(context: BrowserContext) {
-  const response = await context.request.post(backend + '/api/v3/dev/sessions', {
-    headers: { origin: frontend },
-    data: { account_name: crypto.randomUUID().slice(0, 8).toUpperCase(), name: '星野凜' },
-  });
-  expect(response.status()).toBe(200);
-}
-
 test('@realtime 其他瀏覽器連線後，大廳的在線人數依後端推送更新', async ({ page, browser }) => {
   test.slow();
   const pushes: number[] = [];
@@ -47,7 +33,7 @@ test('@realtime 其他瀏覽器連線後，大廳的在線人數依後端推送�
   await Promise.all([page.waitForResponse(backend + '/api/v3/stats/online'), visit(page, '/')]);
   const start = pushes.length;
   const other = await browser.newContext();
-  // 後端每 10 秒比對一次人數，有變動才推送。同時執行的案例離線可能剛好抵銷人數，沒收到就再加一條連線。
+  // 後端每 10 秒比對一次人數，有變動才推送。前一個案例的連線這時才離線，可能剛好抵銷人數，沒收到就再加一條連線。
   await expect(async () => {
     await visit(await other.newPage(), '/');
     await expect

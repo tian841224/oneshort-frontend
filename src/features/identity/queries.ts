@@ -1,5 +1,4 @@
 import {
-  type Query,
   type QueryClient,
   queryOptions,
   skipToken,
@@ -11,10 +10,12 @@ import {
 import { useEffect, useEffectEvent, useRef } from 'react';
 import {
   ApiError,
+  canRead,
   isSessionEventPending,
   keepsIdempotencyKey,
   notifySessionChanged,
   onSessionEvent,
+  retryDeadline,
   type SessionListener,
   useIdempotencyKey,
 } from '../../shared/api';
@@ -57,16 +58,6 @@ const identityKeys = {
   statusRetryAt: () => ['identity', 'status-retry-at'] as const,
   quickRetryAt: () => ['identity', 'quick-retry-at'] as const,
 };
-
-export function retryDeadline(error: unknown, receivedAt: number) {
-  return error instanceof ApiError && error.status === 429 && error.retryAfterSeconds
-    ? receivedAt + error.retryAfterSeconds * 1000
-    : 0;
-}
-
-function canRead({ state }: Pick<Query, 'state'>) {
-  return Date.now() >= retryDeadline(state.error, state.errorUpdatedAt);
-}
 
 function resetMe(client: QueryClient) {
   const filter = { queryKey: identityKeys.me(), exact: true };

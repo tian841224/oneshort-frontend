@@ -5,13 +5,13 @@ doc_type: architecture
 
 # 架構
 
-前端為 Vite + React + TypeScript + TanStack Router 建置的純靜態 SPA，部署於 Vercel CDN（無前端應用伺服器、採靜態嚴格 CSP，見 [decisions/spa-vite-tanstack-router](decisions/spa-vite-tanstack-router.md)）。資料全部由瀏覽器直連後端取得：REST 經 TanStack Query 快取，WebSocket 事件只讓查詢失效、由 REST 重讀。理由見 [decisions/client-side-data](decisions/client-side-data.md) 與 [decisions/realtime-query-invalidation](decisions/realtime-query-invalidation.md)。
+前端為 Vite + React + TypeScript + TanStack Router 建置的純靜態 SPA，部署於 Vercel CDN（無前端應用伺服器、採靜態嚴格 CSP，見 [decisions/spa-vite-tanstack-router](decisions/spa-vite-tanstack-router.md)）。資料全部由瀏覽器直連後端取得：REST 經 TanStack Query 快取，WebSocket 事件預設只讓查詢失效、由 REST 重讀，聊天訊息與在線人數例外，直接寫入快取。理由見 [decisions/client-side-data](decisions/client-side-data.md) 與 [decisions/realtime-query-invalidation](decisions/realtime-query-invalidation.md)。
 
 ```text
 瀏覽器（oneshort.tian1224.com）                       後端（oneshort-api.tian1224.com）
   routes/ 路由 ─► features/* ─► TanStack Query ─► shared/api ──fetch + cookie──► /api/v3
                              └► RealtimeClient ◄──事件（ID + revision）── /ws
-                                  └─ 失效查詢 ─► TanStack Query
+                                  └─ 失效查詢（聊天與在線人數直接寫入）─► TanStack Query
 Vercel CDN：提供靜態 SPA（index.html + JS/CSS）與靜態安全標頭（vercel.json）
 ```
 
@@ -42,10 +42,10 @@ src/
 │  ├─ time/             Asia/Taipei 的格式化與輸入
 │  ├─ monitoring/       Faro 初始化模組（F6）
 │  └─ i18n/             錯誤碼對照的文案與沒有錯誤碼時的通用文案（zh-TW）
-├─ test-setup.ts        Vitest 的共用設定（每個測試後清除 Testing Library 渲染的 DOM），正式程式不引用
-├─ mocks/               MSW 的共用 handler 與 server／browser 設定，只供測試與本機開發
+├─ test-setup.ts        Vitest 的共用設定（每個測試後清除 Testing Library 渲染的 DOM，並以假 WebSocket 取代全域的 WebSocket），正式程式不引用
+├─ mocks/               MSW 的共用 handler 與 server／browser 設定、假 WebSocket，只供測試與本機開發
 └─ contract/            後端契約快照（openapi.json）、來源紀錄（source.json）與產生的型別（openapi.gen.ts），禁止手改
-e2e/                    Playwright 端對端測試，涵蓋靜態畫面、共用元件、跨來源讀取主檔與 session 驗證
+e2e/                    Playwright 端對端測試，涵蓋靜態畫面、共用元件、跨來源讀取主檔、session 與即時連線驗證
 playwright.config.ts    桌機、Android 與 iPhone 模擬設定及本機預覽啟動指令
 scripts/                契約同步與檢查、首頁 JavaScript 大小檢查、部署標頭及主題初始化測試
 tsr.config.json         TanStack Router 路由產生設定，Vite 外掛與 pnpm contract:check 共用
@@ -68,7 +68,8 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
   - `identity` 查詢 `GET /me` 使用 `src/shared/api` 的 `withoutSessionEvents`，這次請求不再發出 session 事件。只有 401 `ACCESS_SESSION_REQUIRED` 轉成代表未登入的 `null`，其他 401 保留錯誤碼。
   - 接續操作或送出建角時，`identity` 會即時檢查查詢和 `isSessionEventPending()`（只計算 `changed` 與 `expired`）。事件還在合併、查詢重讀或因離線暫停時，先前的身分與期間抵達的舊回應都不能用來授權操作。重新確認後仍以後端判斷為準。
   - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）只在 `/me` 已成功確認身分時啟用。未登入的 `null` 和尚未取得或正在重新確認身分的 `undefined` 都不啟用。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。
-  - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：`changed` 與 `expired` 都讓 `/me` 查詢失效並重建 WebSocket；`expired` 與 `member-required` 開啟登入對話框。
+  - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：`changed` 與 `expired` 都讓 `/me` 查詢失效；`expired` 與 `member-required` 開啟登入對話框。
+  - `src/shared/realtime` 的 `useRealtimeConnection()` 掛在同一處，訂閱 `changed` 與 `expired` 重建 WebSocket。
 - 業務規則與功能流程寫在 `docs/flows/`；`docs/modules/` 只寫模組定位、契約範圍與技術限制。
 - 某功能專用的 API 呼叫、查詢 hook、事件處理、元件放 `src/features/<功能>/`，檔名慣例：`api.ts`（呼叫）、`queries.ts`（查詢鍵與 hook）、`events.ts`（即時事件處理：預設讓查詢鍵失效，例外情況直接更新快取）、`components/`、`hooks/`。
 - 功能目錄名稱與後端模組一致；跨兩個以上功能都要用、且與業務無關的程式才放 `src/shared/`。

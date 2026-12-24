@@ -41,13 +41,13 @@ $env:NODE_EXTRA_CA_CERTS = Join-Path (mkcert -CAROOT) 'rootCA.pem'
 - `pnpm test:watch`：開發中持續跑單元與元件測試。
 - `pnpm check`：推送前的完整檢查。
 - 本機 Node 低於最新 LTS（例如 jsdom 等依賴要求的版本）時，在容器內跑一次檢查：`docker compose run --rm -T web sh -c "npm install -g pnpm@latest && pnpm install --frozen-lockfile --store-dir /app/node_modules/.pnpm-store --config.confirm-modules-purge=false && pnpm check"`。
-- `pnpm test:e2e`、`pnpm test:e2e --grep <標籤>`：端對端測試。先安裝 Chromium、WebKit 與系統依賴，見[測試規範](../../../docs/conventions/testing.md)。只測靜態畫面可用 `pnpm test:e2e --grep-invert '@catalog|@session'`。
+- `pnpm test:e2e`、`pnpm test:e2e --grep <標籤>`：端對端測試。先安裝 Chromium、WebKit 與系統依賴，見[測試規範](../../../docs/conventions/testing.md)。只測靜態畫面可用 `pnpm test:e2e --grep-invert '@catalog|@session|@realtime'`。
 
 ### 主檔與 session 整合測試
 
 1. 全套測試與 `@smoke` 會讀取主檔，並透過 `POST /dev/sessions` 建立測試身分。依上述步驟準備 HTTPS，使用測試專用的 PostgreSQL 與 Redis。使用 `src/contract/source.json` 指定的後端 commit，與 CI 的 HTTPS 驗證版本一致。
 2. 在後端目錄依序執行 `make db-start`、`make migrate`、`go run ./cmd/oneshort seed-catalog`、`make run`。已另外啟動一次性資料庫與 Redis 時略過 `make db-start`。
-3. 確認執行 Playwright 的環境能以 `https://localhost:8080` 連線到該後端，保留連接埠 3000 給 Playwright，再回前端執行 `pnpm test:e2e --grep '@catalog|@session'` 或 `pnpm test:e2e`。前後端使用不同容器時共用網路命名空間，讓瀏覽器可透過 localhost 連線。
+3. 確認執行 Playwright 的環境能以 `https://localhost:8080` 連線到該後端，保留連接埠 3000 給 Playwright，再回前端執行 `pnpm test:e2e --grep '@catalog|@session|@realtime'` 或 `pnpm test:e2e`。前後端使用不同容器時共用網路命名空間，讓瀏覽器可透過 localhost 連線。
 4. 測試結束後停止本次啟動的後端，清除本次建立的容器與暫存資料。
 
 ## 常見問題

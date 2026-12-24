@@ -29,7 +29,7 @@ doc_type: module
 
 ## Shared state
 
-- 身分：`GET /me` 的查詢資料是全站唯一的身分來源。`src/shared/api` 依回應標頭、錯誤碼、跨分頁通知與 WebSocket 4401 發出帶原因（`changed`／`expired`／`member-required`）的 session 事件，由 `identity` 訂閱，身分可能改變時讓它失效（[architecture](../architecture.md)）。
+- 身分：`GET /me` 的查詢資料是全站唯一的身分來源。`src/shared/api` 依回應標頭、錯誤碼、跨分頁通知與 WebSocket 4401 發出帶原因（`changed`／`expired`／`member-required`）的 session 事件。身分可能改變時，`identity` 讓它失效，`src/shared/realtime` 換一條連線（[architecture](../architecture.md)）。
 - 連線：全站唯一的 `RealtimeClient` 與它的房間訂閱表。
 
 ## Invariants and gotchas
@@ -75,12 +75,12 @@ doc_type: module
 
 - 伺服器訊息格式 `{id, room, type, data, ts}`；客戶端操作 `subscribe`、`unsubscribe`、`chat.send`，以 `ref` 對應 `ack` 或 `error`。
 - 連線後伺服器自動訂閱 `broadcast` 與本人的 `account:{id}`；其他房間依頁面訂閱，重連後要重送。
-- 關閉碼：4401 視同 session 失效，`shared/realtime` 呼叫 `shared/api` 的通知函式發出 `changed` 事件（[architecture](../architecture.md)）；4429、1013 退避重連；1009 表示訊息過大，提示內容過長。
+- 關閉碼：4401 視同 session 失效，`shared/realtime` 呼叫 `shared/api` 的通知函式發出 `changed` 事件（[architecture](../architecture.md)）；4429、1013 退避重連。session 失效後重連會以匿名身分連上，不會再次收到 4401。1009 表示訊息過大，提示內容過長。
 - 錯誤 `SYSTEM_SESSION_VERIFYING`（`retry_after: 1`）不是登出，稍後重送訂閱。
 - 已登入者訂閱私密房間有頻率限制（同帳號所有連線共用，每秒 10 次、可突發 30 次）；超過時該筆 `subscribe` 回錯誤 `REQUEST_RATE_LIMITED` 並帶 `retry_after`，依秒數等待後只重送被拒的訂閱，不斷線重連。重連後一次重送的私密房間應遠少於 30 個；公開房間與匿名連線不受此限。
 - 收到 `system.resync` 或重連後：立即重新訂閱私密房間，再隨機延遲 0–5 秒後讓查詢失效重讀，避免所有連線同一秒重讀。
 - 收到 `subscription.revoked`：資料可能帶 `room`、`rooms` 或 `room_prefixes`，三者都要處理；移除符合的房間訂閱（`room_prefixes` 以前綴比對），相關頁面重讀詳情以反映失去的資格。
-- 每個帳號最多 10 條 WebSocket，每個分頁一條。連線被拒或以 4429 關閉時退避重連；連續失敗時顯示「開啟的分頁過多，即時更新已暫停」，分頁回到前景（`visibilitychange`）時再嘗試，背景分頁不持續重連。
+- 每個帳號最多 10 條 WebSocket，每個分頁一條。超過時後端在握手回 HTTP 429，瀏覽器讀不到狀態碼，只收到關閉碼 1006，無法和網路失敗區分。連線被拒或以 4429 關閉時退避重連；連續失敗 5 次時顯示「開啟的分頁過多，即時更新已暫停」，分頁回到前景（`visibilitychange`）時再嘗試，背景分頁不持續重連。
 - 聊天只能用 `chat.send` 發送，帶 `client_msg_id`（UUID）；送出時先顯示待確認訊息，斷線重送時沿用同一個 ID，以 `client_msg_id` 去重。只有空白的訊息後端回不含 `data` 的 `ack`，前端移除該則待確認訊息（[chat](../flows/chat.md)）。
 - 站內通知類型 `party.status_changed` 已從契約移除（後端從未寫入這種通知），通知列表不需處理；同名的即時事件 `party.status_changed` 不受影響。
 - 帳號仍在隊期間持續訂閱 `party:{id}:chat`，不論在哪個頁面。
@@ -88,4 +88,3 @@ doc_type: module
 ## Unverified
 
 - `src/shared/api` 的單元測試涵蓋錯誤、session 事件、冪等鍵與重試。F0.6 已在三種裝置以本機 HTTPS 驗證建立測試 session 與讀取 `/me`。其餘操作仍須在各功能實作時做端對端驗收。
-- 超過每帳號 10 條連線時，後端在握手階段直接回 HTTP 429 `REQUEST_RATE_LIMITED`；瀏覽器的 WebSocket 讀不到 HTTP 狀態碼，只會看到連線失敗（關閉碼 1006），無法和網路失敗區分。F2.1 實測確認後，依連續失敗次數套用上方「開啟的分頁過多」的處理。

@@ -1,0 +1,510 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeSocket } from '../../mocks/fake-socket';
+import { createRealtimeClient, wsUrlFrom } from './client';
+
+const url = 'wss://api.example.test/ws';
+
+function setup({
+  random = 0.5,
+  isOnline = () => true,
+  isVisible = () => true,
+}: Partial<Options> = {}) {
+  const onExpired = vi.fn();
+  const client = createRealtimeClient({
+    url,
+    createSocket: (address) => new FakeSocket(address) as unknown as WebSocket,
+    onExpired,
+    random: () => random,
+    isOnline,
+    isVisible,
+  });
+  return { client, onExpired };
+}
+
+interface Options {
+  random: number;
+  isOnline: () => boolean;
+  isVisible: () => boolean;
+}
+
+/** 連續失敗指定次數，每次都等到下一次重連。 */
+function fail(times: number, code?: number) {
+  for (let count = 0; count < times; count++) {
+    FakeSocket.last.drop(code);
+    vi.advanceTimersByTime(60_000);
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  FakeSocket.opened = [];
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('連線', () => {
+  it('啟動後連到指定網址，停止後關閉且不再重連', () => {
+    const { client } = setup();
+    const stop = client.start();
+    expect(FakeSocket.last.url).toBe(url);
+    FakeSocket.last.accept();
+    const socket = FakeSocket.last;
+    stop();
+    expect(socket.readyState).toBe(FakeSocket.CLOSED);
+    socket.drop();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.opened).toHaveLength(1);
+  });
+
+  it('停止後重新啟動視為第一次連線，不沿用先前的失敗次數、暫停狀態與重讀', () => {
+    const { client } = setup({ random: 1 });
+    const refresh = vi.fn();
+    client.onRefresh(refresh);
+    const stop = client.start();
+    fail(5);
+    expect(client.isPaused()).toBe(true);
+    stop();
+    expect(client.isPaused()).toBe(false);
+    client.start();
+    FakeSocket.last.accept();
+    vi.advanceTimersByTime(5000);
+    expect(refresh).not.toHaveBeenCalled();
+    FakeSocket.last.drop();
+    const attempts = FakeSocket.opened.length;
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.opened).toHaveLength(attempts + 1);
+  });
+
+  it('斷線後逐次加長等待再重連，最長 30 秒', () => {
+    const { client } = setup({ random: 1 });
+    client.start();
+    for (const seconds of [1, 2, 4, 8, 16, 30, 30]) {
+      const attempts = FakeSocket.opened.length;
+      FakeSocket.last.drop();
+      vi.advanceTimersByTime(seconds * 1000 - 1);
+      expect(FakeSocket.opened).toHaveLength(attempts);
+      vi.advanceTimersByTime(1);
+      expect(FakeSocket.opened).toHaveLength(attempts + 1);
+    }
+  });
+
+  it('重連等待加入隨機量，至少是該次上限的一半', () => {
+    const { client } = setup({ random: 0 });
+    client.start();
+    FakeSocket.last.drop();
+    vi.advanceTimersByTime(499);
+    expect(FakeSocket.opened).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.opened).toHaveLength(2);
+  });
+
+  it.each([1001, 1006, 1009, 1013, 4429])('以 %i 關閉時退避後重連，不視為登入失效', (code) => {
+    const { client, onExpired } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    FakeSocket.last.drop(code);
+    expect(FakeSocket.opened).toHaveLength(1);
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.opened).toHaveLength(2);
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
+  it('穩定連線一段時間後才斷線時，重新從最短的等待開始', () => {
+    const { client } = setup({ random: 1 });
+    client.start();
+    fail(3);
+    FakeSocket.last.accept();
+    vi.advanceTimersByTime(10_000);
+    FakeSocket.last.drop();
+    const attempts = FakeSocket.opened.length;
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.opened).toHaveLength(attempts + 1);
+  });
+
+  it('穩定連線後主動換一條連線，之後失敗時重新從最短的等待開始', () => {
+    const { client } = setup({ random: 1 });
+    client.start();
+    fail(4);
+    FakeSocket.last.accept();
+    vi.advanceTimersByTime(10_000);
+    client.reconnect();
+    FakeSocket.last.drop();
+    expect(client.isPaused()).toBe(false);
+    const attempts = FakeSocket.opened.length;
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.opened).toHaveLength(attempts + 1);
+  });
+
+  it('被取代的舊連線之後才關閉或收到訊息，都不影響目前連線', () => {
+    const { client } = setup();
+    const received = vi.fn();
+    client.on('system.online_count', received);
+    client.start();
+    const old = FakeSocket.last;
+    old.accept();
+    client.reconnect();
+    expect(old.readyState).toBe(FakeSocket.CLOSED);
+    expect(FakeSocket.opened).toHaveLength(2);
+    old.emit('system.online_count', { online_count: 3 });
+    old.drop(4401);
+    vi.advanceTimersByTime(60_000);
+    expect(received).not.toHaveBeenCalled();
+    expect(FakeSocket.opened).toHaveLength(2);
+  });
+});
+
+describe('登入失效', () => {
+  it('以 4401 關閉時通知登入失效一次，並退避後重連', () => {
+    const { client, onExpired } = setup({ random: 1 });
+    client.start();
+    FakeSocket.last.accept();
+    FakeSocket.last.drop(4401);
+    expect(onExpired).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(999);
+    expect(FakeSocket.opened).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.opened).toHaveLength(2);
+  });
+
+  it('4401 引發的身分變更不會提早重連，連續 4401 時等待逐次加長', () => {
+    const { client } = setup({ random: 1 });
+    client.start();
+    for (const seconds of [1, 2, 4]) {
+      const attempts = FakeSocket.opened.length;
+      FakeSocket.last.accept();
+      FakeSocket.last.drop(4401);
+      client.reconnect();
+      vi.advanceTimersByTime(seconds * 1000 - 1);
+      expect(FakeSocket.opened).toHaveLength(attempts);
+      vi.advanceTimersByTime(1);
+      expect(FakeSocket.opened).toHaveLength(attempts + 1);
+    }
+  });
+
+  it('其他原因等待重連時身分變更，立即以新身分連線', () => {
+    const { client } = setup();
+    client.start();
+    fail(4);
+    FakeSocket.last.drop();
+    const attempts = FakeSocket.opened.length;
+    client.reconnect();
+    expect(FakeSocket.opened).toHaveLength(attempts + 1);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.opened).toHaveLength(attempts + 1);
+  });
+
+  it('尚未啟動時不因身分變更而連線', () => {
+    const { client } = setup();
+    client.reconnect();
+    client.resume();
+    expect(FakeSocket.opened).toHaveLength(0);
+  });
+});
+
+describe('連續失敗', () => {
+  it('連續失敗 5 次後標示暫停，重新連上後恢復', () => {
+    const { client } = setup();
+    const changed = vi.fn();
+    client.onPausedChange(changed);
+    client.start();
+    fail(4);
+    expect(client.isPaused()).toBe(false);
+    fail(1);
+    expect(client.isPaused()).toBe(true);
+    expect(changed).toHaveBeenCalledOnce();
+    FakeSocket.last.accept();
+    expect(client.isPaused()).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('每次剛連上就以 4429 關閉，也算連續失敗', () => {
+    const { client } = setup();
+    client.start();
+    for (let count = 0; count < 5; count++) {
+      FakeSocket.last.accept();
+      fail(1, 4429);
+    }
+    expect(client.isPaused()).toBe(true);
+  });
+
+  it('暫停後分頁在背景時不再重連，回到前景立即再試', () => {
+    let visible = true;
+    const { client } = setup({ isVisible: () => visible });
+    client.start();
+    fail(4);
+    visible = false;
+    fail(1);
+    const attempts = FakeSocket.opened.length;
+    vi.advanceTimersByTime(600_000);
+    expect(FakeSocket.opened).toHaveLength(attempts);
+    visible = true;
+    client.resume();
+    expect(FakeSocket.opened).toHaveLength(attempts + 1);
+  });
+
+  it('暫停後才移到背景時，也不再重連', () => {
+    let visible = true;
+    const { client } = setup({ isVisible: () => visible });
+    client.start();
+    fail(4);
+    FakeSocket.last.drop();
+    const attempts = FakeSocket.opened.length;
+    visible = false;
+    vi.advanceTimersByTime(600_000);
+    expect(FakeSocket.opened).toHaveLength(attempts);
+  });
+
+  it('離線時不嘗試連線也不累計失敗，恢復連線後立即重連', () => {
+    let online = true;
+    const { client } = setup({ isOnline: () => online });
+    client.start();
+    FakeSocket.last.accept();
+    online = false;
+    FakeSocket.last.drop();
+    vi.advanceTimersByTime(600_000);
+    client.resume();
+    expect(FakeSocket.opened).toHaveLength(1);
+    expect(client.isPaused()).toBe(false);
+    online = true;
+    client.reconnect();
+    expect(FakeSocket.opened).toHaveLength(2);
+  });
+
+  it('已連線或正在連線時回到前景，不另開連線', () => {
+    const { client } = setup();
+    client.start();
+    client.resume();
+    FakeSocket.last.accept();
+    client.resume();
+    expect(FakeSocket.opened).toHaveLength(1);
+  });
+});
+
+describe('房間訂閱', () => {
+  it('同一個房間只訂閱一次，最後一個使用者離開才退訂', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const first = client.subscribe('parties:public');
+    const second = client.subscribe('parties:public');
+    expect(FakeSocket.last.rooms('subscribe')).toEqual(['parties:public']);
+    first();
+    first();
+    expect(FakeSocket.last.rooms('unsubscribe')).toEqual([]);
+    second();
+    expect(FakeSocket.last.rooms('unsubscribe')).toEqual(['parties:public']);
+  });
+
+  it('連上前登記的房間在連上後送出，已離開的不送', () => {
+    const { client } = setup();
+    client.subscribe('lobby');
+    client.subscribe('parties:public')();
+    client.start();
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.rooms('subscribe')).toEqual(['lobby']);
+    expect(FakeSocket.last.rooms('unsubscribe')).toEqual([]);
+  });
+
+  it('重連後重新訂閱仍在使用的房間', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    client.subscribe('lobby');
+    client.subscribe('party:1')();
+    fail(1);
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.rooms('subscribe')).toEqual(['lobby']);
+  });
+
+  it('訂閱被要求稍後再試時，等指定秒數後只重送該房間', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    client.subscribe('party:1');
+    client.subscribe('party:2');
+    const socket = FakeSocket.last;
+    const [first, second] = socket.sent;
+    socket.receive({ op: 'ack', ref: first?.ref });
+    socket.receive({
+      op: 'error',
+      ref: second?.ref,
+      code: 'REQUEST_RATE_LIMITED',
+      message: '請稍後再試',
+      retry_after: 3,
+    });
+    vi.advanceTimersByTime(2999);
+    expect(socket.rooms('subscribe')).toEqual(['party:1', 'party:2']);
+    vi.advanceTimersByTime(1);
+    expect(socket.rooms('subscribe')).toEqual(['party:1', 'party:2', 'party:2']);
+    expect(FakeSocket.opened).toHaveLength(1);
+  });
+
+  it('等待重送期間離開房間或換了連線，不再重送', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const leave = client.subscribe('party:1');
+    client.subscribe('party:2');
+    const socket = FakeSocket.last;
+    for (const { ref } of [...socket.sent]) {
+      socket.receive({
+        op: 'error',
+        ref,
+        code: 'SYSTEM_SESSION_VERIFYING',
+        message: '',
+        retry_after: 5,
+      });
+    }
+    leave();
+    client.reconnect();
+    FakeSocket.last.accept();
+    vi.advanceTimersByTime(5000);
+    expect(FakeSocket.last.rooms('subscribe')).toEqual(['party:2']);
+  });
+
+  it('沒有訂閱資格時不重試', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    client.subscribe('party:1');
+    FakeSocket.last.receive({
+      op: 'error',
+      ref: FakeSocket.last.sent[0]?.ref,
+      code: 'ACCESS_FORBIDDEN',
+      message: '',
+    });
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.last.rooms('subscribe')).toEqual(['party:1']);
+  });
+
+  it.each([
+    [{ room: 'party:1' }, ['party:1:chat', 'guild:9', 'party:12']],
+    [{ rooms: ['party:1', 'party:1:chat'] }, ['guild:9', 'party:12']],
+    [{ room_prefixes: ['party:1'] }, ['guild:9']],
+    [{ room: 'guild:9', rooms: ['party:12'], room_prefixes: ['party:1:'] }, ['party:1']],
+  ])('收回訂閱 %j 後，重連時只訂閱其餘房間', (data, remaining) => {
+    const { client } = setup();
+    const revoked = vi.fn();
+    client.on('subscription.revoked', revoked);
+    client.start();
+    FakeSocket.last.accept();
+    for (const room of ['party:1', 'party:1:chat', 'guild:9', 'party:12']) client.subscribe(room);
+    FakeSocket.last.emit('subscription.revoked', data, 'account:1');
+    expect(revoked).toHaveBeenCalledOnce();
+    fail(1);
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.rooms('subscribe')).toEqual(remaining);
+  });
+
+  it('收回後重新訂閱同一個房間，先前的使用者離開不影響新的訂閱', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const old = client.subscribe('party:1');
+    FakeSocket.last.emit('subscription.revoked', { room: 'party:1' }, 'account:1');
+    client.subscribe('party:1');
+    expect(FakeSocket.last.rooms('subscribe')).toEqual(['party:1', 'party:1']);
+    old();
+    expect(FakeSocket.last.rooms('unsubscribe')).toEqual([]);
+  });
+});
+
+describe('重新同步', () => {
+  it('第一次就連上時不重讀，重連後在 0 至 5 秒內重讀一次', () => {
+    const { client } = setup({ random: 1 });
+    const refresh = vi.fn();
+    client.onRefresh(refresh);
+    client.start();
+    FakeSocket.last.accept();
+    vi.advanceTimersByTime(60_000);
+    expect(refresh).not.toHaveBeenCalled();
+    fail(1);
+    FakeSocket.last.accept();
+    vi.advanceTimersByTime(4999);
+    expect(refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('前幾次失敗、之後才第一次連上時也重讀', () => {
+    const { client } = setup({ random: 0 });
+    const refresh = vi.fn();
+    client.onRefresh(refresh);
+    client.start();
+    fail(2);
+    FakeSocket.last.accept();
+    vi.advanceTimersByTime(0);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('收到 system.resync 時立即重新訂閱，再隨機延遲後重讀，期間重複收到只重讀一次', () => {
+    const { client } = setup({ random: 0.5 });
+    const refresh = vi.fn();
+    client.onRefresh(refresh);
+    client.start();
+    FakeSocket.last.accept();
+    client.subscribe('party:1');
+    FakeSocket.last.emit('system.resync');
+    FakeSocket.last.emit('system.resync');
+    expect(FakeSocket.last.rooms('subscribe')).toEqual(['party:1', 'party:1', 'party:1']);
+    expect(refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2500);
+    expect(refresh).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(60_000);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('停止後不再執行等待中的重讀', () => {
+    const { client } = setup({ random: 1 });
+    const refresh = vi.fn();
+    client.onRefresh(refresh);
+    const stop = client.start();
+    FakeSocket.last.accept();
+    FakeSocket.last.emit('system.resync');
+    stop();
+    vi.advanceTimersByTime(60_000);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe('事件分派', () => {
+  it('只交給登記該類型的處理器，取消登記後不再收到', () => {
+    const { client } = setup();
+    const online = vi.fn();
+    const other = vi.fn();
+    const off = client.on('system.online_count', online);
+    client.on('system.announcements.changed', other);
+    client.start();
+    FakeSocket.last.accept();
+    FakeSocket.last.emit('system.online_count', { online_count: 12 });
+    expect(online).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'system.online_count', data: { online_count: 12 } }),
+    );
+    expect(other).not.toHaveBeenCalled();
+    off();
+    FakeSocket.last.emit('system.online_count', { online_count: 13 });
+    expect(online).toHaveBeenCalledOnce();
+  });
+
+  it('略過無法解析或不認得的訊息，之後仍正常收到事件', () => {
+    const { client } = setup();
+    const online = vi.fn();
+    client.on('system.online_count', online);
+    client.start();
+    FakeSocket.last.accept();
+    FakeSocket.last.dispatchEvent(new MessageEvent('message', { data: '不是 JSON' }));
+    FakeSocket.last.receive(null);
+    FakeSocket.last.receive({ op: 'ack', ref: '不存在' });
+    FakeSocket.last.emit('future.event');
+    FakeSocket.last.emit('system.online_count', { online_count: 1 });
+    expect(online).toHaveBeenCalledOnce();
+  });
+});
+
+describe('連線網址', () => {
+  it('取自環境變數，沒有設定時直接報錯', () => {
+    expect(wsUrlFrom({ VITE_WS_URL: url })).toBe(url);
+    expect(() => wsUrlFrom({})).toThrow('VITE_WS_URL');
+  });
+});

@@ -1,7 +1,7 @@
 /**
  * session 事件：`changed` 讓身分重讀並重建 WebSocket，`expired` 另外開啟登入對話框。
  * `member-required` 表示身分仍有效但不是會員，只開啟登入對話框。
- * 本模組只負責發出與跨分頁傳遞，不認得任何查詢鍵；訂閱與處理由 identity 負責。
+ * 本模組只負責發出與跨分頁傳遞，不認得任何查詢鍵；身分由 identity 處理，連線由 shared/realtime 處理。
  */
 export type SessionReason = 'changed' | 'expired' | 'member-required';
 export type SessionListener = (reason: SessionReason) => void;

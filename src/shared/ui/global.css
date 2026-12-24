@@ -45,6 +45,9 @@
   --color-secondary: var(--secondary);
   --color-selected: var(--selected);
   --color-live: var(--live);
+  --color-quick: var(--quick, var(--live));
+  --color-open-slot: var(--open-slot, var(--surface));
+  --color-notice-box: var(--notice-box, var(--selected));
   --color-divider: var(--divider);
   --color-title: var(--title);
   --color-body: var(--body);

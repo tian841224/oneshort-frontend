@@ -3,35 +3,15 @@ import type { ComponentProps } from 'react';
 import { Initial } from '../../../shared/ui/initial';
 import { joinCopy, roomCopy as copy } from '../copy';
 import { departure, joinMethod, type Room } from '../room';
-import { groupVacancies, type Jobs, vacancySummary } from '../vacancy';
 import { RoomThumbnail } from './room-thumbnail';
+import { MethodTag } from './tags';
 
 const methodColors = {
-  open: 'text-recruiting lg:bg-live',
-  password: 'text-accent lg:bg-selected',
-  approval: 'text-accent lg:bg-selected',
-  full: 'text-muted lg:bg-secondary lg:text-body',
+  open: 'text-recruiting',
+  password: 'text-accent',
+  approval: 'text-accent',
+  full: 'text-muted',
 };
-
-function Vacancies({ room, jobs }: { room: Room; jobs: Jobs }) {
-  if (!room.preview) return null;
-  const groups = groupVacancies(room.preview.vacancies);
-  if (!groups.length) {
-    return (
-      <span className="truncate text-muted">
-        {joinMethod(room) === 'full' ? copy.fullSummary : copy.noVacancy}
-      </span>
-    );
-  }
-  const limited = groups.some(
-    ({ jobs: ids, min, max }) => ids.length > 0 || min !== null || max !== null,
-  );
-  return (
-    <span className={'truncate ' + (limited ? 'text-accent' : '')}>
-      {vacancySummary(groups, jobs)}
-    </span>
-  );
-}
 
 function Occupancy({ room, full }: { room: Room; full: boolean }) {
   return (
@@ -51,18 +31,12 @@ function Occupancy({ room, full }: { room: Room; full: boolean }) {
 
 export function RoomCard({
   room,
-  jobs,
   selected,
   ...props
-}: { room: Room; jobs: Jobs; selected: boolean } & ComponentProps<'button'>) {
+}: { room: Room; selected: boolean } & ComponentProps<'button'>) {
   const method = joinMethod(room);
   const full = method === 'full';
   const time = departure(room);
-  const label = (visibility: string) => (
-    <span className={`shrink-0 text-xs ${methodColors[method]} ${visibility}`}>
-      {joinCopy[method]}
-    </span>
-  );
   return (
     <button
       type="button"
@@ -76,7 +50,9 @@ export function RoomCard({
           <span className="truncate text-lg font-bold text-title lg:text-[18px] lg:font-normal">
             {room.title}
           </span>
-          {label('hidden rounded-sm px-2 py-0.75 lg:block')}
+          <span className="hidden shrink-0 lg:flex">
+            <MethodTag method={method} />
+          </span>
         </span>
         <span className="flex min-w-0 items-center text-xs lg:gap-4 lg:text-md">
           <span className="truncate">{room.target_name}</span>
@@ -97,15 +73,12 @@ export function RoomCard({
             </span>
           )}
         </span>
-        <span className="flex min-w-0 items-center text-xs font-bold lg:text-sm lg:font-normal">
-          {room.leader && (
-            <span className="hidden w-32.5 shrink-0 items-center gap-1.75 pr-3 text-muted lg:flex">
-              <Initial name={room.leader.name} size="mini" other />
-              <span className="truncate">{room.leader.name}</span>
-            </span>
-          )}
-          <Vacancies room={room} jobs={jobs} />
-        </span>
+        {room.leader && (
+          <span className="hidden min-w-0 items-center gap-1.75 text-sm text-muted lg:flex">
+            <Initial name={room.leader.name} size="mini" other />
+            <span className="truncate">{room.leader.name}</span>
+          </span>
+        )}
       </span>
       <span className="flex h-17 shrink-0 flex-col items-end justify-between lg:h-auto lg:gap-3">
         <span
@@ -116,7 +89,9 @@ export function RoomCard({
         >
           {copy.count(room.member_count, room.slot_count)}
         </span>
-        {label('font-bold lg:hidden')}
+        <span className={'text-xs font-bold lg:hidden ' + methodColors[method]}>
+          {joinCopy[method]}
+        </span>
         <Occupancy room={room} full={full} />
       </span>
     </button>

@@ -32,6 +32,9 @@ it('公開大廳讀取目前身分，匿名也可瀏覽，不自動開啟視窗�
   server.use(
     http.get('http://localhost:8080/api/v3/me', read),
     http.post('http://localhost:8080/api/v3/guest-sessions', create),
+    http.get('http://localhost:8080/api/v3/me/characters', () =>
+      HttpResponse.json({ items: [], next_cursor: null }),
+    ),
   );
   const client = createQueryClient();
   const router = createRouter({

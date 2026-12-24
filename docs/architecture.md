@@ -37,7 +37,7 @@ src/
 ├─ shared/
 │  ├─ api/              openapi-fetch client、problem+json 轉 ApiError、Idempotency-Key、X-Oneshort-Session 處理
 │  ├─ realtime/         RealtimeClient、房間訂閱 hook、事件分派
-│  ├─ ui/               shadcn/ui 元件、設計 token 與應用外框（功能以 SidePanel 暫時取代右側欄內容）
+│  ├─ ui/               shadcn/ui 元件、設計 token 與應用外框（功能以 SidePanel 暫時取代右側欄內容。捲動位置由路由器依 main 的 data-scroll-restoration-id 保存與還原）
 │  ├─ text/             純文字、HTML 白名單、Markdown 的安全渲染
 │  ├─ time/             Asia/Taipei 的格式化與輸入
 │  ├─ monitoring/       Faro 初始化模組（F6）

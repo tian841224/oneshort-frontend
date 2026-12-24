@@ -15,15 +15,11 @@ export const joinCopy = {
 
 export const vacancyCopy = {
   anyJob: '職業不限',
-  anyLevel: '等級不限',
-  anyone: '職業等級不限',
+  anyone: '職業與等級不限',
   unknownJob: '指定職業',
-  slots: (label: string) => `第 ${label} 席`,
-  atLeast: (level: number) => `Lv.${String(level)} 以上`,
+  atLeast: (level: number) => `Lv.${String(level)}+`,
   atMost: (level: number) => `Lv.${String(level)} 以下`,
   range: (level: string) => `Lv.${level}`,
-  missing: (count: number, condition: string) => `缺 ${String(count)} 席 · ${condition}`,
-  missingOne: (condition: string) => `缺${condition}`,
 };
 
 export const roomCopy = {
@@ -32,16 +28,61 @@ export const roomCopy = {
   channel: (channel: string) => `${channel} 頻`,
   count: (members: number, slots: number) => `${String(members)} / ${String(slots)}`,
   full: '已滿員',
-  noVacancy: '暫無空位',
-  fullSummary: '已滿員，暫無空位',
   detail: '隊伍詳情',
   collapse: '收起預覽',
   back: '回到大廳',
-  requirements: '位置要求',
-  shortage: (count: number) => `還缺 ${String(count)} 人`,
   members: '隊伍成員',
   leader: '隊長',
   level: (level: number) => `Lv. ${String(level)}`,
+  vacancy: '空位',
+  enter: '進入房間',
+  join: '加入隊伍',
+  apply: '加入申請',
+  /** 同一間房有多個空位，讓輔助技術分辨是哪一席的按鈕。 */
+  atSlot: (action: string, order: number) => `${action}，第 ${String(order)} 席`,
+};
+
+export const entryCopy = {
+  passwordTitle: '請輸入房間密碼',
+  password: '房間密碼',
+  passwordTooLong: '密碼最多 20 字',
+  confirm: '確認',
+  sending: '處理中…',
+  chooseTitle: '選擇角色',
+  chooseJoin: '要讓哪個角色加入隊伍？',
+  chooseApply: '要用哪個角色申請？',
+  slotTaken: '這個空位剛有變動，請重新選擇。',
+  noFit: '沒有符合此條件的角色',
+  everyone: '全部角色',
+};
+
+export const statusCopy: Record<components['schemas']['PartyStatus'], string> = {
+  RECRUITING: '招募中',
+  ACTIVE: '暫無空位',
+  HIDDEN: '隱藏中',
+  CLOSED: '已關閉',
+};
+
+export const pageCopy = {
+  title: '隊伍房間',
+  joined: '已入隊',
+  pending: '待審核',
+  visiting: '看房中',
+  exit: '離開房間',
+  leave: '離開隊伍',
+  loading: '正在載入房間',
+  failed: '無法取得最新內容。',
+  locked: '這間房需要密碼才能進入。',
+  expired: '驗證已失效，請重新輸入密碼。',
+  typePassword: '輸入密碼',
+  reserved: '已保留',
+  closedSlot: '未開放',
+  mine: '（你的角色）',
+  applied: '申請已送出',
+  fits: (names: string[]) => `${names.join('、')}符合此空位`,
+  leaveOne: '確定要讓這個角色離開隊伍嗎？',
+  leaveEveryone: '確定要讓你的角色都離開隊伍嗎？',
+  leaveWhich: '要讓哪個角色離開隊伍？',
 };
 
 export const lobbyCopy = {
@@ -67,6 +108,9 @@ export const lobbyCopy = {
   noMatchDetail: '目前沒有同時符合條件的空位。',
   clearAll: '清除條件',
   adjust: '調整篩選',
+  quickJoin: '快速加入',
+  quickJoining: '加入中…',
+  noQuickMatch: '目前沒有符合條件的開放房',
 };
 
 export const filterCopy = {

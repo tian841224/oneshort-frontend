@@ -103,11 +103,14 @@ export function AppShell({
   panel,
   account,
   status,
+  onHome,
 }: {
   children: ReactNode;
   panel: ReactNode;
   account?: ReactNode;
   status?: ReactNode;
+  /** 主畫面已經顯示時再按「房間」。 */
+  onHome?: () => void;
 }) {
   const [chatSelected, setChatSelected] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -146,7 +149,9 @@ export function AppShell({
               aria-current={label === (showChat ? '聊天' : '房間') ? 'page' : undefined}
               onClick={() => {
                 setChatSelected(label === '聊天');
-                if (label === '房間' && !isDesktop) cover?.close();
+                if (label !== '房間') return;
+                if (cover && !isDesktop) cover.close();
+                else if (!showChat) onHome?.();
               }}
             >
               <Icon size={20} aria-hidden="true" />
@@ -155,7 +160,7 @@ export function AppShell({
           ))}
         </nav>
         <PanelContext value={panelContext}>
-          <main tabIndex={0} inert={mainCovered}>
+          <main tabIndex={0} inert={mainCovered} data-scroll-restoration-id="main">
             {children}
           </main>
         </PanelContext>

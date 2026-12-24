@@ -1,7 +1,16 @@
+import { http, HttpResponse } from 'msw';
+import { vi } from 'vitest';
 import type { components } from '../../contract/openapi.gen';
+import { server } from '../../mocks/server';
+import { base, problem } from '../identity/fixtures';
 
-type Room = components['schemas']['PartySummaryResponse'];
-type Vacancy = components['schemas']['PartyVacancy'];
+type Schemas = components['schemas'];
+type Room = Schemas['PartySummaryResponse'];
+type Vacancy = Schemas['PartyVacancy'];
+type Party = Schemas['PartyDetailResponse'];
+type Slot = Schemas['PartySlotResponse'];
+type Character = Schemas['PartyMemberCharacterResponse'];
+type Reply = Response | Promise<Response>;
 
 export const jobs = [
   { id: 112, name: '英雄' },
@@ -68,4 +77,192 @@ export function room(
     revision: 1,
     ...overrides,
   };
+}
+
+const nobody = {
+  is_member: false,
+  is_manager: false,
+  is_visitor: false,
+  has_pending_application: false,
+};
+const leader: Character = {
+  id: '01a23ecd-1111-7000-8000-000000000001',
+  name: '狐狸拿鐵',
+  level: 161,
+  job_class_id: 112,
+  player_code: 'FOX01',
+};
+
+export function slotId(order: number) {
+  return `01a23ecd-2222-7000-8000-${String(order).padStart(12, '0')}`;
+}
+
+/** 開放中的席位，沒有條件。 */
+export function slot(order: number, overrides: Partial<Slot> = {}): Slot {
+  return {
+    id: slotId(order),
+    slot_order: order,
+    is_open: true,
+    is_required: false,
+    job_class_ids: [],
+    min_level: null,
+    max_level: null,
+    note: '',
+    member: null,
+    ...overrides,
+  };
+}
+
+export function seated(
+  character: Character | null,
+  overrides: Partial<NonNullable<Slot['member']>> = {},
+): NonNullable<Slot['member']> {
+  return {
+    member_id: crypto.randomUUID(),
+    role: 'MEMBER',
+    character,
+    placeholder_label: null,
+    joined_at: '2026-12-24T12:00:00Z',
+    ...overrides,
+  };
+}
+
+/** 第 1 席是隊長狐狸拿鐵，其餘席位依 slots。 */
+export function party(
+  number: number,
+  overrides: Partial<Party> = {},
+  slots: Slot[] = [slot(5), slot(6)],
+): Party {
+  const { id, title } = room(number, '菇菇練等，歡迎新手');
+  return {
+    id,
+    title,
+    type: 'TRAINING',
+    kind: 'STANDARD',
+    scope: 'PUBLIC',
+    status: 'RECRUITING',
+    timing: 'IMMEDIATE',
+    scheduled_at: null,
+    active_until: '2026-12-25T12:00:00Z',
+    created_at: '2026-12-24T12:00:00Z',
+    updated_at: '2026-12-24T12:00:00Z',
+    closed_at: null,
+    close_reason: null,
+    hidden_reason: null,
+    target: { name: '大菇菇', raid_target_id: null, map_id: 1001, custom_name: null },
+    note: '',
+    channel: null,
+    password: null,
+    requires_password: false,
+    requires_approval: false,
+    allow_unlinked: true,
+    revision: 1,
+    slots: [slot(1, { member: seated(leader, { role: 'LEADER' }) }), ...slots],
+    viewer: nobody,
+    ...overrides,
+  };
+}
+
+/**
+ * 一間房的詳情與加入端點。預設依送出的內容更新房間，個別測試以 mockImplementationOnce 改成失敗。
+ * characters 是本人的角色，入席後顯示在席位上。
+ */
+export function serveParty(
+  initial: Party,
+  {
+    characters = [],
+    password,
+  }: { characters?: Omit<Character, 'player_code'>[]; password?: string } = {},
+) {
+  const state = {
+    party: initial,
+    applications: [] as Pick<
+      Schemas['PartyMyApplicationResponse'],
+      'party_id' | 'character_id' | 'preferred_slot_id' | 'status'
+    >[],
+  };
+  const done = () => new HttpResponse(null, { status: 204 });
+  function update(viewer: Partial<Party['viewer']>, slots = state.party.slots) {
+    const revision = state.party.revision + 1;
+    state.party = { ...state.party, revision, slots, viewer: { ...nobody, ...viewer } };
+    return done();
+  }
+  function place(order: (item: Slot) => boolean, id: string) {
+    const found = characters.find((character) => character.id === id);
+    return state.party.slots.map((item) =>
+      order(item)
+        ? { ...item, member: found ? seated({ player_code: null, ...found }) : null }
+        : item,
+    );
+  }
+  const known = () => Object.values(state.party.viewer).some(Boolean);
+  const read = vi.fn<() => Reply>(() =>
+    password !== undefined && !known()
+      ? problem(403, 'PARTY_PASSWORD_REQUIRED')
+      : HttpResponse.json(state.party),
+  );
+  const visit = vi.fn<(body: Schemas['PartyVisitRequest'], key: string | null) => Reply>((body) => {
+    if (password !== undefined && body.password === undefined)
+      return problem(403, 'PARTY_PASSWORD_REQUIRED');
+    if (password !== body.password) return problem(403, 'PARTY_PASSWORD_INCORRECT');
+    return update({ is_visitor: true });
+  });
+  const exit = vi.fn<(key: string | null) => Reply>(() => update({}));
+  const join = vi.fn<(body: Schemas['PartyJoinRequest'], key: string | null) => Reply>((body) =>
+    update(
+      { is_member: true },
+      place((item) => item.id === body.slot_id, body.character_id),
+    ),
+  );
+  const leave = vi.fn<(query: string, key: string | null) => Reply>((query) => {
+    const only = new URLSearchParams(query).get('character_id');
+    const mine = characters.map(({ id }) => id).filter((id) => !only || id === only);
+    const slots = state.party.slots.map((item) =>
+      item.member?.role !== 'LEADER' && mine.includes(item.member?.character?.id ?? '')
+        ? { ...item, member: null }
+        : item,
+    );
+    const stays = slots.some((item) =>
+      characters.some(({ id }) => id === item.member?.character?.id),
+    );
+    return update(stays ? { is_member: true } : { is_visitor: true }, slots);
+  });
+  const apply = vi.fn<(body: Schemas['PartyApplyRequest'], key: string | null) => Reply>((body) => {
+    const application = {
+      party_id: state.party.id,
+      character_id: body.character_id,
+      preferred_slot_id: body.preferred_slot_id ?? null,
+      status: 'PENDING' as const,
+    };
+    state.applications = [...state.applications, application];
+    update({ has_pending_application: true });
+    return HttpResponse.json(application, { status: 201 });
+  });
+  const url = base + '/parties/' + initial.id;
+  const key = (request: Request) => request.headers.get('Idempotency-Key');
+  server.use(
+    http.get(url, () => read()),
+    http.put(url + '/visitors/me', async ({ request }) =>
+      visit((await request.json()) as never, key(request)),
+    ),
+    http.delete(url + '/visitors/me', ({ request }) => exit(key(request))),
+    http.post(url + '/members', async ({ request }) =>
+      join((await request.json()) as never, key(request)),
+    ),
+    http.delete(url + '/members/me', ({ request }) =>
+      leave(new URL(request.url).search.slice(1), key(request)),
+    ),
+    http.post(url + '/applications', async ({ request }) =>
+      apply((await request.json()) as never, key(request)),
+    ),
+    http.get(base + '/me/applications', ({ request }) =>
+      HttpResponse.json({
+        items: state.applications.filter(
+          ({ party_id }) => party_id === new URL(request.url).searchParams.get('party_id'),
+        ),
+        next_cursor: null,
+      }),
+    ),
+  );
+  return { state, read, visit, exit, join, leave, apply };
 }

@@ -9,7 +9,7 @@ import { catalogName, useJobClasses } from '../../catalog';
 import { identityCopy as copy } from '../copy';
 import { useProfileFields } from '../hooks/use-profile-fields';
 import { useUpdateCharacter } from '../queries';
-import { FormDialog } from './form-dialog';
+import { FormDialog } from '../../../shared/ui/form-dialog';
 import { ProfileFields } from './profile-fields';
 
 type Character = NonNullable<components['schemas']['IdentityMeResponse']['character']>;

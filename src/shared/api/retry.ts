@@ -1,4 +1,4 @@
-import type { Query } from '@tanstack/react-query';
+import { type Query, type QueryClient, skipToken, useQuery } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 import { ApiError } from './errors';
 
@@ -41,4 +41,15 @@ export function useRetrySeconds(deadline: number) {
   return useSyncExternalStore(subscribe, () =>
     Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
   );
+}
+
+/** 寫入的限流期限記在 QueryClient，關閉表單不會解除後端限流。 */
+export function rememberLimit(client: QueryClient, queryKey: readonly string[], error: unknown) {
+  const deadline = retryDeadline(error, Date.now());
+  if (deadline) client.setQueryData<number>(queryKey, (at = 0) => Math.max(at, deadline));
+}
+
+export function useRetryAt(queryKey: readonly string[]) {
+  const { data = 0 } = useQuery<number>({ queryKey, queryFn: skipToken, gcTime: Infinity });
+  return data;
 }

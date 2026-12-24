@@ -19,7 +19,7 @@ doc_type: flow
 - 單席招募開關或「調整條件」> `PATCH /parties/{partyId}/slots/{slotId}` > 原地更新
 - 整隊編輯 > `PUT /parties/{partyId}`（`revision`、`base_slots`、`slots`，有移除成員時附 `removed_member_ids`）> 200 以回傳的詳情更新，409 重讀並標示衝突
 - 閒置：`party.idle_warning` > 「我還在」視窗 > `POST /parties/{partyId}/liveness`
-- 成員：踢出確認 > `DELETE /parties/{partyId}/members/{memberId}`；離隊 `DELETE /parties/{partyId}/members/me`
+- 成員：踢出確認 > `DELETE /parties/{partyId}/members/{memberId}`；離隊確認 > `DELETE /parties/{partyId}/members/me`（`character_id`，或 `all=true` 讓全部角色離隊）
 
 ## Business rules
 
@@ -38,6 +38,9 @@ doc_type: flow
 - 〔前端〕自有角色與分身 → 以底色、左側色條與角色名顏色辨識，不加「本人」「我的」標籤；房主保留皇冠。
 - 〔後端〕同帳號分身可被移除，房主本人不可移除；不可踢出房主或自己的角色 → 前端依詳情回應的權限顯示「移除」「踢出」，最終以後端回應為準。
 - 〔前端〕踢出前 → 確認目標角色與席次。
+- 〔前端〕離隊前 → 確認要離隊的角色。只有一個角色在隊時顯示該角色；多個角色在隊時由使用者選擇一個或「全部角色」，預設目前角色。例如星野凜與雨音都在隊 → 可只讓雨音離隊，星野凜留在隊中。
+- 〔共用〕隊長不能離隊 → 不列入可離隊的角色。本人只有隊長角色在隊時，不顯示「離開隊伍」。
+- 〔後端〕公開房的角色全部離隊後 → 恢復看房身分，前端留在同一頁。
 - 〔前端〕其他隊員 → 依權限顯示「私訊」與「踢出」；後端私訊路由開放前，「私訊」位置使用 `messaging` 匯出的入口插槽。
 - 〔後端〕預約隊伍改成立即開始時，`PATCH` 明確傳 `scheduled_at: null` 即可。傳時間時，以後端取得鎖後的修改時間為準，從前 60 秒到修改當下都算立即開始，開始時間取修改當下。早 61 秒回 400 `PARTY_INVALID`，未來時間仍是預約。即時隊伍不能改回預約。
 - 〔後端〕有整隊編輯權限的公會幹部可以原樣帶回既有席位的 `is_open`，也能新增開放招募的席位。變更既有開關或新增 `is_open: false` 的席位限房主操作，否則回 403 `ACCESS_FORBIDDEN`。

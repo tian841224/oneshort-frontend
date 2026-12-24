@@ -104,7 +104,7 @@ function advance(ms: number) {
 }
 
 describe('房間列表', () => {
-  it('顯示目標、時間、加入方式、人數與缺額，只有後端提供頻道時才顯示', async () => {
+  it('顯示目標、時間、加入方式與人數，不顯示缺額，只有後端提供頻道時才顯示頻道', async () => {
     const both = room(3, '龍王首推', { requires_approval: true, target_name: '闇黑龍王' }, [
       vacancy(5, [232], 140),
       vacancy(6, [112, 312], 130),
@@ -116,9 +116,6 @@ describe('房間列表', () => {
     await open();
 
     const first = await card('炎魔速刷');
-    await waitFor(() => {
-      expect(first.textContent).toContain('缺主教 Lv.120 以上');
-    });
     expect(first.textContent).toContain('殘暴炎魔');
     expect(first.textContent).toContain('即時');
     expect(first.textContent).toContain('需審核');
@@ -127,14 +124,17 @@ describe('房間列表', () => {
     const second = (await card('菇菇練等')).textContent;
     expect(second).toContain('16 頻');
     expect(second).toContain('開放');
-    expect(second).toContain('缺 3 席 · 職業等級不限');
-    expect((await card('龍王首推')).textContent).toContain('主教 140+、英雄或箭神 130+');
+    expect((await card('龍王首推')).textContent).toContain('闇黑龍王');
+    // 空位的條件只在預覽逐席列出。
+    for (const { textContent } of screen.getAllByRole('listitem')) {
+      expect(textContent).not.toMatch(/Lv|不限|空位|主教 1/);
+    }
     expect((await card('天空組隊')).textContent).toContain('需密碼');
     const filled = (await card('雪地長練團')).textContent;
-    expect(filled).toContain('已滿員，暫無空位');
+    expect(filled).toContain('已滿');
     expect(filled).toContain('6 / 6');
     const reserved = (await card('自己人')).textContent;
-    expect(reserved).toContain('暫無空位');
+    expect(reserved).toContain('3 / 6');
     expect(reserved).not.toContain('已滿');
   });
 
@@ -656,7 +656,10 @@ describe('篩選', () => {
     );
     serve(() => [zakum]);
     await open();
-    expect((await card('炎魔速刷')).textContent).toContain('缺指定職業 Lv.120 以上');
+    fireEvent.focus(await card('炎魔速刷'));
+    expect(screen.getByRole('region', { name: '隊伍詳情' }).textContent).toContain(
+      '指定職業 Lv.120+',
+    );
     fireEvent.click(button('篩選'));
     expect(await dialog().findByRole('alert')).toBeTruthy();
     expect(dialog().getByLabelText<HTMLSelectElement>('職業').disabled).toBe(true);
@@ -714,7 +717,7 @@ describe('預覽', () => {
     return screen.queryByRole('region', { name: '隊伍詳情' });
   }
 
-  it('桌機移到房間卡時，右欄顯示缺額與成員，移開後恢復聊天', async () => {
+  it('桌機移到房間卡時，右欄顯示成員與每個空位的條件，移開後恢復聊天', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     serve(() => [zakum, mushroom]);
     await open();
@@ -722,8 +725,8 @@ describe('預覽', () => {
     fireEvent.pointerEnter(first, { pointerType: 'mouse' });
     const text = preview()?.textContent;
     expect(text).toContain('即時出發 · 需審核');
-    expect(text).toContain('還缺 1 人');
-    expect(text).toContain('第 6 席主教Lv.120 以上');
+    expect(text).toContain('空位主教 Lv.120+');
+    expect(text).not.toMatch(/還缺|位置要求/);
     expect(text).toContain('5 / 6');
     expect(text).toContain('狐狸拿鐵隊長Lv. 161 英雄');
     expect(within(panel()).queryByRole('heading', { name: '大廳聊天' })).toBeNull();
@@ -732,7 +735,7 @@ describe('預覽', () => {
     fireEvent.pointerEnter(await card('菇菇練等'), { pointerType: 'mouse' });
     await advance(1000);
     expect(preview()?.textContent).toContain('開放 · 16 頻');
-    expect(preview()?.textContent).toContain('第 4–6 席職業不限等級不限');
+    expect(preview()?.textContent.match(/空位職業與等級不限/g)).toHaveLength(3);
 
     fireEvent.pointerLeave(await card('菇菇練等'), { pointerType: 'mouse' });
     await advance(1000);
@@ -788,13 +791,13 @@ describe('預覽', () => {
     expect(preview()).toBeNull();
   });
 
-  it('已滿員的房間說明沒有空位', async () => {
+  it('已滿員的房間不列出空位', async () => {
     serve(() => [room(5, '雪地長練團', { status: 'ACTIVE', channel: '8' }, [])]);
     await open();
     fireEvent.focus(await card('雪地長練團'));
     expect(preview()?.textContent).toContain('即時出發 · 已滿員 · 8 頻');
-    expect(preview()?.textContent).toContain('還缺 0 人');
-    expect(preview()?.textContent).toContain('已滿員暫無空位');
+    expect(preview()?.textContent).toContain('6 / 6');
+    expect(preview()?.textContent).not.toContain('空位');
   });
 
   it('預覽中的房間從列表消失時自動收起，重新出現也不再打開', async () => {

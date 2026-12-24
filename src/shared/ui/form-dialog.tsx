@@ -1,15 +1,15 @@
 import { type ReactNode, type SyntheticEvent, useId } from 'react';
-import { Button } from '../../../shared/ui/button';
-import { useOnline } from '../../../shared/ui/connectivity';
-import { ResponsiveDialog } from '../../../shared/ui/dialog';
-import { guestCopy, identityCopy as copy } from '../copy';
+import { Button } from './button';
+import { useOnline } from './connectivity';
+import { ResponsiveDialog } from './dialog';
 
 /** 只有一組欄位的視窗。送出期間不能關閉，離線或限流倒數時不能送出。 */
 export function FormDialog({
   title,
   submit,
   sending,
-  cancel = copy.cancel,
+  cancel = '取消',
+  destructive = false,
   error,
   ready,
   pending,
@@ -24,6 +24,7 @@ export function FormDialog({
   submit: string;
   sending: string;
   cancel?: string;
+  destructive?: boolean;
   error?: string | undefined;
   ready: boolean;
   pending: boolean;
@@ -59,8 +60,13 @@ export function FormDialog({
           >
             {cancel}
           </Button>
-          <Button type="submit" form={id} disabled={!enabled}>
-            {seconds ? guestCopy.retryIn(seconds) : pending ? sending : submit}
+          <Button
+            type="submit"
+            form={id}
+            disabled={!enabled}
+            variant={destructive ? 'danger' : 'default'}
+          >
+            {seconds ? `${String(seconds)} 秒後可重試` : pending ? sending : submit}
           </Button>
         </>
       }
@@ -72,7 +78,7 @@ export function FormDialog({
             {error}
           </p>
         )}
-        {!online && <p role="status">{guestCopy.offline}</p>}
+        {!online && <p role="status">目前離線，恢復連線後就能繼續。</p>}
       </form>
     </ResponsiveDialog>
   );

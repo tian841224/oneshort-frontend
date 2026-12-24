@@ -481,3 +481,12 @@
 - 未完成／已知限制：跨房快速加入成功後要進入房間，與 F3.2 的房間頁一起做，因此 F3.1 尚未勾選。匿名讀取依 IP 每分鐘 100 次，房間變動頻繁時一個分頁每分鐘最多重讀 30 次，同一個 IP 開很多分頁時可能被限流，畫面會保留已有的房間並倒數。
 - 做了哪些小型決定：與畫板的差異見[設計規範](../conventions/design.md#f31-大廳房間列表篩選與預覽)，缺額合併與網址無效值的規則見[找房與加入](../flows/party-join.md)，每頁筆數與重讀方式見[隊伍模組](../modules/party.md)。表單欄位、名稱首字頭像與 429 倒數從 `identity` 搬到 `src/shared/` 供大廳共用，行為不變。大廳增加了匿名讀取，端對端測試因此固定逐一執行，避免用完額度，見[測試規範](../conventions/testing.md)。首次建角的測試改為只計算測試頁讀取職業主檔的次數，因為大廳現在也會讀取。
 - 下一步：合併後核對 F3.2 房間頁的設計，連同跨房快速加入一起實作。
+
+## 2026-12-24 — F3.2 房間頁與 F3.1 跨房快速加入
+- 分支／PR：`feat/F3.2-room` → `develop`。包含先前的房間卡高度與間距整理。
+- 完成：房間頁顯示房間條件、備註與成員，可看房、離開房間、輸入密碼，並在符合條件的空位直接加入或送出申請。多個角色符合時由使用者選擇。離隊時可選擇一個或全部角色。大廳新增「快速加入」，預覽逐一列出空位並可直接加入。房間變動、審核結果與訂閱撤銷時自動更新，房間關閉後回到大廳並說明原因。返回大廳保留篩選與捲動位置。
+- 驗證：單元與元件測試 939 項通過，首頁 JavaScript 約 188 KB（gzip，上限 200 KB）。以後端 `5c537a2` 和一次性 HTTPS、PostgreSQL、Redis 環境執行端對端測試，桌機、Android 與 iPhone 各 29 項，共 87 項通過。五款主題的無障礙檢查沒有 serious 或 critical 問題。
+- 實作截圖：以固定資料重現核准畫面。大廳（[手機](f3.2/lobby-mobile.png)、[桌機](f3.2/lobby-desktop.png)）、房間預覽（[手機](f3.2/preview-mobile.png)、[桌機](f3.2/preview-desktop.png)）、快速加入沒有符合的房間（[手機](f3.2/nomatch-mobile.png)、[桌機](f3.2/nomatch-desktop.png)）、密碼視窗（[手機](f3.2/password-mobile.png)、[桌機](f3.2/password-desktop.png)）、隊伍詳情（[手機](f3.2/detail-mobile.png)、[桌機](f3.2/detail-desktop.png)）、看房中（[手機](f3.2/visiting-mobile.png)、[桌機](f3.2/visiting-desktop.png)）、已入隊（[手機](f3.2/joined-mobile.png)、[桌機](f3.2/joined-desktop.png)）、離開隊伍（[手機](f3.2/leave-mobile.png)、[桌機](f3.2/leave-desktop.png)）、選擇離隊的角色（[手機](f3.2/leave-pick-mobile.png)、[桌機](f3.2/leave-pick-desktop.png)）、審核房申請前（[手機](f3.2/apply-mobile.png)、[桌機](f3.2/apply-desktop.png)）、待審核（[手機](f3.2/pending-mobile.png)、[桌機](f3.2/pending-desktop.png)）、需要密碼（[手機](f3.2/locked-mobile.png)、[桌機](f3.2/locked-desktop.png)）、房間不存在（[手機](f3.2/gone-mobile.png)、[桌機](f3.2/gone-desktop.png)）。
+- 未完成／已知限制：審核、取消申請與踢人由 F3.4 開發，隊伍聊天由 F3.7 開發。席位備註沒有對應設計，暫不顯示。同時要求密碼與審核的舊房間，在房間頁申請時要再輸入一次密碼。兩人同時搶同一席只由元件測試涵蓋。視窗寬 1024 px 時，大廳房間卡的房名會被擠到看不見，這是 F3.1 就有的版面問題。改版稿尚未同步回 Penpot。
+- 做了哪些小型決定：擁有者核准將選位加入、送出申請與離隊從 F3.4 提前，畫面範圍見[設計規範](../conventions/design.md#f32-快速加入與房間頁)。選角順序、預覽逐席列出空位與各種失敗處理見[找房與加入](../flows/party-join.md)，離隊規則見[房內管理](../flows/party-room.md)，查詢鍵與訂閱方式見[隊伍模組](../modules/party.md)。`FormDialog`、`useSecretMutation` 與記錄限流期限的函式從 `identity` 搬到 `src/shared/` 供隊伍功能共用，行為不變。擁有者核准密碼試太多次時只停用密碼送出，其他操作照常。詳情與大廳卡片的頻道規則不一致，已列入 [Roadmap](../roadmap.md) 的待後端定案。
+- 下一步：合併後核對 F3.3 建房與 F3.4 審核的設計。

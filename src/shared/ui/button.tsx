@@ -10,6 +10,9 @@ export const buttonVariants = cva(
         default: 'bg-primary text-on-primary hover:underline',
         secondary: 'bg-secondary text-body hover:text-title',
         ghost: 'text-body hover:bg-secondary hover:text-title',
+        quick: 'bg-quick text-title hover:underline',
+        // 各主題的 danger 都當作 canvas 上的文字色使用，反過來搭配也有足夠對比。
+        danger: 'bg-danger text-canvas hover:underline',
       },
     },
     defaultVariants: { variant: 'default' },

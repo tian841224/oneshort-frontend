@@ -1,5 +1,6 @@
 import { createRootRoute, Outlet, useRouterState } from '@tanstack/react-router';
 import { IdentityEntry, IdentityProvider } from '../features/identity';
+import { useBackToLobby } from '../features/party';
 import { OnlineCount } from '../features/stats';
 import { useRealtimeConnection } from '../shared/realtime';
 import { AppShell } from '../shared/ui/app-shell';
@@ -13,6 +14,7 @@ export const Route = createRootRoute({
 
 function RootLayout() {
   useRealtimeConnection();
+  const backToLobby = useBackToLobby();
   const notFound = useRouterState({
     select: (state) =>
       state.matches.length === 1 || state.matches.some((match) => match.status === 'notFound'),
@@ -23,6 +25,7 @@ function RootLayout() {
       <AppShell
         account={<IdentityEntry />}
         status={<OnlineCount />}
+        onHome={backToLobby}
         panel={
           <>
             <h2 className="text-xl font-bold text-title">大廳聊天</h2>

@@ -13,7 +13,7 @@ import {
 } from '../queries';
 import { hasOtherActive } from '../rules';
 import { ConfirmDialog } from './confirm-dialog';
-import { FormDialog } from './form-dialog';
+import { FormDialog } from '../../../shared/ui/form-dialog';
 import { type RoleInfo, RolesStatus, RoleSummary } from './menu-roles';
 import { MemberFields, PlayerCodeField } from './profile-fields';
 

@@ -1,22 +1,54 @@
 import { ChevronRight, Crown, X } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useLayoutEffect, useRef } from 'react';
+import { Button } from '../../../shared/ui/button';
 import { catalogName } from '../../catalog';
+import type { OwnCharacter } from '../../identity';
 import { Initial } from '../../../shared/ui/initial';
-import { joinCopy, roomCopy as copy } from '../copy';
+import { entryCopy, joinCopy, lobbyCopy, roomCopy as copy } from '../copy';
 import { departure, joinMethod, type Room } from '../room';
-import { groupVacancies, type Jobs, jobText, levelText, slotText } from '../vacancy';
+import { fitsSlot } from '../rules';
+import { conditionText, isLimited, type Jobs } from '../vacancy';
+import { JoinButton } from './join-button';
 import { RoomThumbnail } from './room-thumbnail';
 
 export function RoomPreview({
   room,
   jobs,
+  characters,
   desktop,
+  entered,
+  sending,
+  seconds,
+  disabled,
+  error,
+  onEnter,
+  onJoin,
   onClose,
   ...props
-}: { room: Room; jobs: Jobs; desktop: boolean; onClose: () => void } & ComponentProps<'section'>) {
+}: {
+  room: Room;
+  jobs: Jobs;
+  /** 本人可以加入的角色，未登入時沒有。 */
+  characters: OwnCharacter[];
+  desktop: boolean;
+  /** 以鍵盤進入的次數。每次增加，焦點都移到標題。 */
+  entered: number | undefined;
+  /** 正在送出這間房的操作。 */
+  sending: boolean;
+  /** 距離可以再送出的秒數。 */
+  seconds: number;
+  disabled: boolean;
+  error: string | undefined;
+  onEnter: () => void;
+  onJoin: (slotOrder: number) => void;
+  onClose: () => void;
+} & ComponentProps<'section'>) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (entered) heading.current?.focus();
+  }, [entered]);
   const method = joinMethod(room);
   const full = method === 'full';
-  const vacancies = room.preview?.vacancies ?? [];
   const facts = [
     departure(room, copy.departNow),
     full ? copy.full : joinCopy[method],
@@ -24,9 +56,18 @@ export function RoomPreview({
   ];
   return (
     // 可以聚焦，點選文字時焦點才會留在預覽內。
-    <section aria-label={copy.detail} tabIndex={-1} className="outline-none" {...props}>
+    <section
+      aria-label={copy.detail}
+      tabIndex={-1}
+      className="flex flex-col outline-none"
+      {...props}
+    >
       <div className="flex items-center justify-between">
-        <h2 tabIndex={-1} className="text-xl font-bold text-title outline-none lg:font-normal">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className="text-xl font-bold text-title outline-none lg:font-normal"
+        >
           {copy.detail}
         </h2>
         <button
@@ -54,38 +95,6 @@ export function RoomPreview({
       {room.preview && (
         <>
           <div className="mt-5.5 flex items-center justify-between lg:mt-7.5">
-            <h3 className="font-bold text-title lg:font-normal">{copy.requirements}</h3>
-            <span
-              className={
-                'text-sm font-bold lg:font-normal ' +
-                (vacancies.length ? 'text-recruiting' : 'text-muted')
-              }
-            >
-              {copy.shortage(room.preview.vacancy_count)}
-            </span>
-          </div>
-          <ul className="mt-2 rounded-entry bg-selected px-3.5 py-1">
-            {groupVacancies(vacancies).map(({ slots, jobs: ids, min, max }) => (
-              <li key={slots[0]} className="flex items-baseline gap-3 py-2.5">
-                <span className="min-w-17 shrink-0 text-sm">{slotText(slots)}</span>
-                <span className="flex-1 text-lg font-bold text-accent lg:font-normal">
-                  {jobText(ids, jobs)}
-                </span>
-                <span className="shrink-0 text-md font-bold text-title lg:font-normal">
-                  {levelText(min, max)}
-                </span>
-              </li>
-            ))}
-            {!vacancies.length && (
-              <li className="flex items-baseline justify-between py-2.5 text-sm">
-                <span>{full && copy.full}</span>
-                <span className="text-md font-bold text-title lg:font-normal">
-                  {copy.noVacancy}
-                </span>
-              </li>
-            )}
-          </ul>
-          <div className="mt-5.5 flex items-center justify-between lg:mt-11">
             <h3 className="font-bold text-title lg:font-normal">{copy.members}</h3>
             <span className="text-lg font-bold text-accent lg:font-normal">
               {copy.count(room.member_count, room.slot_count)}
@@ -109,9 +118,49 @@ export function RoomPreview({
                 </span>
               </li>
             ))}
+            {room.preview.vacancies.map((vacancy) => (
+              <li key={vacancy.slot_order} className="flex items-center gap-3 px-px">
+                <span
+                  aria-hidden="true"
+                  className="size-8 shrink-0 rounded-full border-[1.5px] border-dashed border-recruiting"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-lg leading-5 font-bold text-recruiting lg:font-normal">
+                    {copy.vacancy}
+                  </span>
+                  <span
+                    className={
+                      'block text-sm leading-4.5 ' + (isLimited(vacancy) ? 'text-accent' : '')
+                    }
+                  >
+                    {conditionText(vacancy, jobs)}
+                  </span>
+                </span>
+                {characters.some((character) => fitsSlot(character, vacancy)) && (
+                  <JoinButton
+                    applying={room.requires_approval}
+                    slotOrder={vacancy.slot_order}
+                    disabled={disabled}
+                    onClick={() => {
+                      onJoin(vacancy.slot_order);
+                    }}
+                  />
+                )}
+              </li>
+            ))}
           </ul>
         </>
       )}
+      <div className="mt-auto grid gap-3 pt-6 lg:pb-2">
+        {error && (
+          <p role="alert" className="text-md text-notice">
+            {error}
+          </p>
+        )}
+        <Button disabled={disabled} onClick={onEnter}>
+          {sending ? entryCopy.sending : seconds ? lobbyCopy.retryIn(seconds) : copy.enter}
+        </Button>
+      </div>
     </section>
   );
 }

@@ -1,0 +1,293 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ApiError, errorMessage } from '../../../shared/api';
+import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
+import { type OwnCharacter, useMe, useOwnCharacters, useRequestIdentity } from '../../identity';
+import { entryCopy as copy, lobbyCopy } from '../copy';
+import {
+  type Password,
+  usePartyLimits,
+  usePartyWrites,
+  useQuickJoin,
+  useReadParty,
+  useRefreshLists,
+} from '../queries';
+import { spareCharacters, type Party, type Slot } from '../room';
+import { fitsSlot, type LobbyFilters } from '../rules';
+
+/** 使用者按下一次按鈕所進行的操作，包含途中的密碼與選角視窗。 */
+interface Operation {
+  account: string;
+  /** 身分變動、離開畫面或開始其他操作後就作廢，之後的結果都不採用。 */
+  live: () => boolean;
+  /** 等待結果。操作已作廢時丟出錯誤，不再執行後面的步驟。 */
+  wait: <T>(result: Promise<T>) => Promise<T>;
+}
+
+/** 沒有密碼時先試一次，後端要求密碼才開啟視窗，再帶著密碼重做。沒有完成時回傳要顯示的原因。 */
+type Action = (operation: Operation, password?: Password) => Promise<string | undefined>;
+
+type Step =
+  | { kind: 'password'; submit: (password: Password) => Promise<void> }
+  | {
+      kind: 'character';
+      applying: boolean;
+      characters: OwnCharacter[];
+      confirm: (character: OwnCharacter) => void;
+    };
+
+/** account 是發起操作的帳號。 */
+type Owned<T> = T & { account: string | undefined };
+
+/**
+ * 進房、入席、申請與快速加入的共用流程，大廳與房間頁都使用。指定房間時每次都先重讀房間，再依當下的資格決定。
+ * onEntered 在取得看房、入隊或待審資格後呼叫。
+ */
+export function usePartyEntry(onEntered: (partyId: string) => void) {
+  const { data: me } = useMe();
+  const own = useOwnCharacters();
+  const request = useRequestIdentity();
+  const read = useReadParty();
+  const write = usePartyWrites();
+  const refreshLists = useRefreshLists();
+  const { mutateAsync: sendQuick } = useQuickJoin();
+  const { seconds } = usePartyLimits();
+  /** 送出中的房間與失敗的房間。快速加入沒有指定房間，partyId 為 undefined。 */
+  const [busy, setBusy] = useState<Owned<{ partyId: string | undefined }>>();
+  const [failure, setFailure] = useState<Owned<{ partyId: string | undefined; text: string }>>();
+  const [step, setStep] = useState<Owned<Step>>();
+  const running = useRef<Operation>(undefined);
+
+  // 換人、登出或重新確認身分時，操作立即作廢並清除畫面，回到原帳號也要重新操作。
+  // 視窗的函式可能帶著輸入過的密碼，不能只是隱藏。
+  const current = me?.account.id;
+  if (busy && busy.account !== current) setBusy(undefined);
+  if (failure && failure.account !== current) setFailure(undefined);
+  if (step && step.account !== current) setStep(undefined);
+  useLayoutEffect(() => {
+    // 建立訪客後接續的操作，會比畫面更早取得新的帳號。
+    if (running.current?.account !== current) running.current = undefined;
+  }, [current]);
+  useLayoutEffect(
+    () => () => {
+      running.current = undefined;
+    },
+    [],
+  );
+
+  function begin(account: string) {
+    const operation: Operation = {
+      account,
+      live: () => running.current === operation,
+      wait: async (result) => {
+        const value = await result;
+        if (!operation.live()) throw new Error('操作已作廢');
+        return value;
+      },
+    };
+    running.current = operation;
+    return operation;
+  }
+
+  function report(
+    account: string | undefined,
+    partyId: string | undefined,
+    text: string | undefined,
+  ) {
+    setFailure(text === undefined ? undefined : { account, partyId, text });
+  }
+
+  function fail(account: string | undefined, partyId: string | undefined, error: unknown) {
+    report(account, partyId, errorMessage(error));
+  }
+
+  function askPassword(operation: Operation, partyId: string, action: Action) {
+    const { account, wait } = operation;
+    const asking: Owned<Step> = {
+      account,
+      kind: 'password',
+      submit: async (password) => {
+        const text = await wait(action(operation, password));
+        // 接著要選角色時，視窗已經換成選擇角色。
+        setStep((open) => (open === asking ? undefined : open));
+        report(account, partyId, text);
+      },
+    };
+    setStep(asking);
+  }
+
+  async function run(account: string, partyId: string, action: Action) {
+    const operation = begin(account);
+    report(account, partyId, undefined);
+    setBusy({ account, partyId });
+    try {
+      report(account, partyId, await operation.wait(action(operation)));
+    } catch (error) {
+      if (!operation.live()) return;
+      if (error instanceof ApiError && error.code === 'PARTY_PASSWORD_REQUIRED') {
+        askPassword(operation, partyId, action);
+      } else {
+        fail(account, partyId, error);
+        // 列表顯示的房間可能已經關閉或變更。
+        refreshLists();
+      }
+    } finally {
+      if (operation.live()) setBusy(undefined);
+    }
+  }
+
+  async function occupy(
+    { account, wait }: Operation,
+    party: Party,
+    slot: Slot,
+    character: OwnCharacter,
+    password?: Password,
+  ) {
+    const occupying = party.requires_approval ? write.apply : write.join;
+    // 申請一律要附上密碼。直接入席時，入隊後改過密碼的隊員也要重新附上。
+    await wait(
+      occupying({ partyId: party.id, account }, slot.id, { characterId: character.id, password }),
+    );
+    onEntered(party.id);
+  }
+
+  /** 目前角色符合就直接使用。其他角色有多個符合時才詢問。 */
+  async function choose(
+    operation: Operation,
+    party: Party,
+    slot: Slot,
+    characters: OwnCharacter[],
+    password?: Password,
+  ) {
+    const [first] = characters;
+    const character =
+      characters.find(({ id }) => id === me?.character?.id) ??
+      (characters.length === 1 ? first : undefined);
+    if (character) {
+      await occupy(operation, party, slot, character, password);
+      return undefined;
+    }
+    const { account } = operation;
+    setStep({
+      account,
+      kind: 'character',
+      applying: party.requires_approval,
+      characters,
+      confirm: (chosen) => {
+        setStep(undefined);
+        void run(account, party.id, async (next, again = password) => {
+          await occupy(next, party, slot, chosen, again);
+          return undefined;
+        });
+      },
+    });
+    return undefined;
+  }
+
+  async function joinAny(account: string, filters: LobbyFilters) {
+    const { live, wait } = begin(account);
+    setBusy({ account, partyId: undefined });
+    try {
+      onEntered((await wait(sendQuick({ account, filters }))).party_id);
+    } catch (error) {
+      if (!live()) return;
+      if (error instanceof ApiError && error.code === 'PARTY_NO_COMPATIBLE_SLOT') {
+        report(account, undefined, lobbyCopy.noQuickMatch);
+      } else {
+        fail(account, undefined, error);
+      }
+    } finally {
+      if (live()) setBusy(undefined);
+    }
+  }
+
+  return {
+    busyId: busy?.partyId,
+    failure,
+    /** 操作太頻繁時，距離可以再送出的秒數。 */
+    seconds,
+    step,
+    quickJoining: busy !== undefined && busy.partyId === undefined,
+    /** 正在送出，或等待使用者輸入密碼、選擇角色。 */
+    active: busy !== undefined || step !== undefined,
+    cancel: () => {
+      setStep(undefined);
+    },
+    clear: () => {
+      setFailure(undefined);
+    },
+    /** 收起或換一間預覽時使用，只清除屬於某間房的原因。 */
+    clearRoom: () => {
+      setFailure((shown) => (shown?.partyId === undefined ? shown : undefined));
+    },
+    /** 同一個畫面的其他操作失敗時，與進房流程共用一則原因，只顯示最近一次的結果。 */
+    fail: (partyId: string, error: unknown) => {
+      fail(current, partyId, error);
+    },
+    /** 進入房間看房。已有資格時不重新進房，避免再次要求密碼。 */
+    enter: (partyId: string) => {
+      setFailure(undefined);
+      request(({ account, character }) => {
+        void run(account.id, partyId, async ({ wait }, password) => {
+          if (password === undefined) {
+            // 沒有目前角色就無法送出進房，密碼房不先要求輸入密碼。
+            const party = await wait(
+              read(partyId, account.id).catch((error: unknown) => {
+                const locked =
+                  error instanceof ApiError && error.code === 'PARTY_PASSWORD_REQUIRED';
+                if (locked && !character) return undefined;
+                throw error;
+              }),
+            );
+            if (party && Object.values(party.viewer).some(Boolean)) {
+              onEntered(partyId);
+              return undefined;
+            }
+          }
+          if (!character) return ERROR_MESSAGES.IDENTITY_CURRENT_CHARACTER_REQUIRED;
+          await wait(
+            write.visit({ partyId, account: account.id }, { characterId: character.id, password }),
+          );
+          onEntered(partyId);
+          return undefined;
+        });
+      });
+    },
+    /** 由後端依篩選條件挑選房間並入席。 */
+    quickJoin: (filters: LobbyFilters) => {
+      setFailure(undefined);
+      request(({ account }) => {
+        void joinAny(account.id, filters);
+      });
+    },
+    /** 從大廳加入。列表沒有席位 ID，先讀房間再找到同一席。 */
+    joinAt: (partyId: string, slotOrder: number) => {
+      const visitor = me?.character ?? own?.[0];
+      if (!me || !own || !visitor) return;
+      const account = me.account.id;
+      void run(account, partyId, async (operation, password) => {
+        const { wait } = operation;
+        if (password) {
+          await wait(write.visit({ partyId, account }, { characterId: visitor.id, password }));
+        }
+        const party = await wait(read(partyId, account));
+        const slot = party.slots.find(({ slot_order }) => slot_order === slotOrder);
+        if (!slot?.is_open || slot.member) return copy.slotTaken;
+        const fitting = spareCharacters(party, own).filter((item) => fitsSlot(item, slot));
+        if (fitting.length) return choose(operation, party, slot, fitting, password);
+        if (!party.viewer.is_member) return copy.noFit;
+        onEntered(partyId);
+        return undefined;
+      });
+    },
+    /** 在房間頁加入指定的席位，characters 是符合條件的角色。 */
+    joinSlot: (party: Party, slot: Slot, characters: OwnCharacter[]) => {
+      if (!me) return;
+      const account = me.account.id;
+      void run(account, party.id, (operation, password) =>
+        choose(operation, party, slot, characters, password),
+      );
+    },
+  };
+}
+
+export type PartyEntry = ReturnType<typeof usePartyEntry>;

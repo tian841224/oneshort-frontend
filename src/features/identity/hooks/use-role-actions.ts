@@ -1,9 +1,8 @@
 import { useRef, useState } from 'react';
-import { ApiError, errorMessage, keepsIdempotencyKey } from '../../../shared/api';
+import { ApiError, errorMessage, keepsIdempotencyKey, useRetrySeconds } from '../../../shared/api';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { roleCopy as copy } from '../copy';
 import { useEnableCharacter, useReadMeState, useRoleRetryAt, useSwitchCharacter } from '../queries';
-import { useRetrySeconds } from './use-retry-seconds';
 
 type Action = 'switch' | 'enable';
 

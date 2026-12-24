@@ -1,12 +1,11 @@
 import { useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { components } from '../../../contract/openapi.gen';
-import { ApiError, errorMessage } from '../../../shared/api';
+import { ApiError, errorMessage, useRetrySeconds } from '../../../shared/api';
 import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
 import { pinCopy } from '../copy';
 import { isUncertain, useUpdatePin } from '../queries';
 import { isPin, loginAccount } from '../rules';
-import { useRetrySeconds } from './use-retry-seconds';
 
 interface Values {
   account_name: string;

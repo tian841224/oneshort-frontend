@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { components } from '../../../contract/openapi.gen';
-import { ApiError, errorMessage } from '../../../shared/api';
+import { ApiError, errorMessage, useRetrySeconds } from '../../../shared/api';
 import { ERROR_MESSAGES, UNKNOWN_ERROR_MESSAGE } from '../../../shared/i18n/error-messages';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useQuickAuth } from '../queries';
@@ -10,7 +10,6 @@ import { discordCopy } from '../copy';
 import { discordFailure, useDiscordRedirect } from './use-discord-redirect';
 import type { useIdentityFlow } from './use-identity-flow';
 import { useMemberFields } from './use-member-fields';
-import { useRetrySeconds } from './use-retry-seconds';
 
 type QuickRequest = components['schemas']['IdentityQuickLoginRequest'];
 type Credentials = Pick<QuickRequest, 'account_name' | 'pin'>;

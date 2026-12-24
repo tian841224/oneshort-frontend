@@ -11,7 +11,9 @@ export { asBackgroundWrite, asUserAction, withoutSessionEvents, type ApiClient }
 export { ApiError, isRetryable, NetworkError, type ErrorCode, type ProblemField } from './errors';
 export { keepsIdempotencyKey, useIdempotencyKey } from './idempotency';
 export { errorMessage } from './messages';
+export { usePages } from './pages';
 export { createQueryClient } from './query-client';
+export { canRead, retryDeadline, useRetrySeconds } from './retry';
 export {
   isSessionEventPending,
   notifySessionChanged,

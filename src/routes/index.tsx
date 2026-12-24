@@ -1,19 +1,31 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { Users } from 'lucide-react';
+import { createFileRoute, useLocation, useRouter } from '@tanstack/react-router';
+import { Lobby, lobbyFilters, lobbySearch } from '../features/party';
 
 export const Route = createFileRoute('/')({
+  validateSearch: lobbySearch,
   component: HomePage,
 });
 
 function HomePage() {
+  const router = useRouter();
+  const navigate = Route.useNavigate();
+  const filters = lobbyFilters(Route.useSearch());
+  const openedId = useLocation({ select: ({ state }) => state.partyPreview });
   return (
     <>
       <h1 className="sr-only">OneShort</h1>
-      <h2 className="text-xl font-bold text-title">所有房間</h2>
-      <div className="mt-4 flex flex-col items-center gap-4 rounded-xl bg-surface px-4 py-16 text-muted">
-        <Users size={36} aria-hidden="true" />
-        <p>目前沒有房間</p>
-      </div>
+      <Lobby
+        filters={filters}
+        onFilter={(search) => void navigate({ search })}
+        openedId={openedId}
+        onOpen={(partyPreview) =>
+          void navigate({ search: true, state: { partyPreview }, resetScroll: false })
+        }
+        onBack={() => {
+          router.history.back();
+        }}
+        onGone={() => void navigate({ search: true, replace: true, resetScroll: false })}
+      />
     </>
   );
 }

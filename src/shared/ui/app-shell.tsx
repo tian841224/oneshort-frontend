@@ -1,9 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Bell, Castle, LayoutGrid, MessagesSquare, Users, WifiOff } from 'lucide-react';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { useRealtimePaused } from '../realtime';
 import { useOnline } from './connectivity';
 import logo from './oneshort.png';
+import { useIsDesktop } from './use-desktop';
 import './app-shell.css';
 
 export function TopBar({ status, children }: { status?: ReactNode; children?: ReactNode }) {
@@ -49,13 +60,6 @@ function Connectivity() {
   );
 }
 
-function subscribeLayout(listener: () => void) {
-  window.addEventListener('resize', listener);
-  return () => {
-    window.removeEventListener('resize', listener);
-  };
-}
-
 const sections = [
   { label: '房間', icon: LayoutGrid },
   { label: '隊伍', icon: Users },
@@ -63,6 +67,36 @@ const sections = [
   { label: '通知', icon: Bell },
   { label: '聊天', icon: MessagesSquare },
 ];
+
+interface PanelCover {
+  close: () => void;
+}
+
+const PanelContext = createContext<{
+  slot: HTMLElement | null;
+  setCover: (cover: PanelCover | null) => void;
+} | null>(null);
+
+/**
+ * 把內容放到右側欄，卸載後恢復原本的內容。手機沒有右側欄，改為蓋住主畫面。
+ * 原本的內容保持掛載，輸入中的文字不會遺失。手機的主畫面也保留捲動位置。
+ */
+export function SidePanel({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const panel = useContext(PanelContext);
+  const setCover = panel?.setCover;
+  const close = useEffectEvent(onClose);
+  useLayoutEffect(() => {
+    setCover?.({
+      close: () => {
+        close();
+      },
+    });
+    return () => {
+      setCover?.(null);
+    };
+  }, [setCover]);
+  return panel?.slot && createPortal(children, panel.slot);
+}
 
 export function AppShell({
   children,
@@ -76,10 +110,28 @@ export function AppShell({
   status?: ReactNode;
 }) {
   const [chatSelected, setChatSelected] = useState(false);
-  const isDesktop = useSyncExternalStore(subscribeLayout, () => window.innerWidth >= 1024);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [cover, setCover] = useState<PanelCover | null>(null);
+  const isDesktop = useIsDesktop();
   const showChat = !isDesktop && chatSelected;
+  const covered = cover !== null && !showChat;
+  const mainCovered = covered && !isDesktop;
+  const panelContext = useMemo(() => ({ slot, setCover }), [slot]);
+
+  useLayoutEffect(() => {
+    if (!mainCovered) return;
+    const trigger = document.activeElement;
+    slot?.querySelector('h2')?.focus({ preventScroll: true });
+    return () => {
+      // 改按其他分頁時，焦點留在使用者按下的按鈕。
+      if (trigger instanceof HTMLElement && document.activeElement === document.body) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+  }, [mainCovered, slot]);
+
   return (
-    <div className="app-shell" data-chat={showChat}>
+    <div className="app-shell" data-panel={showChat ? 'chat' : mainCovered ? 'cover' : undefined}>
       <TopBar status={status}>
         <div className="flex min-w-0 items-center gap-2.5 pl-2">{account}</div>
       </TopBar>
@@ -94,6 +146,7 @@ export function AppShell({
               aria-current={label === (showChat ? '聊天' : '房間') ? 'page' : undefined}
               onClick={() => {
                 setChatSelected(label === '聊天');
+                if (label === '房間' && !isDesktop) cover?.close();
               }}
             >
               <Icon size={20} aria-hidden="true" />
@@ -101,9 +154,14 @@ export function AppShell({
             </button>
           ))}
         </nav>
-        <main tabIndex={0}>{children}</main>
+        <PanelContext value={panelContext}>
+          <main tabIndex={0} inert={mainCovered}>
+            {children}
+          </main>
+        </PanelContext>
         <aside aria-label="社群" tabIndex={0}>
-          {panel}
+          <div hidden={covered}>{panel}</div>
+          <div ref={setSlot} hidden={!covered} className="grid min-h-full grid-cols-1" />
         </aside>
       </div>
     </div>

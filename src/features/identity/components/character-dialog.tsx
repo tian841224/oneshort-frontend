@@ -1,17 +1,16 @@
 import { useId, type ReactNode, type SyntheticEvent } from 'react';
 import type { components } from '../../../contract/openapi.gen';
-import { errorMessage } from '../../../shared/api';
+import { errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
+import { Initial } from '../../../shared/ui/initial';
 import { catalogName, useJobClasses } from '../../catalog';
 import { guestCopy, identityCopy as copy } from '../copy';
 import type { useIdentityFlow } from '../hooks/use-identity-flow';
 import { useMemberFields } from '../hooks/use-member-fields';
-import { useRetrySeconds } from '../hooks/use-retry-seconds';
-import { retryDeadline, useCharacters, useCreateCharacter } from '../queries';
+import { useCharacters, useCreateCharacter } from '../queries';
 import { isDeletedRole } from '../rules';
-import { Initial } from './initial';
 import { MemberFields } from './profile-fields';
 
 type Flow = ReturnType<typeof useIdentityFlow>;

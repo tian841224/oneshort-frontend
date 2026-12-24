@@ -317,6 +317,46 @@ describe('房間訂閱', () => {
     expect(FakeSocket.last.rooms('subscribe')).toEqual(['lobby']);
   });
 
+  it('房間第一次訂閱成功時通知，重連後重新訂閱不再通知', () => {
+    const { client } = setup();
+    const joined = vi.fn();
+    client.onJoined(joined);
+    const leave = client.subscribe('parties:public');
+    client.start();
+    function reply(op: string) {
+      FakeSocket.last.receive({ op, ref: FakeSocket.last.sent.at(-1)?.ref });
+    }
+    FakeSocket.last.accept();
+    expect(joined).not.toHaveBeenCalled();
+    reply('error');
+    expect(joined).not.toHaveBeenCalled();
+    fail(1);
+    FakeSocket.last.accept();
+    reply('ack');
+    expect(joined.mock.calls).toEqual([['parties:public']]);
+    fail(1);
+    FakeSocket.last.accept();
+    reply('ack');
+    expect(joined).toHaveBeenCalledTimes(1);
+    leave();
+    client.subscribe('parties:public');
+    reply('ack');
+    expect(joined).toHaveBeenCalledTimes(2);
+  });
+
+  it('訂閱成功的回覆到達前已離開房間時不通知', () => {
+    const { client } = setup();
+    const joined = vi.fn();
+    client.onJoined(joined);
+    client.start();
+    FakeSocket.last.accept();
+    const leave = client.subscribe('parties:public');
+    const { ref } = FakeSocket.last.sent[0] ?? {};
+    leave();
+    FakeSocket.last.receive({ op: 'ack', ref });
+    expect(joined).not.toHaveBeenCalled();
+  });
+
   it('訂閱被要求稍後再試時，等指定秒數後只重送該房間', () => {
     const { client } = setup();
     client.start();

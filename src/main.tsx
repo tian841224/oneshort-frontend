@@ -20,6 +20,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** 登入失敗原因只在站內轉頁時傳遞，不放網址，避免外部連結偽造訊息。 */
     discordFailure?: DiscordFailure;
+    /** 手機大廳開啟中的房間預覽，重新整理或返回時沿用。 */
+    partyPreview?: string;
   }
 }
 

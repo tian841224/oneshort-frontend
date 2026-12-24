@@ -78,6 +78,7 @@ doc_type: module
 - 關閉碼：4401 視同 session 失效，`shared/realtime` 呼叫 `shared/api` 的通知函式發出 `changed` 事件（[architecture](../architecture.md)）；4429、1013 退避重連。session 失效後重連會以匿名身分連上，不會再次收到 4401。1009 表示訊息過大，提示內容過長。
 - 錯誤 `SYSTEM_SESSION_VERIFYING`（`retry_after: 1`）不是登出，稍後重送訂閱。
 - 已登入者訂閱私密房間有頻率限制（同帳號所有連線共用，每秒 10 次、可突發 30 次）；超過時該筆 `subscribe` 回錯誤 `REQUEST_RATE_LIMITED` 並帶 `retry_after`，依秒數等待後只重送被拒的訂閱，不斷線重連。重連後一次重送的私密房間應遠少於 30 個；公開房間與匿名連線不受此限。
+- 頁面第一次訂閱房間成功後，補讀一次該房間對應的資料：資料與連線同時開始載入，訂閱成功前的變動收不到事件（`useRealtimeRoom` 的 `onJoined`）。
 - 收到 `system.resync` 或重連後：立即重新訂閱私密房間，再隨機延遲 0–5 秒後讓查詢失效重讀，避免所有連線同一秒重讀。
 - 收到 `subscription.revoked`：資料可能帶 `room`、`rooms` 或 `room_prefixes`，三者都要處理；移除符合的房間訂閱（`room_prefixes` 以前綴比對），相關頁面重讀詳情以反映失去的資格。
 - 每個帳號最多 10 條 WebSocket，每個分頁一條。超過時後端在握手回 HTTP 429，瀏覽器讀不到狀態碼，只收到關閉碼 1006，無法和網路失敗區分。連線被拒或以 4429 關閉時退避重連；連續失敗 5 次時顯示「開啟的分頁過多，即時更新已暫停」，分頁回到前景（`visibilitychange`）時再嘗試，背景分頁不持續重連。

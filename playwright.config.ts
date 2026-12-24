@@ -7,6 +7,8 @@ const ci = process.env.CI === 'true';
 export default defineConfig({
   testDir: './e2e',
   forbidOnly: ci,
+  // 後端對匿名讀取依 IP 限制每分鐘 100 次，所有測試共用，同時執行會用完額度而收到 429。
+  workers: 1,
   retries: ci ? 1 : 0,
   failOnFlakyTests: ci,
   reporter: ci ? [['line'], ['html', { open: 'never' }]] : 'list',

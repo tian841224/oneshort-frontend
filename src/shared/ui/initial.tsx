@@ -1,5 +1,7 @@
 const sizes = {
+  mini: 'size-5 text-xs',
   trigger: 'size-7.5 text-sm',
+  member: 'size-8 text-md',
   menu: 'size-9 text-lg',
   list: 'size-10 text-prominent',
   card: 'size-13 text-xl',

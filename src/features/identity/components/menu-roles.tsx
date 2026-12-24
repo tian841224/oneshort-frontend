@@ -1,16 +1,15 @@
 import { ChevronRight, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { components } from '../../../contract/openapi.gen';
-import { errorMessage } from '../../../shared/api';
+import { errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
+import { Initial } from '../../../shared/ui/initial';
 import { catalogName, useJobClasses } from '../../catalog';
 import { guestCopy, identityCopy as copy, roleCopy } from '../copy';
 import type { useRoleActions } from '../hooks/use-role-actions';
-import { useRetrySeconds } from '../hooks/use-retry-seconds';
-import { retryDeadline, useCharacters } from '../queries';
+import { useCharacters } from '../queries';
 import { otherRoles } from '../rules';
-import { Initial } from './initial';
 
 export type Role = components['schemas']['IdentityCharacterResponse'];
 export type Me = components['schemas']['IdentityMeResponse'];

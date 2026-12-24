@@ -1,6 +1,5 @@
-import { ApiError, errorMessage } from '../../../shared/api';
+import { ApiError, errorMessage, useRetrySeconds } from '../../../shared/api';
 import { linkCopy as copy, pinCopy } from '../copy';
-import { useRetrySeconds } from '../hooks/use-retry-seconds';
 import { useUnlinkDiscord } from '../queries';
 import { ConfirmDialog } from './confirm-dialog';
 import type { Me } from './menu-roles';

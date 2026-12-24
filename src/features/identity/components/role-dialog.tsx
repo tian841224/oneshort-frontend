@@ -1,16 +1,15 @@
 import { ChevronRight } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
-import { errorMessage } from '../../../shared/api';
+import { errorMessage, useRetrySeconds } from '../../../shared/api';
 import { Button } from '../../../shared/ui/button';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
+import { Initial } from '../../../shared/ui/initial';
 import { catalogName, useJobClasses } from '../../catalog';
 import { identityCopy as copy } from '../copy';
 import { useProfileFields } from '../hooks/use-profile-fields';
-import { useRetrySeconds } from '../hooks/use-retry-seconds';
 import { useUpdateCharacter } from '../queries';
 import { FormDialog } from './form-dialog';
-import { Initial } from './initial';
 import { ProfileFields } from './profile-fields';
 
 type Character = NonNullable<components['schemas']['IdentityMeResponse']['character']>;

@@ -89,9 +89,18 @@
   color: var(--accent);
 }
 @media (width < 1024px) {
-  .app-shell[data-chat='true'] main,
-  .app-shell[data-chat='false'] aside {
+  .workspace > main,
+  .workspace > aside {
+    grid-column: 1;
+  }
+  .app-shell[data-panel='chat'] main,
+  .app-shell:not([data-panel]) aside {
     display: none;
+  }
+  /* 蓋住主畫面時仍保留它的排版，返回後捲動位置不變。定位後才會畫在主畫面的定位元素上方。 */
+  .app-shell[data-panel='cover'] aside {
+    position: relative;
+    background: var(--canvas);
   }
   .workspace > nav button:not([aria-current]):enabled {
     color: var(--body);
@@ -105,9 +114,12 @@
     flex-direction: row;
     align-items: center;
   }
-  /* 讓人數對齊左側導覽欄右緣之後的內容區。 */
+  /*
+   * 讓人數落在內容區左緣附近，也就是導覽欄右緣往右 19px。
+   * 扣除站名左側已占用的寬度：頂列內距 24px、標誌 34px、間距 8px。
+   */
   .site-name > :first-child {
-    width: calc(var(--sidebar-width) - 47px);
+    width: calc(var(--sidebar-width) + 19px - 24px - 34px - 8px);
   }
   .workspace {
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--panel-width);
@@ -115,7 +127,7 @@
     padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
   }
   .workspace > main {
-    padding: 24px;
+    padding: 34px 29px;
   }
   .workspace > aside {
     border-left: 1px solid var(--divider);

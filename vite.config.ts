@@ -66,8 +66,11 @@ export default function app({ command, mode, isPreview }: ConfigEnv) {
         },
       },
       setupFiles: ['src/test-setup.ts'],
-      // 讓匯入 shared/api 入口的測試能建立 client；測試一律注入假的 fetch，不會真的連到這個網址。
-      env: { VITE_API_BASE_URL: 'http://localhost:8080/api/v3' },
+      // 讓匯入 shared 入口的測試能建立 client；測試使用假的 fetch 與 WebSocket，不會真的連到這些網址。
+      env: {
+        VITE_API_BASE_URL: 'http://localhost:8080/api/v3',
+        VITE_WS_URL: 'ws://localhost:8080/ws',
+      },
     },
   } satisfies UserConfig;
 }

@@ -1,16 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Bell, Castle, LayoutGrid, MessagesSquare, Users, WifiOff } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useRealtimePaused } from '../realtime';
 import { useOnline } from './connectivity';
 import logo from './oneshort.png';
 import './app-shell.css';
 
-export function TopBar({ children }: { children?: ReactNode }) {
+export function TopBar({ status, children }: { status?: ReactNode; children?: ReactNode }) {
   return (
     <header className="site-header">
-      <div className="flex items-center gap-2 text-base font-bold text-title min-[360px]:text-xl">
+      <div className="flex shrink-0 items-center gap-2">
         <img width="34" height="34" src={logo} alt="" />
-        OneShort
+        <div className="site-name">
+          <span className="text-base font-bold text-title min-[360px]:text-xl">OneShort</span>
+          {status}
+        </div>
       </div>
       {children}
     </header>
@@ -19,6 +23,7 @@ export function TopBar({ children }: { children?: ReactNode }) {
 
 function Connectivity() {
   const online = useOnline();
+  const paused = useRealtimePaused();
   const client = useQueryClient();
   useEffect(() => {
     function refresh() {
@@ -29,13 +34,17 @@ function Connectivity() {
       window.removeEventListener('online', refresh);
     };
   }, [client]);
-  if (online) return null;
+  if (online && !paused) return null;
   return (
     <div role="status" className="offline-banner">
       <WifiOff size={20} aria-hidden="true" />
-      <span>
-        目前離線，<span className="hidden lg:inline">暫時無法送出。</span>恢復連線後會自動更新。
-      </span>
+      {online ? (
+        <span>開啟的分頁過多，即時更新已暫停</span>
+      ) : (
+        <span>
+          目前離線，<span className="hidden lg:inline">暫時無法送出。</span>恢復連線後會自動更新。
+        </span>
+      )}
     </div>
   );
 }
@@ -59,17 +68,19 @@ export function AppShell({
   children,
   panel,
   account,
+  status,
 }: {
   children: ReactNode;
   panel: ReactNode;
   account?: ReactNode;
+  status?: ReactNode;
 }) {
   const [chatSelected, setChatSelected] = useState(false);
   const isDesktop = useSyncExternalStore(subscribeLayout, () => window.innerWidth >= 1024);
   const showChat = !isDesktop && chatSelected;
   return (
     <div className="app-shell" data-chat={showChat}>
-      <TopBar>
+      <TopBar status={status}>
         <div className="flex min-w-0 items-center gap-2.5 pl-2">{account}</div>
       </TopBar>
       <Connectivity />

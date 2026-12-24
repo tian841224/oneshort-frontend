@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Request } from '@playwright/test';
 import type { components } from '../src/contract/openapi.gen';
 import { localConnection } from '../scripts/local-https';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
@@ -355,10 +355,25 @@ async function submitLogin(page: Page, label: string, path: string) {
   }
 }
 
+/** 即時連線恢復後也會在背景重讀 `/me`，因此只取指定的寫入成功之後才送出的那一次。 */
+function identityAfter(page: Page, path: string) {
+  const url = backend + '/api/v3';
+  const later = new Set<Request>();
+  let written = false;
+  page.on('response', (response) => {
+    if (response.url() === url + path && response.request().method() === 'POST' && response.ok())
+      written = true;
+  });
+  page.on('request', (request) => {
+    if (written && request.url() === url + '/me') later.add(request);
+  });
+  return page.waitForResponse((response) => later.has(response.request()), { timeout: 120_000 });
+}
+
 async function submitQuick(page: Page, label: string) {
   const [login, me] = await Promise.all([
     submitLogin(page, label, '/quick-login'),
-    page.waitForResponse(backend + '/api/v3/me', { timeout: 120_000 }),
+    identityAfter(page, '/auth/quick-login'),
   ]);
   expect(login.status()).toBe(200);
   expect(await login.headerValue('x-oneshort-session')).toBe('changed');
@@ -467,7 +482,7 @@ test('@session @identity 明確選擇註冊，在另一個瀏覽器環境用帳�
   const characters = backend + '/api/v3/me/characters';
   const [created, confirmed] = await Promise.all([
     page.waitForResponse((r) => r.url() === characters && r.request().method() === 'POST'),
-    page.waitForResponse(backend + '/api/v3/me'),
+    identityAfter(page, '/me/characters'),
     page.waitForResponse((r) => r.url() === characters && r.request().method() === 'GET'),
     create.click(),
   ]);

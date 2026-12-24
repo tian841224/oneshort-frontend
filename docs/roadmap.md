@@ -1,6 +1,6 @@
 # Roadmap — 開發順序
 
-**目前狀態（2026-12-24）**　F0 已完成 10／10 項。F0.5 已驗收 Demo 公開存取與分支專屬設定。正式部署驗收與移除過渡設定排在 F6.3。F1.1 已完成訪客建角、分頁間的身分同步與手機、桌機畫面驗收。F1.2 已合併，帳號登入、註冊、訪客原地升級與首次建角通過驗收。F1.3 已合併，提供 Discord 登入、會員登出、訪客編輯角色及設定、選單改版。F1.4 至 F1.6 的角色管理、登入帳號與 PIN、Discord 綁定、登入過期與會員限定提示已通過本機驗收，待 PR 檢查與合併。真正的 Discord 登入、綁定與解除待部署到 Demo 後以實際帳號驗收。角色頭像（`OS-37`）另行開發。下一項為 F2 即時與通知。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
+**目前狀態（2026-12-24）**　F0 已完成 10／10 項。F0.5 已驗收 Demo 公開存取與分支專屬設定。正式部署驗收與移除過渡設定排在 F6.3。F1.1 已完成訪客建角、分頁間的身分同步與手機、桌機畫面驗收。F1.2 已合併，帳號登入、註冊、訪客原地升級與首次建角通過驗收。F1.3 已合併，提供 Discord 登入、會員登出、訪客編輯角色及設定、選單改版。F1.4 至 F1.6 的角色管理、登入帳號與 PIN、Discord 綁定、登入過期與會員限定提示已合併。真正的 Discord 登入、綁定與解除待部署到 Demo 後以實際帳號驗收。角色頭像（`OS-37`）另行開發。F2.1 即時連線與 F2.2 的在線人數已通過本機驗收，待 PR 檢查與合併。依 `OS-A-1` 的 E-01，下一項為 F3.1 大廳列表、篩選與預覽，F2 其餘項目隨對應功能進行。F0.4 的 [PR #34](https://github.com/tian841224/oneshort-frontend/pull/34) 已合併至 `develop`，CI 通過。F0.6、F0.7 的 [PR #43](https://github.com/tian841224/oneshort-frontend/pull/43) 通過九項必要檢查，合併後已啟用自動修正。F0.9 已核對契約，固定版本見 [`source.json`](../src/contract/source.json)。
 
 ## 使用規則
 
@@ -71,8 +71,8 @@
 
 **設計前置**：Penpot 補上跑馬燈與最新公告彈窗的畫面並核准（F2.2；在線人數已畫在 `UI-001`）。
 
-- [ ] F2.1 `RealtimeClient`：訂閱、ack、退避重連、關閉碼、resync、`subscription.revoked`（`room`、`rooms`、`room_prefixes`）、事件分派、多分頁超過連線上限的處理
-- [ ] F2.2 在線人數、跑馬燈、最新公告彈窗
+- [x] F2.1 `RealtimeClient`：訂閱、ack、退避重連、關閉碼、resync、`subscription.revoked`（`room`、`rooms`、`room_prefixes`）、事件分派、多分頁超過連線上限的處理
+- [ ] F2.2 在線人數（已完成）、跑馬燈、最新公告彈窗
 - [ ] F2.3 通知列表、已讀、刪除、未讀徽章（`notification.created`）。[站內通知全部接收](flows/notifications.md)已定案，`OS-34` 已同步契約
 - [ ] F2.4 大廳聊天：`chat.send`、`client_msg_id` 重送、歷史讀取、訪客發言規則
 - [ ] F2.5 `character.updated` 更新角色顯示

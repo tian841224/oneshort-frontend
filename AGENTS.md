@@ -59,7 +59,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 1. **後端是最終判斷，前端預檢只改善體驗**：業務規則依 `docs/flows/` 的標記分三層——〔後端〕只由後端判斷，前端只呈現回應、錯誤碼與後端回傳的能力欄位（例如 `is_leader`、`viewer`），複雜或常變的規則（排他、排序、配對、名額）都屬這層；〔共用〕後端驗證，前端也以 `rules.ts` 的純函式預檢、提早提示或停用操作，只限簡單穩定、可由契約資料直接判斷的條件，且 flows 文件要有具體例子、前端有對應測試；〔前端〕純互動與呈現規則。前端預檢與後端結果不同時一律以後端為準，並以後端行為修正 `rules.ts` 與 flows 文件。欄位格式（必填、長度、範圍）屬〔共用〕，限制值以契約為準。
 2. **純 SPA、資料只在瀏覽器抓**：前端打包為靜態檔部署，不設前端應用伺服器、不代理後端請求；所有資料（含公開的 catalog）一律由瀏覽器直連後端取得（[decisions/client-side-data](docs/decisions/client-side-data.md)、[decisions/spa-vite-tanstack-router](docs/decisions/spa-vite-tanstack-router.md)）。
 3. **API 型別只來自 `src/contract/`**：由後端 `api/openapi.json` 產生，禁止手改，也禁止手寫 API 的請求、回應、事件或錯誤碼型別。契約中標 `x-oneshort-dev: true` 的路由（例如 `POST /dev/sessions`）只能在測試中呼叫。
-4. **REST 資料一律經 TanStack Query**；WebSocket 事件只觸發查詢失效，聊天訊息例外（[decisions/realtime-query-invalidation](docs/decisions/realtime-query-invalidation.md)）。
+4. **REST 資料一律經 TanStack Query**；WebSocket 事件只觸發查詢失效，聊天訊息與在線人數例外（[decisions/realtime-query-invalidation](docs/decisions/realtime-query-invalidation.md)）。
 5. **文字安全**：純文字一律以文字節點渲染；HTML 只經 `src/shared/text` 的白名單元件，不直接使用 `dangerouslySetInnerHTML`；網址與連結依 [conventions/security](docs/conventions/security.md)。
 6. **時間一律 `Asia/Taipei`**：顯示與輸入都換算成遊戲時區，不依瀏覽器時區。
 7. **不放機密**：`VITE_*` 只放公開網址；任何 token、金鑰不進前端程式或設定。

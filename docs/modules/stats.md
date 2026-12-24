@@ -24,7 +24,7 @@ doc_type: module
 
 ## Flow
 
-- `system.online_count` > 在線人數查詢失效；`system.online_characters_changed` > 線上角色查詢失效
+- `system.online_count` > 事件的人數直接寫入在線人數的查詢資料，不重讀（[決策](../decisions/realtime-query-invalidation.md)）；`system.online_characters_changed` > 線上角色查詢失效
 
 ## Shared state
 
@@ -32,6 +32,7 @@ doc_type: module
 
 ## Invariants and gotchas
 
+- 後端暫時算不出在線人數時回 0，和讀取失敗一樣不顯示人數。
 - 搜尋條件放在網址搜尋參數，以 `validateSearch` 驗證（[tech-stack](../conventions/tech-stack.md)）。
 
 ## 開發內容與對照
@@ -43,4 +44,4 @@ doc_type: module
 
 ## Unverified
 
-- 尚無程式；F5 依實作核對。
+- 線上角色與統計摘要尚無程式；F5 依實作核對。

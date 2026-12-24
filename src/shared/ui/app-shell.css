@@ -18,6 +18,14 @@
   }
 }
 
+.site-name {
+  display: flex;
+  flex-direction: column;
+}
+.site-name > :first-child {
+  line-height: 1.2;
+}
+
 .app-shell {
   height: 100dvh;
   display: flex;
@@ -92,6 +100,14 @@
 @media (min-width: 1024px) {
   .site-header {
     padding-inline: calc(24px + var(--safe-left)) calc(24px + var(--safe-right));
+  }
+  .site-name {
+    flex-direction: row;
+    align-items: center;
+  }
+  /* 讓人數對齊左側導覽欄右緣之後的內容區。 */
+  .site-name > :first-child {
+    width: calc(var(--sidebar-width) - 47px);
   }
   .workspace {
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--panel-width);

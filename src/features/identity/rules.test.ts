@@ -128,6 +128,11 @@ describe('會員的其他角色', () => {
     ]);
   });
 
+  it('已知限制：停用且沒有代碼但未刪除的角色無法與已刪除的角色區分，暫時一併隱藏', () => {
+    const roles = [role('目前', true), role('停用缺代碼', false, null)];
+    expect(otherRoles(roles, '目前')).toEqual([]);
+  });
+
   it('只有其他角色仍啟用時，停用這個角色才不會影響私訊', () => {
     const roles = [role('甲', true), role('乙', false)];
     expect(hasOtherActive(roles, '甲')).toBe(false);

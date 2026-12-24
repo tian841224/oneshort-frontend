@@ -13,10 +13,8 @@ describe('errorMessage', () => {
 
   it('功能錯誤碼沒有文案時顯示後端的 detail', () => {
     expect(
-      errorMessage(
-        new ApiError({ status: 409, code: 'PARTY_SLOT_OCCUPIED', detail: '這個位置已有人' }),
-      ),
-    ).toBe('這個位置已有人');
+      errorMessage(new ApiError({ status: 409, code: 'GUILD_FULL', detail: '公會人數已滿' })),
+    ).toBe('公會人數已滿');
   });
 
   it('錯誤碼是物件原型上的名稱時不會被當成文案', () => {

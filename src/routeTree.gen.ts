@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
+import { Route as PartiesPartyIdRouteImport } from './routes/parties/$partyId'
 import { Route as AuthDiscordCallbackRouteImport } from './routes/auth/discord/callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +24,11 @@ const AuthLoginRoute = AuthLoginRouteImport.update({
   path: '/auth/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PartiesPartyIdRoute = PartiesPartyIdRouteImport.update({
+  id: '/parties/$partyId',
+  path: '/parties/$partyId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthDiscordCallbackRoute = AuthDiscordCallbackRouteImport.update({
   id: '/auth/discord/callback',
   path: '/auth/discord/callback',
@@ -32,30 +38,40 @@ const AuthDiscordCallbackRoute = AuthDiscordCallbackRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth/login': typeof AuthLoginRoute
+  '/parties/$partyId': typeof PartiesPartyIdRoute
   '/auth/discord/callback': typeof AuthDiscordCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth/login': typeof AuthLoginRoute
+  '/parties/$partyId': typeof PartiesPartyIdRoute
   '/auth/discord/callback': typeof AuthDiscordCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/auth/login': typeof AuthLoginRoute
+  '/parties/$partyId': typeof PartiesPartyIdRoute
   '/auth/discord/callback': typeof AuthDiscordCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth/login' | '/auth/discord/callback'
+  fullPaths:
+    '/' | '/auth/login' | '/parties/$partyId' | '/auth/discord/callback'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth/login' | '/auth/discord/callback'
-  id: '__root__' | '/' | '/auth/login' | '/auth/discord/callback'
+  to: '/' | '/auth/login' | '/parties/$partyId' | '/auth/discord/callback'
+  id:
+    | '__root__'
+    | '/'
+    | '/auth/login'
+    | '/parties/$partyId'
+    | '/auth/discord/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthLoginRoute: typeof AuthLoginRoute
+  PartiesPartyIdRoute: typeof PartiesPartyIdRoute
   AuthDiscordCallbackRoute: typeof AuthDiscordCallbackRoute
 }
 
@@ -75,6 +91,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/parties/$partyId': {
+      id: '/parties/$partyId'
+      path: '/parties/$partyId'
+      fullPath: '/parties/$partyId'
+      preLoaderRoute: typeof PartiesPartyIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/discord/callback': {
       id: '/auth/discord/callback'
       path: '/auth/discord/callback'
@@ -88,6 +111,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthLoginRoute: AuthLoginRoute,
+  PartiesPartyIdRoute: PartiesPartyIdRoute,
   AuthDiscordCallbackRoute: AuthDiscordCallbackRoute,
 }
 export const routeTree = rootRouteImport

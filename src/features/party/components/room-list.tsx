@@ -3,7 +3,6 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { lobbyCopy as copy } from '../copy';
 import type { useHoverPreview } from '../hooks/use-hover-preview';
 import type { Room } from '../room';
-import type { Jobs } from '../vacancy';
 import { RoomCard } from './room-card';
 
 /** 房間卡的高度與間距，單位為 px。 */
@@ -26,7 +25,6 @@ export function RoomListSkeleton({ desktop }: { desktop: boolean }) {
 /** 切換桌機與手機版面時要重新掛載，才會套用新的卡片高度。 */
 export function RoomList({
   rooms,
-  jobs,
   desktop,
   selectedId,
   preview,
@@ -36,11 +34,11 @@ export function RoomList({
   onLoadMore,
 }: {
   rooms: Room[];
-  jobs: Jobs;
   desktop: boolean;
   selectedId: string | undefined;
   preview: ReturnType<typeof useHoverPreview>;
-  onOpen: (id: string) => void;
+  /** 以鍵盤按下時帶上房間卡，收起預覽後才能把焦點還給它。 */
+  onOpen: (id: string, card?: HTMLElement) => void;
   hasMore: boolean;
   /** 還有下一頁，而且目前沒有讀取中或等待重試。 */
   canLoadMore: boolean;
@@ -80,10 +78,9 @@ export function RoomList({
             >
               <RoomCard
                 room={room}
-                jobs={jobs}
                 selected={room.id === selectedId}
-                onClick={() => {
-                  onOpen(room.id);
+                onClick={({ detail, currentTarget }) => {
+                  onOpen(room.id, detail === 0 ? currentTarget : undefined);
                 }}
                 {...(desktop && {
                   onFocus: () => {

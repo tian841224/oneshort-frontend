@@ -6,12 +6,18 @@ import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { DiscordFailure } from './features/identity';
+import type { LobbyFilters } from './features/party';
 import { routeTree } from './routeTree.gen';
 // 從 shared/api 的入口匯入，啟動時就建立 API client；缺少 VITE_API_BASE_URL 會在這裡直接報錯。
 import { createQueryClient } from './shared/api';
 
 const queryClient = createQueryClient();
-const router = createRouter({ routeTree });
+const router = createRouter({
+  routeTree,
+  // 捲動的是主畫面而不是視窗。返回大廳時恢復原本的位置，開啟新頁面時回到頂端。
+  scrollRestoration: true,
+  scrollToTopSelectors: ['main'],
+});
 
 declare module '@tanstack/react-router' {
   interface Register {
@@ -22,6 +28,10 @@ declare module '@tanstack/react-router' {
     discordFailure?: DiscordFailure;
     /** 手機大廳開啟中的房間預覽，重新整理或返回時沿用。 */
     partyPreview?: string;
+    /** 從大廳進入房間時的篩選條件。有值代表上一筆瀏覽紀錄就是大廳。 */
+    lobby?: LobbyFilters;
+    /** 所在的房間關閉後回到大廳，用來說明原因。 */
+    partyClosed?: boolean;
   }
 }
 

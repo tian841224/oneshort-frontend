@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import type { components } from '../src/contract/openapi.gen';
 import { localConnection } from '../scripts/local-https';
 import { signIn } from './member';
@@ -13,10 +13,14 @@ const api = backend + '/api/v3';
 test.use({ trace: 'off' });
 test.beforeEach(watchPolicy);
 
-const opened: string[] = [];
+const opened: [APIRequestContext, string][] = [];
 
 /** 目前的會員開房。即時隊伍同時只能有一間，要開多間時以 scheduled_at 錯開。 */
-async function openRoom({ request }: BrowserContext, target: string, room: Partial<CreateParty>) {
+async function openRoom(
+  { request }: { request: APIRequestContext },
+  target: string,
+  room: Partial<CreateParty>,
+) {
   const me = (await (await request.get(api + '/me')).json()) as { character: { id: string } };
   const response = await request.post(api + '/parties', {
     headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
@@ -30,20 +34,27 @@ async function openRoom({ request }: BrowserContext, target: string, room: Parti
     } satisfies CreateParty,
   });
   expect(response.status(), await response.text()).toBe(201);
-  opened.push(((await response.json()) as { id: string }).id);
+  const { id } = (await response.json()) as { id: string };
+  opened.push([request, id]);
+  return id;
 }
 
-// 建立測試會員屬於匿名寫入，以 IP 計算，每分鐘 20 次，前後案例共用。每個案例只建立一個。
-test.beforeEach(({ context }) => signIn(context));
-test.afterEach(async ({ context }) => {
-  await Promise.all(
-    opened.splice(0).map((id) =>
-      context.request.delete(api + '/parties/' + id, {
-        headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
-      }),
-    ),
-  );
+async function closeRoom(request: APIRequestContext, id: string) {
+  await request.delete(api + '/parties/' + id, {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+  });
+}
+
+// 建立測試會員屬於匿名寫入，以 IP 計算，每分鐘 20 次，前後案例共用。
+// 每個案例只建立一個，開房的另一位會員由同一種裝置的案例共用。
+let leader: { request: APIRequestContext };
+test.beforeAll(async ({ playwright }) => {
+  leader = { request: await playwright.request.newContext() };
+  await signIn(leader);
 });
+test.afterAll(() => leader.request.dispose());
+test.beforeEach(({ context }) => signIn(context));
+test.afterEach(() => Promise.all(opened.splice(0).map((room) => closeRoom(...room))));
 
 /** 每個案例用不同的目標名稱，只看得到自己建立的房間。 */
 function uniqueTarget() {
@@ -58,6 +69,18 @@ function preview(page: Page) {
   return page.getByRole('region', { name: '隊伍詳情' });
 }
 
+/** 從大廳的預覽進入房間。 */
+async function enterFromPreview(page: Page, title: string, isMobile: boolean) {
+  if (isMobile) await roomCard(page, title).tap();
+  else await roomCard(page, title).hover();
+  await preview(page).getByRole('button', { name: '進入房間' }).click();
+}
+
+function inRoom(page: Page) {
+  return page.getByRole('heading', { name: '隊伍房間' });
+}
+
+const open = { is_open: true };
 const bishop = { is_open: true, job_class_ids: [232], min_level: 160 };
 const hero = { is_open: true, job_class_ids: [112], min_level: 130 };
 
@@ -75,7 +98,7 @@ test('@party @realtime 新房間會自動出現，篩選條件重新整理後保
   });
   // 沒有重新整理，靠即時事件重讀。
   const room = roomCard(page, '缺主教或英雄');
-  await expect(room).toContainText('主教 160+、英雄 130+', { timeout: 10_000 });
+  await expect(room).toContainText('1 / 3', { timeout: 10_000 });
   await expect(room).toContainText('16 頻');
   await verifyPage(page);
 
@@ -105,7 +128,11 @@ test('@party @realtime 新房間會自動出現，篩選條件重新整理後保
   await checkPolicy(page);
 });
 
-test('@party 預覽顯示缺額與成員，關閉後恢復原本的畫面', async ({ page, context, isMobile }) => {
+test('@party 預覽顯示空位條件與成員，關閉或進房後返回都恢復原本的畫面', async ({
+  page,
+  context,
+  isMobile,
+}) => {
   const target = uniqueTarget();
   // 縮短視窗，三間房就需要捲動。
   await page.setViewportSize({ width: isMobile ? 390 : 1440, height: 500 });
@@ -131,7 +158,7 @@ test('@party 預覽顯示缺額與成員，關閉後恢復原本的畫面', asyn
   if (isMobile) await last.tap();
   else await last.hover();
   await expect(preview(page)).toContainText(title);
-  await expect(preview(page)).toContainText('還缺 2 人');
+  await expect(preview(page)).toContainText('主教 Lv.160+');
   await expect(preview(page).getByText('星野凜')).toBeVisible();
   // 確認預覽沒有被後方的房間卡蓋住。
   await preview(page).getByRole('heading', { name: '隊伍成員' }).click({ trial: true });
@@ -152,6 +179,141 @@ test('@party 預覽顯示缺額與成員，關閉後恢復原本的畫面', asyn
   }
   await expect(preview(page)).toHaveCount(0);
   expect(await scrolled()).toBe(position);
+
+  const lobby = page.url();
+  for (const back of [
+    () => page.getByRole('main').getByRole('button', { name: '回到大廳' }).click(),
+    () => page.goBack(),
+  ]) {
+    await enterFromPreview(page, title, isMobile);
+    await expect(inRoom(page)).toBeVisible();
+    expect(await scrolled()).toBe(0);
+    await back();
+    await expect(page).toHaveURL(lobby);
+    await expect.poll(scrolled).toBe(position);
+  }
   await expect(page.getByRole('button', { name: '清除' })).toBeAttached();
+  await checkPolicy(page);
+});
+
+test('@party @realtime 看房、入席與離隊，隊長關閉房間後回到大廳', async ({ page, isMobile }) => {
+  const target = uniqueTarget();
+  const id = await openRoom(leader, target, {
+    title: '一起打王',
+    note: '新手也可以來。',
+    slots: [{}, open, { ...hero, min_level: 200 }],
+  });
+  const filters = '/?' + new URLSearchParams({ target }).toString();
+  await visit(page, filters);
+  await enterFromPreview(page, '一起打王', isMobile);
+  await expect(inRoom(page)).toBeVisible();
+  await expect(page).toHaveURL('/parties/' + id);
+  await expect(page.getByText('看房中')).toBeVisible();
+  await expect(page.getByText('新手也可以來。')).toBeVisible();
+  const seats = page.getByRole('list', { name: '隊伍成員' }).getByRole('listitem');
+  await expect(seats.nth(2)).toContainText('沒有符合此條件的角色');
+  await verifyPage(page);
+
+  await page.getByRole('button', { name: '加入隊伍，第 2 席' }).click();
+  await expect(page.getByText('已入隊')).toBeVisible();
+  await expect(seats.nth(1)).toContainText('（你的角色）');
+  await expect(inRoom(page)).toBeFocused();
+  await verifyPage(page);
+
+  await page.getByRole('button', { name: '離開隊伍' }).click();
+  const dialog = page.getByRole('dialog', { name: '離開隊伍' });
+  await expect(dialog.getByText('確定要讓這個角色離開隊伍嗎？')).toBeVisible();
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '離開隊伍' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('看房中')).toBeVisible();
+
+  await page.getByRole('button', { name: '離開房間' }).click();
+  await expect(page).toHaveURL(filters);
+  await enterFromPreview(page, '一起打王', isMobile);
+  await expect(inRoom(page)).toBeVisible();
+  // 沒有重新整理，靠即時事件得知房間關閉。
+  await closeRoom(leader.request, id);
+  await expect(page.getByText('這間房已關閉或不再公開。')).toBeVisible({ timeout: 10_000 });
+  await expect(page).toHaveURL(filters);
+  await checkPolicy(page);
+});
+
+test('@party 密碼房輸入正確的密碼後才能進入', async ({ page, isMobile }) => {
+  const target = uniqueTarget();
+  const id = await openRoom(leader, target, {
+    title: '朋友優先',
+    requires_password: true,
+    password: 'maple',
+    slots: [{}, open],
+  });
+  // 還沒驗證時，直接開啟網址看不到成員。
+  await visit(page, '/parties/' + id);
+  await expect(page.getByText('這間房需要密碼才能進入。')).toBeVisible();
+  await verifyPage(page);
+
+  await visit(page, '/?' + new URLSearchParams({ target }).toString());
+  await enterFromPreview(page, '朋友優先', isMobile);
+  const dialog = page.getByRole('dialog', { name: '請輸入房間密碼' });
+  const password = dialog.getByLabel('房間密碼');
+  await password.fill('wrong');
+  await dialog.getByRole('button', { name: '確認' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('密碼錯誤，請再試一次。');
+  await expect(dialog.getByRole('button', { name: '確認' })).toBeDisabled();
+  await verifyPage(page);
+  await password.fill('maple');
+  await password.press('Enter');
+  await expect(inRoom(page)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('看房中')).toBeVisible();
+  await checkPolicy(page);
+});
+
+test('@party @realtime 需審核的房間送出申請，隊長同意後自動入隊', async ({ page }) => {
+  const id = await openRoom(leader, uniqueTarget(), {
+    title: '需要審核',
+    requires_approval: true,
+    slots: [{}, open],
+  });
+  await visit(page, '/parties/' + id);
+  await page.getByRole('button', { name: '加入申請，第 2 席' }).click();
+  await expect(page.getByText('申請已送出')).toBeVisible();
+  await expect(page.getByRole('button', { name: '待審核' })).toBeDisabled();
+  await verifyPage(page);
+
+  const applications = api + '/parties/' + id + '/applications';
+  const { items } = (await (await leader.request.get(applications)).json()) as {
+    items: { id: string }[];
+  };
+  const reviewed = await leader.request.patch(`${applications}/${items[0]?.id ?? ''}`, {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: { action: 'accept' } satisfies components['schemas']['PartyReviewRequest'],
+  });
+  expect(reviewed.ok(), await reviewed.text()).toBe(true);
+  await expect(page.getByText('已入隊')).toBeVisible({ timeout: 10_000 });
+  await checkPolicy(page);
+});
+
+test('@party 快速加入依篩選條件入席，沒有符合的房間時留在大廳', async ({ page }) => {
+  const target = uniqueTarget();
+  const filters = '/?' + new URLSearchParams({ target }).toString();
+  // 需審核的房間會出現在列表，但不能快速加入。
+  await openRoom(leader, target, {
+    title: '需要審核',
+    requires_approval: true,
+    slots: [{}, open],
+    scheduled_at: new Date(Date.now() + 4 * 3600_000).toISOString(),
+  });
+  await visit(page, filters);
+  await page.getByRole('button', { name: '快速加入' }).click();
+  await expect(page.getByText('目前沒有符合條件的開放房')).toBeVisible();
+  await verifyPage(page);
+
+  const id = await openRoom(leader, target, { title: '缺一就開', slots: [{}, open] });
+  await page.getByRole('button', { name: '快速加入' }).click();
+  await expect(page).toHaveURL('/parties/' + id);
+  await expect(page.getByText('已入隊')).toBeVisible();
+  await page.getByRole('button', { name: '回到大廳' }).click();
+  await expect(page).toHaveURL(filters);
   await checkPolicy(page);
 });

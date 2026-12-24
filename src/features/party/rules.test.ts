@@ -1,6 +1,15 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { isLevelText, isTarget, lobbyFilters, lobbySearch } from './rules';
+import {
+  fitsSlot,
+  isLevelText,
+  isPartyId,
+  isPassword,
+  isPasswordTooLong,
+  isTarget,
+  lobbyFilters,
+  lobbySearch,
+} from './rules';
 
 describe('等級', () => {
   it.each(['1', '156', '200'])('可以填 %s', (text) => {
@@ -82,5 +91,66 @@ describe('網址的篩選條件', () => {
       time_scope: 'now',
       status: 'RECRUITING',
     });
+  });
+});
+
+describe('席位條件', () => {
+  const WARRIOR = 100;
+  const PRIEST = 231;
+  const BISHOP = 232;
+  const ARCHER = 300;
+  type Condition = [jobs: number[], min: number | null, max: number | null];
+
+  it.each<[Condition, number, number, boolean]>([
+    [[[BISHOP], 140, 160], BISHOP, 150, true],
+    [[[BISHOP], 140, 160], BISHOP, 140, true],
+    [[[BISHOP], 140, 160], BISHOP, 160, true],
+    [[[BISHOP], 140, 160], BISHOP, 139, false],
+    [[[BISHOP], 140, 160], BISHOP, 161, false],
+    [[[BISHOP], 140, 160], WARRIOR, 150, false],
+    [[[BISHOP, WARRIOR], 140, 160], WARRIOR, 150, true],
+    [[[BISHOP, WARRIOR], 140, 160], ARCHER, 150, false],
+    [[[], 140, 160], WARRIOR, 150, true],
+    [[[], 140, 160], ARCHER, 139, false],
+    [[[BISHOP], 140, null], BISHOP, 200, true],
+    [[[BISHOP], 140, null], BISHOP, 139, false],
+    [[[BISHOP], null, 160], BISHOP, 1, true],
+    [[[BISHOP], null, 160], BISHOP, 161, false],
+    [[[BISHOP], 140, 160], PRIEST, 150, false],
+    [[[], null, null], 0, 1, true],
+  ])('條件 %j，職業 %i 等級 %i → %s', ([job_class_ids, min_level, max_level], job, level, fits) => {
+    expect(fitsSlot({ job_class_id: job, level }, { job_class_ids, min_level, max_level })).toBe(
+      fits,
+    );
+  });
+});
+
+describe('房間密碼', () => {
+  it.each([
+    ['20 個英數字', 'a1'.repeat(10)],
+    ['19 個英數字加 1 個 emoji', 'a'.repeat(19) + '\u{1F600}'],
+    ['只有空白', ' '],
+  ])('%s可以送出', (_, password) => {
+    expect(isPassword(password)).toBe(true);
+    expect(isPasswordTooLong(password)).toBe(false);
+  });
+
+  it('空字串不能送出，但不提示過長', () => {
+    expect(isPassword('')).toBe(false);
+    expect(isPasswordTooLong('')).toBe(false);
+  });
+
+  it('21 個英數字不能送出', () => {
+    expect(isPassword('a'.repeat(21))).toBe(false);
+    expect(isPasswordTooLong('a'.repeat(21))).toBe(true);
+  });
+});
+
+describe('網址中的房間編號', () => {
+  it('只接受 UUID', () => {
+    expect(isPartyId('01a23ecd-0000-7000-8000-000000000002')).toBe(true);
+    for (const id of ['', '1', '../me', '01a23ecd-0000-7000-8000-000000000002/x']) {
+      expect(isPartyId(id)).toBe(false);
+    }
   });
 });

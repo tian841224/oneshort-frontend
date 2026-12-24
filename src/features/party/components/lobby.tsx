@@ -1,23 +1,28 @@
-import { LayoutGrid, ListFilter, type LucideIcon, SlidersHorizontal, Users } from 'lucide-react';
-import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
+import { LayoutGrid, ListFilter, SlidersHorizontal, Users } from 'lucide-react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { errorMessage, isRetryable, retryDeadline, useRetrySeconds } from '../../../shared/api';
+import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
 import { SidePanel } from '../../../shared/ui/app-shell';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useIsDesktop } from '../../../shared/ui/use-desktop';
 import { catalogName, useJobClasses } from '../../catalog';
+import { useOwnCharacters } from '../../identity';
 import { lobbyCopy as copy, partyTypes, roomCopy } from '../copy';
 import { usePartyListEvents } from '../events';
 import { useHoverPreview } from '../hooks/use-hover-preview';
+import { usePartyEntry } from '../hooks/use-party-entry';
 import { useParties } from '../queries';
 import { hasConditions, type LobbyFilters } from '../rules';
 import type { Jobs } from '../vacancy';
+import { EntryDialogs } from './entry-dialogs';
 import { FilterDialog } from './filter-dialog';
+import { LobbyNotice } from './lobby-notice';
+import { headingStyle, Notice } from './notice';
 import { RoomList, RoomListSkeleton } from './room-list';
 import { RoomPreview } from './room-preview';
 
 const types = [undefined, 'BOSS', 'GROUP', 'TRAINING'] as const;
-const headingStyle = 'text-xl font-bold text-title lg:text-[26px] lg:leading-9 lg:font-normal';
 
 /** 標籤省略已由其他條件決定的項目：目標決定類型，職業或等級只會列出招募中的房間。 */
 function conditionLabels(filters: LobbyFilters, jobs: Jobs) {
@@ -40,22 +45,50 @@ interface LobbyProps {
   onBack: () => void;
   /** 開啟中的房間已不在列表。 */
   onGone: () => void;
+  onEntered: (partyId: string) => void;
+  /** 剛才所在的房間已關閉或隱藏。 */
+  roomClosed: boolean;
+  onNoticeEnd: () => void;
 }
 
-export function Lobby({ filters, onFilter, openedId, onOpen, onBack, onGone }: LobbyProps) {
+export function Lobby({
+  filters,
+  onFilter,
+  openedId,
+  onOpen,
+  onBack,
+  onGone,
+  onEntered,
+  roomClosed,
+  onNoticeEnd,
+}: LobbyProps) {
   usePartyListEvents();
   const desktop = useIsDesktop();
   const online = useOnline();
   const list = useParties(filters);
   const { data: jobs } = useJobClasses();
   const seconds = useRetrySeconds(retryDeadline(list.error, list.errorUpdatedAt));
-  const hover = useHoverPreview();
+  const own = useOwnCharacters();
+  const entry = usePartyEntry(onEntered);
+  // 送出期間與失敗後保留預覽，使用者才看得到結果。
+  const hover = useHoverPreview({
+    // 一次只送出一個操作，否則兩個結果會依序換頁。
+    busy: entry.active,
+    pinned: entry.failure?.partyId !== undefined,
+    onChange: entry.clearRoom,
+  });
   const [filtering, setFiltering] = useState(false);
 
   const rooms = list.data;
   const previewId = desktop ? hover.id : openedId;
   const previewed = rooms?.find(({ id }) => id === previewId);
   const gone = Boolean(previewId && rooms && !previewed);
+  const failed = entry.failure;
+  // 目前預覽的房間在預覽內說明原因，其他的顯示在列表上方。
+  const inPreview = failed?.partyId !== undefined && failed.partyId === previewed?.id;
+  const notice =
+    (inPreview ? undefined : failed?.text) ??
+    (roomClosed ? ERROR_MESSAGES.PARTY_NOT_FOUND : undefined);
   const collapse = useEffectEvent(() => {
     if (desktop) hover.hide();
     else onGone();
@@ -120,7 +153,24 @@ export function Lobby({ filters, onFilter, openedId, onOpen, onBack, onGone }: L
       <>
         <div className="flex h-8.5 items-center justify-between">
           <h2 className={headingStyle}>{copy.title}</h2>
-          {conditioned && <Button onClick={openFilter}>{copy.filterRooms}</Button>}
+          <div className="flex gap-2.5">
+            {rooms?.length !== 0 && (
+              <Button
+                variant="quick"
+                disabled={!online || entry.active || entry.seconds > 0}
+                onClick={() => {
+                  entry.quickJoin(filters);
+                }}
+              >
+                {entry.seconds
+                  ? copy.retryIn(entry.seconds)
+                  : entry.quickJoining
+                    ? copy.quickJoining
+                    : copy.quickJoin}
+              </Button>
+            )}
+            {conditioned && <Button onClick={openFilter}>{copy.filterRooms}</Button>}
+          </div>
         </div>
         <div className="mt-4.25 mb-1.75 flex items-center justify-between gap-2 lg:mt-6 lg:mb-3.75">
           {conditioned ? (
@@ -192,11 +242,14 @@ export function Lobby({ filters, onFilter, openedId, onOpen, onBack, onGone }: L
           <RoomList
             key={String(desktop)}
             rooms={rooms}
-            jobs={jobs}
             desktop={desktop}
             selectedId={previewId}
             preview={hover}
-            onOpen={desktop ? hover.show : onOpen}
+            onOpen={(id, card) => {
+              if (!desktop) onOpen(id);
+              else if (card) hover.enter(id, card);
+              else hover.show(id);
+            }}
             hasMore={list.hasNextPage}
             canLoadMore={list.hasNextPage && !list.isFetching && !list.isError}
             onLoadMore={() => void list.fetchNextPage()}
@@ -217,10 +270,24 @@ export function Lobby({ filters, onFilter, openedId, onOpen, onBack, onGone }: L
     );
   }
 
-  const close = desktop ? hover.hide : onBack;
+  function close() {
+    if (desktop) hover.close();
+    else {
+      entry.clearRoom();
+      onBack();
+    }
+  }
   return (
-    <>
+    <div className="relative">
       {content()}
+      <LobbyNotice
+        text={notice}
+        onEnd={() => {
+          entry.clear();
+          if (roomClosed) onNoticeEnd();
+        }}
+      />
+      <EntryDialogs entry={entry} />
       {filtering && (
         <FilterDialog
           filters={filters}
@@ -238,7 +305,19 @@ export function Lobby({ filters, onFilter, openedId, onOpen, onBack, onGone }: L
           <RoomPreview
             room={previewed}
             jobs={jobs}
+            characters={own?.filter(({ is_active }) => is_active) ?? []}
             desktop={desktop}
+            entered={desktop ? hover.entered : undefined}
+            sending={entry.busyId === previewed.id}
+            seconds={entry.seconds}
+            disabled={!online || entry.active || entry.seconds > 0}
+            error={failed?.partyId === previewed.id ? failed.text : undefined}
+            onEnter={() => {
+              entry.enter(previewed.id);
+            }}
+            onJoin={(slotOrder) => {
+              entry.joinAt(previewed.id, slotOrder);
+            }}
             onClose={close}
             {...(desktop && {
               onPointerEnter: hover.keep,
@@ -249,39 +328,11 @@ export function Lobby({ filters, onFilter, openedId, onOpen, onBack, onGone }: L
           />
         </SidePanel>
       )}
-    </>
+    </div>
   );
 }
 
 function typeLabel(type: LobbyFilters['type'], desktop: boolean) {
   if (!type) return copy.allTypes;
   return type === 'GROUP' && !desktop ? copy.shortGroup : partyTypes[type];
-}
-
-function Notice({
-  title,
-  subtitle,
-  icon: Icon,
-  text,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  icon: LucideIcon;
-  text: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <h2 className={headingStyle}>{title}</h2>
-      <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere] lg:text-lg">{subtitle}</p>
-      <div className="mt-15 flex min-h-104 flex-col items-center gap-8 rounded-lg bg-surface px-3.5 pt-12 pb-10.5 text-center lg:mt-21">
-        <span className="grid size-17.5 place-items-center rounded-xl bg-selected text-accent">
-          <Icon size={36} aria-hidden="true" />
-        </span>
-        <div className="font-bold text-title lg:text-xl lg:font-normal">{text}</div>
-        <div className="mt-auto grid w-full max-w-154 grid-cols-2 gap-3">{children}</div>
-      </div>
-    </>
-  );
 }

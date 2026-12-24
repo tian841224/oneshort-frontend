@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import {
   ApiError,
   canRead,
@@ -15,9 +15,12 @@ import {
   keepsIdempotencyKey,
   notifySessionChanged,
   onSessionEvent,
+  rememberLimit,
   retryDeadline,
   type SessionListener,
   useIdempotencyKey,
+  useRetryAt,
+  useSecretMutation,
 } from '../../shared/api';
 import {
   completeDiscordLogin,
@@ -37,6 +40,7 @@ import {
   updatePin,
   upgradeWithDiscord,
 } from './api';
+import { otherRoles } from './rules';
 
 type Me = Awaited<ReturnType<typeof getMe>>;
 type Role = Awaited<ReturnType<typeof getCharacters>>[number];
@@ -93,16 +97,6 @@ export function useReadMeState() {
   return () => getMeState(client);
 }
 
-function rememberLimit(client: QueryClient, queryKey: readonly string[], error: unknown) {
-  const deadline = retryDeadline(error, Date.now());
-  if (deadline) client.setQueryData<number>(queryKey, (at = 0) => Math.max(at, deadline));
-}
-
-function useRetryAt(queryKey: readonly string[]) {
-  const { data = 0 } = useQuery<number>({ queryKey, queryFn: skipToken, gcTime: Infinity });
-  return data;
-}
-
 export function useCreateGuest() {
   const client = useQueryClient();
   return useMutation({
@@ -124,34 +118,6 @@ export function useGuestWriteState() {
   const retryAt = useRetryAt(identityKeys.guestRetryAt());
   const pending = useIsMutating({ mutationKey: identityKeys.createGuest() });
   return { retryAt, pending: pending > 0 };
-}
-
-/** PIN、授權碼與角色代碼不放進 mutation variables。離線時直接失敗，不等到重連後才送出。 */
-function useSecretMutation<Body, Result>(
-  send: (body: Body) => Promise<Result>,
-  mutationKey?: readonly string[],
-) {
-  const draft = useRef<Body | null>(null);
-  const { mutateAsync, reset } = useMutation({
-    ...(mutationKey && { mutationKey }),
-    gcTime: 0,
-    networkMode: 'always',
-    mutationFn: () => {
-      const body = draft.current;
-      draft.current = null;
-      if (!body) throw new Error('缺少要送出的資料');
-      return send(body);
-    },
-  });
-  return async (body: Body) => {
-    draft.current = body;
-    try {
-      return await mutateAsync();
-    } finally {
-      draft.current = null;
-      reset();
-    }
-  };
 }
 
 export function useDiscordAuthorize(intent: Parameters<typeof getDiscordAuthorizeUrl>[0]) {
@@ -301,14 +267,14 @@ function confirmedMember(client: QueryClient, account: string) {
   if (ready && data?.account.kind === 'MEMBER' && data.account.id === account) return data;
 }
 
-function pendingIdentityRead(client: QueryClient) {
-  // 全站重新整理可能在選好要更新的清單後才開始重讀身分。只等這次查詢，失敗由身分流程處理。
-  const query = client.getQueryCache().find({
-    queryKey: identityKeys.me(),
-    exact: true,
-    fetchStatus: 'fetching',
-  });
-  return query?.promise?.catch(() => undefined);
+/** 等到身分沒有進行中的重讀，不論成敗。失敗由身分流程處理。 */
+export async function pendingIdentityRead(client: QueryClient) {
+  // 全站重新整理可能在選好要更新的清單後才開始重讀身分。重讀也可能暫停，或被新的重讀取代。
+  for (;;) {
+    const query = client.getQueryCache().find({ queryKey: identityKeys.me(), exact: true });
+    if (!query || query.state.fetchStatus === 'idle') return;
+    await query.promise?.catch(() => undefined);
+  }
 }
 
 function ensureCharacterOwner(client: QueryClient, account: string, signal: AbortSignal) {
@@ -339,6 +305,27 @@ export function useCharacters(account: string) {
     // 回到前景或恢復連線時，會員身分和清單都可能自動重讀。先等身分確認，避免誤報清單錯誤。
     enabled: (query) => canRead(query) && Boolean(confirmedMember(client, account)),
   });
+}
+
+export type OwnCharacter = Pick<Role, 'id' | 'name' | 'job_class_id' | 'level' | 'is_active'>;
+
+/**
+ * 本人的角色，目前角色在最前面。會員的清單還沒讀到時為 undefined，讀取失敗時只有目前角色。
+ */
+export function useOwnCharacters(): OwnCharacter[] | undefined {
+  const { data: me, isFetching } = useMe();
+  const member = me?.account.kind === 'MEMBER';
+  const list = useQuery({
+    ...characterOptions(member ? me.account.id : ''),
+    // 身分重讀完才讀清單，避免誤報清單錯誤。
+    enabled: (query) => member && !isFetching && canRead(query),
+  });
+  if (!me) return me === null ? [] : undefined;
+  // 失敗後重讀時 isPending 會再次成立，改看是否讀過，避免結果反覆出現又消失。
+  if (member && !list.isFetched) return undefined;
+  const current = me.character && { ...me.character, is_active: true };
+  const others = otherRoles(member ? (list.data ?? []) : [], current?.id);
+  return current ? [current, ...others] : others;
 }
 
 /** 沒收到結果、鍵值衝突或前一次還在處理時，寫入可能已經生效。 */

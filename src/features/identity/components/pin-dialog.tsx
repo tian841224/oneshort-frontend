@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { identityCopy, pinCopy as copy } from '../copy';
 import { usePinForm } from '../hooks/use-pin-form';
-import { FormDialog } from './form-dialog';
+import { FormDialog } from '../../../shared/ui/form-dialog';
 import { AccountField, PinField } from './profile-fields';
 
 /** 第一次設定登入帳號和 PIN，或變更既有的 PIN。 */

@@ -1,6 +1,8 @@
 import * as v from 'valibot';
+import type { components } from '../../contract/openapi.gen';
 
 const MAX_TARGET_LENGTH = 64;
+const MAX_PASSWORD_LENGTH = 20;
 
 function isLevel(level: number) {
   return Number.isInteger(level) && level >= 1 && level <= 200;
@@ -14,6 +16,35 @@ export function isLevelText(text: string) {
 /** 字數依後端規則以 Unicode 碼位計算，前後空白不計。只有空白代表不篩選，也算有效。 */
 export function isTarget(target: string) {
   return Array.from(target.trim()).length <= MAX_TARGET_LENGTH && !target.includes('\0');
+}
+
+type Slot = components['schemas']['PartySlotResponse'];
+type Character = components['schemas']['PartyMemberCharacterResponse'];
+
+/** 角色是否符合席位條件。職業只比對編號，不看轉職線。等級含上下限，null 表示不限。 */
+export function fitsSlot(
+  { job_class_id, level }: Pick<Character, 'job_class_id' | 'level'>,
+  { job_class_ids, min_level, max_level }: Pick<Slot, 'job_class_ids' | 'min_level' | 'max_level'>,
+) {
+  return (
+    (!job_class_ids.length || job_class_ids.includes(job_class_id)) &&
+    level >= (min_level ?? 0) &&
+    level <= (max_level ?? Infinity)
+  );
+}
+
+/** 房間密碼以 Unicode 碼位計算字數，前後空白也算。 */
+export function isPasswordTooLong(password: string) {
+  return Array.from(password).length > MAX_PASSWORD_LENGTH;
+}
+
+export function isPassword(password: string) {
+  return password !== '' && !isPasswordTooLong(password);
+}
+
+/** 網址中的房間編號。格式不符時不送給後端。 */
+export function isPartyId(id: string) {
+  return v.is(v.pipe(v.string(), v.uuid()), id);
 }
 
 /** 無效值改為 undefined。鍵必須留在結果中，否則路由會把網址的原始值併回來。 */

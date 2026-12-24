@@ -63,6 +63,9 @@ function answer(me: Me): Login {
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
   sessionStorage.clear();
+  server.use(
+    http.get(base + '/me/characters', () => HttpResponse.json({ items: [], next_cursor: null })),
+  );
 });
 afterEach(() => {
   vi.restoreAllMocks();

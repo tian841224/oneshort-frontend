@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ApiError, NetworkError } from './errors';
 
 /**
@@ -35,4 +35,29 @@ export function useIdempotencyKey() {
     }
   }, []);
   return { key, settle };
+}
+
+/**
+ * 同一個元件可以送出多種操作時，以 intent 分辨是不是同一次意圖，內容不同就用不同的字串。
+ * 只有緊接著重送同一個操作才沿用鍵，期間做過其他操作後，沿用只會得到第一次的結果。
+ */
+export function useIntentKey() {
+  const last = useRef<{ intent: string; key: string } | null>(null);
+  return async <Result>(intent: string, send: (key: string) => Promise<Result>) => {
+    const key = last.current?.intent === intent ? last.current.key : crypto.randomUUID();
+    const sent = { intent, key };
+    last.current = sent;
+    function forget() {
+      // 等待期間可能已經送出其他操作，只清除自己的紀錄。
+      if (last.current === sent) last.current = null;
+    }
+    try {
+      const result = await send(key);
+      forget();
+      return result;
+    } catch (error) {
+      if (!keepsIdempotencyKey(error)) forget();
+      throw error;
+    }
+  };
 }

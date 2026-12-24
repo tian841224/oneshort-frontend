@@ -35,6 +35,9 @@
   --tab-text: var(--primary);
   --tab-selected: #473222;
   --dialog-border: #52605f;
+  --quick: #296242;
+  --open-slot: #22332c;
+  --notice-box: #443623;
 }
 
 :root[data-theme='night'] {

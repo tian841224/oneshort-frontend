@@ -57,7 +57,7 @@ none
 **機密與個資**
 
 - `VITE_*` 會被打包進瀏覽器程式，只放公開網址；任何 token、金鑰都不進前端程式或 Vercel 環境變數。
-- 不把 session、PIN、密碼或 Discord 授權碼寫入 `localStorage`、`sessionStorage`、頁面網址或日誌。Discord 回呼頁讀完 `code`、`state` 後立刻以 `history.replaceState` 清掉網址參數。
+- 不把 session、PIN、密碼或 Discord 授權碼寫入 `localStorage`、`sessionStorage`、頁面網址或日誌。Discord 回呼頁讀完 `code`、`state` 後立刻以 `history.replaceState` 清掉網址參數。前往 Discord 前，`sessionStorage` 只記錄站內返回路徑，以及這次授權是登入還是綁定。
 - 登入帳號 `account_name` 只用於認證及本人設定。狀態查詢只傳登入帳號並停用快取，不帶 PIN。公開角色資訊只讀遊戲角色代碼 `player_code`，缺碼時只顯示名稱，不可拿登入帳號補值。
 - 跨分頁同步 session 的 `BroadcastChannel` 只傳「session 已變更」的訊號，不傳 token、帳號資料或任何個資；收到的訊息只用來發出 session 的 `changed` 事件（讓 `/me` 失效並重建 WebSocket）。
 - 隊伍密碼、PIN 等輸入欄位使用 `type="password"` 與 `autocomplete` 屬性，不在錯誤訊息或通知中回顯。

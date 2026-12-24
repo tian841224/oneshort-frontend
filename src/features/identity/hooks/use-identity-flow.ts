@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
 import { errorMessage, notifySessionChanged } from '../../../shared/api';
 import { useOnline } from '../../../shared/ui/connectivity';
+import { identityCopy, linkCopy } from '../copy';
 import {
   retryDeadline,
   useMe,
@@ -39,10 +40,17 @@ interface Prompt {
   resume?: Resume | undefined;
   intent?: QuickIntent;
   returnTo?: string | undefined;
+  /** 失敗原因。 */
   notice?: string | undefined;
+  /** 開啟登入的原因，不是錯誤。 */
+  hint?: string | undefined;
+  /** 重新登入時帶入的登入帳號。 */
+  accountName?: string | undefined;
+  /** 不開登入表單、只顯示說明時的標題。 */
+  title?: string | undefined;
   /** 核對後確認是訪客時仍開啟登入，不當成已有可用的身分。 */
   allowGuest?: boolean;
-  /** 已是會員時不開登入表單，只顯示 notice。 */
+  /** 已是會員時不開登入表單，只顯示 notice 或 hint。 */
   notifyMember?: boolean;
   createdCharacter?: boolean;
   guest?: ReturnType<typeof guestProfile>;
@@ -90,14 +98,37 @@ export function useIdentityFlow() {
   // 初次查詢期間取得的入口可能很晚才呼叫。遇到身分通知或實際換人時，這批入口就失效。
   const firstActor = useRef<Actor | null | 'changed' | undefined>(me.data && identify(me.data));
   const [beforeReset, remember] = useState<Actor | null>();
+  const [menuRequested, requestMenu] = useState(false);
   const setPrompt = useCallback((next: Prompt | null) => {
     active.current = next;
     writing.current = null;
     renderPrompt(next);
   }, []);
+  /** 身分尚未確認時先核對，確認不是會員後才開啟登入。 */
+  function openLogin(
+    options: Pick<
+      Prompt,
+      'source' | 'returnTo' | 'notice' | 'hint' | 'accountName' | 'title' | 'notifyMember'
+    >,
+  ) {
+    if (active.current) return;
+    const { data, ready } = readMeState();
+    const next: Prompt = { ...options, entry: 'quick', allowGuest: true, step: 'checking' };
+    if (!ready || data === undefined) setPrompt(next);
+    else if (data?.account.kind !== 'MEMBER')
+      setPrompt({ ...next, step: 'quick', ...(data && { guest: guestProfile(data) }) });
+    else if (options.notifyMember) setPrompt({ ...next, step: 'rejected' });
+  }
   useSessionSync(
     (reason) => {
+      if (reason === 'member-required') {
+        // 後端已不當成會員，快取的身分是舊的，要重讀後才能判斷。
+        if (me.data?.account.kind === 'MEMBER') void me.refetch();
+        openLogin({ source: null, hint: identityCopy.memberRequired });
+        return;
+      }
       firstActor.current = 'changed';
+      requestMenu(false);
       // null 是確認未登入。連續重讀尚無結果時沿用第一筆識別值。
       if (me.data !== undefined) remember(me.data && identify(me.data));
       const pending = active.current;
@@ -105,7 +136,7 @@ export function useIdentityFlow() {
         // 第一輪通知已清掉寫入前的查詢。此後的核對失敗不能被下一輪通知略過。
         setPrompt({ ...pending, step: confirmationStep() });
       } else if (!pending && reason === 'expired') {
-        setPrompt({ step: 'checking', entry: 'quick', source: null });
+        setPrompt({ step: 'checking', entry: 'quick', source: null, hint: identityCopy.expired });
       } else if (pending?.step === 'checking' && pending.resume && pending.expected === undefined) {
         // 第一次查詢完成前已收到身分變更，沒有原身分可供核對。
         setPrompt({ step: 'changed', entry: pending.entry, source: pending.source });
@@ -266,7 +297,7 @@ export function useIdentityFlow() {
         }
       }
       // 第一個角色由後端設為目前角色和主角色。重讀核對即可，不另送切換請求。
-      if (character) refreshCharacters(member.account.id);
+      if (character) refreshCharacters();
     };
   }
 
@@ -319,6 +350,9 @@ export function useIdentityFlow() {
     intent: prompt?.intent ?? 'login',
     returnTo: prompt?.returnTo,
     notice: prompt?.notice,
+    hint: prompt?.hint,
+    accountName: prompt?.accountName,
+    title: prompt?.title,
     sourceConfirmed,
     confirmingMember: prompt?.expected?.account.kind === 'MEMBER',
     request,
@@ -334,15 +368,18 @@ export function useIdentityFlow() {
         });
       });
     },
-    /** 供登入頁使用。身分尚未確認時先核對，確認不是會員後才開啟登入。 */
-    openLogin: (options: Pick<Prompt, 'source' | 'returnTo' | 'notice' | 'notifyMember'>) => {
-      if (active.current) return;
-      const { data, ready } = readMeState();
-      const next: Prompt = { ...options, entry: 'quick', allowGuest: true, step: 'checking' };
-      if (!ready || data === undefined) setPrompt(next);
-      else if (data?.account.kind !== 'MEMBER')
-        setPrompt({ ...next, step: 'quick', ...(data && { guest: guestProfile(data) }) });
-      else if (options.notifyMember) setPrompt({ ...next, step: 'rejected' });
+    openLogin,
+    /** 綁定完成後要在會員選單顯示結果。這時選單可能還沒出現，不能直接展開。 */
+    menuRequested,
+    menuClosed: () => {
+      requestMenu(false);
+    },
+    completeLink: () => {
+      requestMenu(true);
+    },
+    /** 說明無法綁定或解除 Discord 的原因。帳號遭封禁時已被登出，說明仍須保留在畫面上。 */
+    rejectLink: (notice: string, title = linkCopy.failedTitle) => {
+      setPrompt({ step: 'rejected', entry: 'quick', source: null, title, notice });
     },
     /** 登入已由其他頁面完成。重讀身分核對後才結束，新會員接著建立角色。 */
     completeLogin: (actor: Actor) => {

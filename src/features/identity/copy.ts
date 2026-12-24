@@ -25,7 +25,6 @@ export const identityCopy = {
   myRole: '我的角色',
   editRole: '編輯角色',
   addRole: '新增角色',
-  switchRole: '切換',
   joinMember: '註冊會員',
   save: '儲存',
   saving: '儲存中…',
@@ -49,10 +48,70 @@ export const identityCopy = {
   retry: '重試',
   checking: '確認身分',
   reading: '正在確認目前身分…',
+  expired: '登入狀態已過期，請重新登入。',
+  memberRequired: '這個功能需要會員身分，請登入或註冊。',
   unconfirmed: '尚未確認訪客身分，請重試。',
   unconfirmedMember: '尚未確認會員身分，請重試。',
   changed: '身分已變更',
   changedHint: '請返回原畫面，確認目前的身分後再操作。',
+};
+
+export const roleCopy = {
+  edit: '編輯',
+  add: '新增',
+  adding: '新增中…',
+  switch: '切換',
+  switching: '切換中…',
+  switchFailed: '切換失敗，請再試一次。',
+  enable: '啟用',
+  enabling: '啟用中…',
+  enableFailed: '啟用失敗，請再試一次。',
+  enableRole: '啟用角色',
+  code: '補上角色代碼',
+  deactivate: '停用角色',
+  deactivating: '停用中…',
+  deactivateTitle: (name: string) => `停用${name}？`,
+  primaryElsewhere: '這是主角色。要停用或刪除，請先切換到這個角色，再切換到其他角色。',
+  deactivateLast: '這是最後一個啟用中的角色，停用後會離開所有私訊。',
+  deactivateHint: '之後重新啟用，也無法和原本的對象繼續私訊。',
+  remove: '刪除角色',
+  removing: '刪除中…',
+  removeTitle: (name: string) => `刪除${name}？`,
+  removeLast: '這是最後一個啟用中的角色，刪除後會離開所有私訊。',
+  removeHint: (code: string | null) =>
+    code ? `刪除後無法復原，角色代碼 ${code} 也會開放給其他人使用。` : '刪除後無法復原。',
+};
+
+export const pinCopy = {
+  account: '設定登入帳號',
+  change: '變更 PIN',
+  submit: '變更',
+  changing: '變更中…',
+  current: '目前的 PIN',
+  currentPlaceholder: '輸入目前的 PIN',
+  currentInvalid: '目前的 PIN 有誤，請重新輸入。',
+  next: '新的 PIN',
+  nextPlaceholder: '輸入新的 PIN',
+  hint: '變更後，所有裝置都要用新的 PIN 重新登入。',
+  changed: 'PIN 已變更，請用新的 PIN 登入。',
+  alreadySet: '先前已設定登入帳號和 PIN。要更換 PIN，請從選單選「變更 PIN」。',
+  unconfirmedTitle: '無法確認 PIN',
+  unconfirmed: '無法確認 PIN 是否已變更。請先試新的 PIN，不行再用原本的 PIN。',
+};
+
+export const linkCopy = {
+  linked: '已綁定',
+  completing: '正在完成 Discord 綁定…',
+  openFailed: '無法前往 Discord，請再試一次。',
+  failedTitle: '無法綁定 Discord',
+  unconfirmedTitle: '無法確認綁定結果',
+  unconfirmed: '無法確認 Discord 是否已綁定，請從選單查看。',
+  unlinkTitle: '解除 Discord 綁定？',
+  unlinkHint: (account: string) => `解除後，請用登入帳號 ${account} 和 PIN 登入。`,
+  unlink: '解除綁定',
+  unlinking: '解除中…',
+  unlinkFailedTitle: '無法解除 Discord 綁定',
+  onlyDiscord: 'Discord 是目前唯一的登入方式，請先設定登入帳號和 PIN。',
 };
 
 export const discordCopy = {

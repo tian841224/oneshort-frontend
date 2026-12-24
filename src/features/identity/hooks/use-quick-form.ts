@@ -63,7 +63,7 @@ export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
     formState: { errors },
   } = useForm<Credentials>({
     mode: 'onChange',
-    defaultValues: { account_name: '', pin: '' },
+    defaultValues: { account_name: flow.accountName ?? '', pin: '' },
   });
   const values = useWatch({ control });
   const available = online && flow.me.isSuccess && flow.me.fetchStatus === 'idle' && !busy;

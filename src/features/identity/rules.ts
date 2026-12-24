@@ -1,6 +1,7 @@
 import type { components } from '../../contract/openapi.gen';
 
 type Guest = components['schemas']['IdentityCreateGuestRequest'];
+type Role = components['schemas']['IdentityCharacterResponse'];
 
 export function loginAccount(raw: string) {
   const account = raw.trim();
@@ -30,6 +31,21 @@ export function isGuestJob(
 
 export function isGuestLevel(level: Guest['level']) {
   return Number.isInteger(level) && level >= 1 && level <= 200;
+}
+
+/** 後端的角色清單仍包含已刪除的角色，這些角色停用且沒有代碼。 */
+export function isDeletedRole(role: Pick<Role, 'is_active' | 'player_code'>) {
+  return !role.is_active && !role.player_code;
+}
+
+/** 目前角色以外可以操作的角色，啟用中的在前。 */
+export function otherRoles(roles: readonly Role[], current: string | undefined) {
+  const others = roles.filter((role) => role.id !== current && !isDeletedRole(role));
+  return [...others.filter((role) => role.is_active), ...others.filter((role) => !role.is_active)];
+}
+
+export function hasOtherActive(roles: readonly Role[], id: string) {
+  return roles.some((role) => role.is_active && role.id !== id);
 }
 
 /** 登入後的返回位置只接受站內路徑，其他值回首頁。登入相關頁面也不接受，避免登入後又回到登入頁。 */

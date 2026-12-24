@@ -3,7 +3,7 @@ import type { paths } from '../../contract/openapi.gen';
 import { NetworkError, toApiError } from './errors';
 import type { SessionEmitter } from './session-events';
 
-type SessionMode = 'none' | 'background';
+type SessionMode = 'none' | 'background' | 'user';
 
 // 單一請求的 session 處理方式，以 openapi-fetch 每個請求的 id 對應；請求結束就移除。
 const sessionModes = new Map<string, SessionMode>();
@@ -20,6 +20,8 @@ function sessionModeMiddleware(mode: SessionMode): Middleware {
 export const withoutSessionEvents = sessionModeMiddleware('none');
 /** 不是使用者直接觸發的寫入：401 時只讓身分重讀，不開登入對話框。 */
 export const asBackgroundWrite = sessionModeMiddleware('background');
+/** 由使用者直接觸發的 GET：401 時和寫入一樣開啟登入對話框。 */
+export const asUserAction = sessionModeMiddleware('user');
 
 function takeSessionMode(id: string): SessionMode | undefined {
   const mode = sessionModes.get(id);
@@ -38,9 +40,11 @@ function responseMiddleware(emitSession: SessionEmitter): Middleware {
         return undefined;
       }
       const error = await toApiError(response);
+      const byUser = mode ? mode === 'user' : request.method !== 'GET';
       if (error.status === 401 && error.code === 'ACCESS_SESSION_REQUIRED' && mode !== 'none') {
-        const userWrite = request.method !== 'GET' && mode !== 'background';
-        emitSession(userWrite ? 'expired' : 'changed');
+        emitSession(byUser ? 'expired' : 'changed');
+      } else if (error.status === 403 && error.code === 'ACCESS_MEMBER_REQUIRED' && byUser) {
+        emitSession('member-required');
       }
       throw error;
     },

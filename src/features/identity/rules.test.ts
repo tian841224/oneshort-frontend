@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { guest } from './fixtures';
 import {
+  hasOtherActive,
   isDiscordUrl,
   isGuestJob,
   isGuestLevel,
   isGuestName,
   isPin,
   loginAccount,
+  otherRoles,
   playerCode,
   returnPath,
 } from './rules';
@@ -88,6 +91,52 @@ describe('建立訪客的欄位', () => {
     [201, false],
   ] as const)('等級只接受 1 至 200 的整數：%s', (level, valid) => {
     expect(isGuestLevel(level)).toBe(valid);
+  });
+});
+
+describe('會員的其他角色', () => {
+  const role = (id: string, is_active: boolean, player_code: string | null = 'AB123456') => ({
+    ...guest.character,
+    id,
+    is_active,
+    player_code,
+    is_primary: false,
+    created_at: '2026-12-20T00:00:00Z',
+  });
+
+  it('排除目前角色與已刪除的角色，啟用中的在前，其餘維持原順序', () => {
+    const roles = [
+      role('停用', false),
+      role('目前', true),
+      role('啟用', true),
+      role('已刪除', false, null),
+      role('缺代碼', true, null),
+      role('停用二', false),
+    ];
+    expect(otherRoles(roles, '目前').map(({ id }) => id)).toEqual([
+      '啟用',
+      '缺代碼',
+      '停用',
+      '停用二',
+    ]);
+    expect(otherRoles(roles, undefined).map(({ id }) => id)).toEqual([
+      '目前',
+      '啟用',
+      '缺代碼',
+      '停用',
+      '停用二',
+    ]);
+  });
+
+  it('已知限制：停用且沒有代碼但未刪除的角色無法與已刪除的角色區分，暫時一併隱藏', () => {
+    const roles = [role('目前', true), role('停用缺代碼', false, null)];
+    expect(otherRoles(roles, '目前')).toEqual([]);
+  });
+
+  it('只有其他角色仍啟用時，停用這個角色才不會影響私訊', () => {
+    const roles = [role('甲', true), role('乙', false)];
+    expect(hasOtherActive(roles, '甲')).toBe(false);
+    expect(hasOtherActive(roles, '乙')).toBe(true);
   });
 });
 

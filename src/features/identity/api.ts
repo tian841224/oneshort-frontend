@@ -3,6 +3,7 @@ import {
   api,
   ApiError,
   asBackgroundWrite,
+  asUserAction,
   NetworkError,
   withoutSessionEvents,
 } from '../../shared/api';
@@ -46,10 +47,11 @@ export async function quickLogin(body: components['schemas']['IdentityQuickLogin
   return data;
 }
 
-export async function getDiscordAuthorizeUrl() {
+export async function getDiscordAuthorizeUrl(intent: 'login' | 'link') {
   const { data } = await api.GET('/auth/discord/authorize', {
-    params: { query: { intent: 'login' } },
+    params: { query: { intent } },
     cache: 'no-store',
+    middleware: [asUserAction],
   });
   if (!data) throw new Error('Discord 授權缺少回應內容');
   return data.authorize_url;
@@ -72,6 +74,24 @@ export async function upgradeWithDiscord(
   return data;
 }
 
+export async function linkDiscord(
+  body: components['schemas']['IdentityLinkDiscordRequest'],
+  key: string,
+) {
+  const { data } = await api.POST('/me/identities/discord', {
+    params: { header: { 'Idempotency-Key': key } },
+    body,
+  });
+  if (!data) throw new Error('綁定 Discord 缺少回應內容');
+  return data.login_methods;
+}
+
+export async function unlinkDiscord(key: string) {
+  await api.DELETE('/me/identities/discord', {
+    params: { header: { 'Idempotency-Key': key } },
+  });
+}
+
 export async function logout() {
   try {
     // 身分已失效等於已登出，只重讀身分，不要求重新登入。
@@ -79,6 +99,10 @@ export async function logout() {
   } catch (error) {
     if (!isSignedOut(error)) throw error;
   }
+}
+
+export async function updatePin(body: components['schemas']['IdentityUpdatePINRequest']) {
+  await api.PUT('/me/pin', { body });
 }
 
 export async function getCharacters(signal: AbortSignal) {
@@ -98,6 +122,21 @@ export async function updateCharacter(
   });
   if (!data) throw new Error('編輯角色缺少回應內容');
   return data;
+}
+
+export async function deleteCharacter(id: string, key: string) {
+  await api.DELETE('/me/characters/{characterId}', {
+    params: { path: { characterId: id }, header: { 'Idempotency-Key': key } },
+  });
+}
+
+export async function switchCharacter(id: string, key: string) {
+  const { data } = await api.PATCH('/me/session', {
+    params: { header: { 'Idempotency-Key': key } },
+    body: { current_character_id: id },
+  });
+  if (!data) throw new Error('切換角色缺少回應內容');
+  return data.character;
 }
 
 export async function createCharacter(

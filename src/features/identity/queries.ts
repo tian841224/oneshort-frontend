@@ -22,17 +22,23 @@ import {
   completeDiscordLogin,
   createCharacter,
   createGuest,
+  deleteCharacter,
   getCharacters,
   getDiscordAuthorizeUrl,
   getMe,
   getQuickStatus,
+  linkDiscord,
   logout,
   quickLogin,
+  switchCharacter,
+  unlinkDiscord,
   updateCharacter,
+  updatePin,
   upgradeWithDiscord,
 } from './api';
 
 type Me = Awaited<ReturnType<typeof getMe>>;
+type Role = Awaited<ReturnType<typeof getCharacters>>[number];
 
 const identityKeys = {
   me: () => ['identity', 'me'] as const,
@@ -157,12 +163,12 @@ function useSecretMutation<Body, Result>(
   };
 }
 
-export function useDiscordAuthorize() {
+export function useDiscordAuthorize(intent: Parameters<typeof getDiscordAuthorizeUrl>[0]) {
   const client = useQueryClient();
   const retryAt = useRetryAt(identityKeys.discordRetryAt());
   const { mutateAsync } = useMutation({
     networkMode: 'always',
-    mutationFn: getDiscordAuthorizeUrl,
+    mutationFn: () => getDiscordAuthorizeUrl(intent),
     onError: (error) => {
       rememberLimit(client, identityKeys.discordRetryAt(), error);
     },
@@ -170,10 +176,11 @@ export function useDiscordAuthorize() {
   return { authorize: () => mutateAsync(), retryAt };
 }
 
-export function useDiscordCallback() {
+/** Discord 的各種請求共用同一個限流倒數。 */
+function useDiscordExchange<Body, Result>(exchange: (body: Body) => Promise<Result>) {
   const client = useQueryClient();
-  const send = useSecretMutation(completeDiscordLogin);
-  return async (body: Parameters<typeof completeDiscordLogin>[0]) => {
+  const send = useSecretMutation(exchange);
+  return async (body: Body) => {
     try {
       return await send(body);
     } catch (error) {
@@ -183,19 +190,70 @@ export function useDiscordCallback() {
   };
 }
 
+export function useDiscordCallback() {
+  return useDiscordExchange(completeDiscordLogin);
+}
+
 export function useDiscordUpgrade() {
-  const client = useQueryClient();
   const retryAt = useRetryAt(identityKeys.discordRetryAt());
-  const send = useSecretMutation(upgradeWithDiscord);
-  const upgrade = async (body: Parameters<typeof upgradeWithDiscord>[0]) => {
+  return { upgrade: useDiscordExchange(upgradeWithDiscord), retryAt };
+}
+
+/** 後端拒絕綁定或解除時，已登出遭封禁的帳號，但回應不會通知身分變更。 */
+function notifyBanned(error: unknown) {
+  if (error instanceof ApiError && error.code === 'IDENTITY_ACCOUNT_BANNED') notifySessionChanged();
+}
+
+export function useLinkDiscord() {
+  const client = useQueryClient();
+  // 授權碼只能用一次，每次授權都是新的操作，不沿用冪等鍵。
+  const send = useDiscordExchange((body: Parameters<typeof linkDiscord>[0]) =>
+    linkDiscord(body, crypto.randomUUID()),
+  );
+  return async (body: Parameters<typeof linkDiscord>[0]) => {
     try {
-      return await send(body);
+      const login_methods = await send(body);
+      saveMe(client, (me) => ({ ...me, login_methods }));
     } catch (error) {
-      rememberLimit(client, identityKeys.discordRetryAt(), error);
+      notifyBanned(error);
+      // 可能已經綁定。重讀後由選單顯示實際狀態。
+      if (isUncertain(error)) void client.invalidateQueries({ queryKey: identityKeys.me() });
       throw error;
     }
   };
-  return { upgrade, retryAt };
+}
+
+export function useUnlinkDiscord(account: string) {
+  const client = useQueryClient();
+  const { key, settle } = useIdempotencyKey();
+  const retryAt = useRoleRetryAt();
+  const mutation = useMutation({
+    networkMode: 'always',
+    mutationFn: async () => {
+      try {
+        await unlinkDiscord(key);
+      } catch (error) {
+        const actual = isUncertain(error) ? await readActual() : null;
+        if (actual?.account.id !== account || actual.login_methods.discord) throw error;
+      }
+    },
+    onSuccess: () => {
+      saveMe(
+        client,
+        (me) => ({ ...me, login_methods: { ...me.login_methods, discord: false } }),
+        account,
+      );
+    },
+    onSettled: (_, error) => {
+      settle(error ?? undefined);
+      rememberLimit(client, identityKeys.editRetryAt(), error);
+      notifyBanned(error);
+      // 登入方式已在其他裝置變更。
+      if (error instanceof ApiError && error.status === 409)
+        void client.invalidateQueries({ queryKey: identityKeys.me() });
+    },
+  });
+  return { mutation, retryAt };
 }
 
 type QuickRequest = Parameters<typeof quickLogin>[0];
@@ -292,6 +350,16 @@ export function useCharacters(account: string) {
   });
 }
 
+/** 沒收到結果、鍵值衝突或前一次還在處理時，寫入可能已經生效。 */
+export function isUncertain(error: unknown) {
+  return (
+    !(error instanceof ApiError) ||
+    error.status >= 500 ||
+    error.code === 'IDEMPOTENCY_KEY_MISMATCH' ||
+    error.code === 'REQUEST_IN_PROGRESS'
+  );
+}
+
 interface CharacterRecovery {
   key: string | null;
   phase: 'checking' | 'blocked' | 'ready';
@@ -359,13 +427,7 @@ export function useCreateCharacter(account: string) {
       settle(error ?? undefined);
       rememberLimit(client, identityKeys.characterRetryAt(), error);
       const retained = keepsIdempotencyKey(error) ? activeKey : null;
-      if (
-        error &&
-        (!(error instanceof ApiError) ||
-          error.status >= 500 ||
-          error.code === 'IDEMPOTENCY_KEY_MISMATCH' ||
-          error.code === 'REQUEST_IN_PROGRESS')
-      ) {
+      if (error && isUncertain(error)) {
         void verifyFirstCharacter(client, account, retained);
       } else {
         client.setQueryData<CharacterRecovery | null>(
@@ -391,36 +453,253 @@ export function useCreateCharacter(account: string) {
   };
 }
 
-export function useUpdateCharacter(id: string) {
+async function findCreated(
+  client: QueryClient,
+  account: string,
+  code: string,
+  known: readonly string[] | undefined,
+) {
+  const options = characterOptions(account);
+  const list = client.getQueryCache().find({ queryKey: options.queryKey });
+  if (!known || !navigator.onLine || (list && !canRead(list))) return false;
+  try {
+    const roles = await client.query({
+      ...options,
+      staleTime: 0,
+      networkMode: 'always',
+      retry: false,
+    });
+    return roles.some((role) => role.player_code === code && !known.includes(role.id));
+  } catch {
+    return false;
+  }
+}
+
+/** 角色清單已有角色的會員再新增一個。帳號的第一個角色由 useCreateCharacter 建立並核對。 */
+export function useAddCharacter(account: string) {
   const client = useQueryClient();
   const { key, settle } = useIdempotencyKey();
-  const retryAt = useRetryAt(identityKeys.editRetryAt());
+  const retryAt = useRetryAt(identityKeys.characterRetryAt());
   const mutation = useMutation({
     networkMode: 'always',
     gcTime: 0,
-    mutationFn: (body: Parameters<typeof updateCharacter>[1]) => updateCharacter(id, body, key),
-    onSuccess: ({ name, job_class_id, level, updated_at }) => {
-      // 先寫入儲存結果，畫面不必等重讀。目前角色已換成別的角色時不能覆寫。
-      client.setQueryData<Me>(identityKeys.me(), (me) =>
-        me?.character?.id === id
-          ? { ...me, character: { ...me.character, name, job_class_id, level, updated_at } }
-          : me,
-      );
-      void client.invalidateQueries({ queryKey: identityKeys.me() });
+    mutationFn: async (body: Parameters<typeof createCharacter>[0]) => {
+      const known = client
+        .getQueryData<Role[]>(identityKeys.characters(account))
+        ?.map((role) => role.id);
+      try {
+        await createCharacter(body, key);
+      } catch (error) {
+        // 角色代碼全站唯一，清單多出同代碼的角色就代表這次已經建立。
+        if (!isUncertain(error) || !(await findCreated(client, account, body.player_code, known)))
+          throw error;
+      }
+    },
+    onSuccess: () => {
+      void refreshRoles(client);
     },
     onSettled: (_, error) => {
       settle(error ?? undefined);
-      rememberLimit(client, identityKeys.editRetryAt(), error);
+      rememberLimit(client, identityKeys.characterRetryAt(), error);
     },
   });
   return { mutation, retryAt };
 }
 
+function currentCharacter(role: Role): NonNullable<NonNullable<Me>['character']> {
+  const { id, name, player_code, job_class_id, level, icon_version, updated_at } = role;
+  return { id, name, player_code, job_class_id, level, icon_version, updated_at };
+}
+
+async function refreshRoles(client: QueryClient) {
+  // 清單要等會員身分確認後才能讀取。兩個一起重讀時，清單會因身分尚未確認而失敗。
+  await client.invalidateQueries({ queryKey: identityKeys.me() });
+  await client.invalidateQueries({ queryKey: identityKeys.allCharacters() });
+}
+
+/** 先寫入後端回傳的角色，畫面不必等重讀。目前角色已換成別的角色時不能覆寫。 */
+function saveRole(client: QueryClient, saved: Role) {
+  client.setQueryData<Me>(identityKeys.me(), (me) =>
+    me?.character?.id === saved.id
+      ? { ...me, character: saved.is_active ? currentCharacter(saved) : null }
+      : me,
+  );
+  client.setQueriesData<Role[]>({ queryKey: identityKeys.allCharacters() }, (roles) =>
+    roles?.map((role) => (role.id === saved.id ? saved : role)),
+  );
+  void refreshRoles(client);
+}
+
+/** 角色已在其他裝置變更時重讀，畫面才會列出目前可用的操作。 */
+function settleRole(client: QueryClient, error: unknown) {
+  rememberLimit(client, identityKeys.editRetryAt(), error);
+  if (error instanceof ApiError && (error.status === 404 || error.status === 409))
+    void refreshRoles(client);
+}
+
+/** 選單的操作不固定對象，冪等鍵由呼叫端依操作決定。 */
+function useRoleMutation(
+  send: (id: string, key: string) => Promise<Role>,
+  onSuccess: (client: QueryClient, role: Role) => void,
+) {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: ({ id, key }: { id: string; key: string }) => send(id, key),
+    onSuccess: (role) => {
+      onSuccess(client, role);
+    },
+    onSettled: (_, error) => {
+      settleRole(client, error);
+      // 沒收到結果時可能已經生效，不重讀會把下一個操作誤認為由原角色執行。
+      if (error && isUncertain(error)) void refreshRoles(client);
+    },
+  });
+}
+
+export function useSwitchCharacter(account: string) {
+  return useRoleMutation(switchCharacter, (client, selected) => {
+    client.setQueryData<Me>(identityKeys.me(), (me) =>
+      me?.account.id === account ? { ...me, character: currentCharacter(selected) } : me,
+    );
+    client.setQueryData<Role[]>(identityKeys.characters(account), (roles) =>
+      roles?.map((role) => ({ ...role, is_primary: role.id === selected.id })),
+    );
+    void refreshRoles(client);
+  });
+}
+
+export function useEnableCharacter() {
+  return useRoleMutation((id, key) => updateCharacter(id, { is_active: true }, key), saveRole);
+}
+
+export function useRoleRetryAt() {
+  return useRetryAt(identityKeys.editRetryAt());
+}
+
+export function useDeleteCharacter(id: string) {
+  const client = useQueryClient();
+  const { key, settle } = useIdempotencyKey();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: () => deleteCharacter(id, key),
+    onSuccess: () => {
+      client.setQueryData<Me>(identityKeys.me(), (me) =>
+        me?.character?.id === id ? { ...me, character: null } : me,
+      );
+      client.setQueriesData<Role[]>({ queryKey: identityKeys.allCharacters() }, (roles) =>
+        roles?.filter((role) => role.id !== id),
+      );
+      void refreshRoles(client);
+    },
+    onSettled: (_, error) => {
+      settle(error ?? undefined);
+      settleRole(client, error);
+    },
+  });
+}
+
+export function useUpdateCharacter(id: string) {
+  const client = useQueryClient();
+  const { key, settle } = useIdempotencyKey();
+  const retryAt = useRoleRetryAt();
+  const mutation = useMutation({
+    networkMode: 'always',
+    gcTime: 0,
+    mutationFn: (body: Parameters<typeof updateCharacter>[1]) => updateCharacter(id, body, key),
+    onSuccess: (role) => {
+      saveRole(client, role);
+    },
+    onSettled: (_, error) => {
+      settle(error ?? undefined);
+      settleRole(client, error);
+    },
+  });
+  return { mutation, retryAt };
+}
+
+/** 沒收到寫入結果時確認實際狀態。不經查詢快取，讀取失敗時保留目前的畫面與輸入內容。 */
+async function readActual() {
+  try {
+    return await getMe(new AbortController().signal);
+  } catch {
+    return null;
+  }
+}
+
+/** 離開本站前確認後端目前登入的仍是這位會員。其他分頁可能剛換人，快取還來不及更新。 */
+export async function confirmMember(account: string) {
+  let me: Me;
+  try {
+    me = await getMe(new AbortController().signal);
+  } catch {
+    // 讀取失敗不代表換了人，保留目前的畫面說明無法前往。
+    return false;
+  }
+  if (me?.account.kind === 'MEMBER' && me.account.id === account) return true;
+  notifySessionChanged();
+  return false;
+}
+
+/** 指定 account 時，身分已換成別的帳號就不寫入。 */
+function saveMe(client: QueryClient, change: (me: NonNullable<Me>) => Me, account?: string) {
+  client.setQueryData<Me>(identityKeys.me(), (me) =>
+    me && (!account || me.account.id === account) ? change(me) : me,
+  );
+  void client.invalidateQueries({ queryKey: identityKeys.me() });
+}
+
+/** PIN 錯誤次數與快速登入共用，兩邊共用同一個倒數。 */
+export function useUpdatePin(account: string) {
+  const client = useQueryClient();
+  const send = useSecretMutation(updatePin);
+  const retryAt = Math.max(useRetryAt(identityKeys.quickRetryAt()), useRoleRetryAt());
+  async function submit(body: Parameters<typeof updatePin>[0]) {
+    try {
+      await send(body);
+    } catch (error) {
+      const guessed = error instanceof ApiError && error.code === 'IDENTITY_TOO_MANY_ATTEMPTS';
+      rememberLimit(
+        client,
+        guessed ? identityKeys.quickRetryAt() : identityKeys.editRetryAt(),
+        error,
+      );
+      throw error;
+    }
+  }
+  return {
+    retryAt,
+    change: (current_pin: string, pin: string) => submit({ current_pin, pin }),
+    /** 第一次設定登入帳號和 PIN，不影響目前的登入。 */
+    setUp: async (account_name: string, pin: string) => {
+      try {
+        await submit({ account_name, pin });
+      } catch (error) {
+        const actual = isUncertain(error) ? await readActual() : null;
+        if (actual?.account.id !== account || actual.account.account_name !== account_name) {
+          // 後端要求目前的 PIN 時，代表先前已設定過，選單須改為變更 PIN。
+          if (error instanceof ApiError && error.code === 'IDENTITY_PIN_INVALID')
+            void client.invalidateQueries({ queryKey: identityKeys.me() });
+          throw error;
+        }
+      }
+      saveMe(
+        client,
+        (me) => ({
+          ...me,
+          account: { ...me.account, account_name },
+          login_methods: { ...me.login_methods, pin: true },
+        }),
+        account,
+      );
+    },
+  };
+}
+
 export function useRefreshCharacters() {
   const client = useQueryClient();
-  return (account: string) => {
-    void client.invalidateQueries({ queryKey: identityKeys.characters(account) });
-    void client.invalidateQueries({ queryKey: identityKeys.me() });
+  return () => {
+    void refreshRoles(client);
   };
 }
 
@@ -448,9 +727,11 @@ export function useSessionSync(
   useEffect(() => {
     const filter = { queryKey: identityKeys.me(), exact: true };
     const unsubscribe = onSessionEvent((reason) => {
-      // 重新確認期間不得讓其他功能沿用上個帳號的資料。
-      client.removeQueries({ queryKey: identityKeys.allCharacters() });
-      resetMe(client);
+      if (reason !== 'member-required') {
+        // 重新確認期間不得讓其他功能沿用上個帳號的資料。
+        client.removeQueries({ queryKey: identityKeys.allCharacters() });
+        resetMe(client);
+      }
       reset(reason);
     });
     const cache = client.getQueryCache();

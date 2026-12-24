@@ -196,7 +196,7 @@ it('會員選單的角色讀取失敗可重試，無代碼角色只顯示名稱'
   expect(current()).toBeTruthy();
   await screen.findByRole('alert');
   fireEvent.click(button('重試'));
-  const other = await screen.findByRole('button', { name: /雨音.*切換$/ });
+  const other = await screen.findByRole('button', { name: /^編輯雨音/ });
   expect(other.textContent).not.toContain('#');
   expect(current()?.textContent).toContain('#AB123456');
   expect(screen.queryByRole('button', { name: '建立角色' })).toBeNull();
@@ -413,6 +413,28 @@ it('首次建角等待清單，讀取失敗或未列新角色時只能重試或�
   await screen.findByText('目前角色');
   expect(button('完成').disabled).toBe(false);
   expect(create).toHaveBeenCalledOnce();
+});
+
+it('選單已讀過空清單時，建角後等待新清單期間不誤報缺少新角色', async () => {
+  const { list } = await setup();
+  await screen.findByText('尚未建立角色');
+  await fillFirst();
+  const gate = pendingResponse();
+  list.mockImplementationOnce(() => gate.promise);
+  const alerts: string[] = [];
+  const observer = new MutationObserver(() => {
+    alerts.push(...screen.queryAllByRole('alert').map((item) => item.textContent));
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  fireEvent.click(button('建立角色'));
+  await screen.findByRole('dialog', { name: '角色清單' });
+  await waitFor(() => {
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+  gate.resolve(HttpResponse.json({ items: [role], next_cursor: null }));
+  await screen.findByText('目前角色');
+  observer.disconnect();
+  expect(alerts).toEqual([]);
 });
 
 function limited() {

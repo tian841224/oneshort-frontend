@@ -62,12 +62,13 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - 新頁面放 `src/routes/` 對應的檔案路由，頁面元件只引用 features 的公開項目；全站共用外框、Provider、跨頁訂閱、監控、全站錯誤邊界（`errorComponent`）與 404 頁（`notFoundComponent`）掛在 `src/routes/__root.tsx`。
 - 用到搜尋參數的路由在路由檔以 `validateSearch` 驗證（[security](conventions/security.md)）。
 - session 事件由 `src/shared/api` 統一發出，帶原因、不認得任何查詢鍵：
-  - `changed`：回應標頭 `X-Oneshort-Session: changed`、其他分頁經 `BroadcastChannel` 的通知、`src/shared/realtime` 收到關閉碼 4401 後呼叫 `src/shared/api` 匯出的通知函式，或 `GET /me` 以外的讀取（GET）回 401 `ACCESS_SESSION_REQUIRED`。只有標頭觸發的 `changed` 會再廣播給其他分頁。短時間內的多次事件合併成一次處理（只讓 `/me` 失效一次、只重建一次 WebSocket）：第一個事件開始計 100 毫秒，時間到才通知，期間有 `expired` 就通知 `expired`，否則通知 `changed`。
-  - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`。只有這個原因會開登入對話框。不是使用者直接觸發的背景寫入，呼叫時加上單一請求的 middleware `asBackgroundWrite`，改發 `changed`。
+  - `changed`：回應標頭 `X-Oneshort-Session: changed`、其他分頁經 `BroadcastChannel` 的通知、`src/shared/realtime` 收到關閉碼 4401 後呼叫 `src/shared/api` 匯出的通知函式，或 `GET /me` 以外的讀取（GET）回 401 `ACCESS_SESSION_REQUIRED`。只有標頭觸發的 `changed` 會再廣播給其他分頁。短時間內的多次事件合併成一次處理（只讓 `/me` 失效一次、只重建一次 WebSocket）：第一個事件開始計 100 毫秒，時間到才通知，期間有 `expired` 就只通知 `expired`，否則依序通知收到的 `changed` 與 `member-required`。
+  - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`。開啟登入對話框並說明登入已過期。不是使用者直接觸發的背景寫入，呼叫時加上單一請求的 middleware `asBackgroundWrite`，改發 `changed`。使用者直接觸發的讀取（例如按下「綁定 Discord」取得授權網址）加上 `asUserAction`，比照寫入發出 `expired`。
+  - `member-required`：使用者觸發的寫入，或加上 `asUserAction` 的讀取回 403 `ACCESS_MEMBER_REQUIRED`。身分沒有改變，不讓 `/me` 失效，也不重建 WebSocket，只開啟快速登入說明需要會員身分。只有目前讀到的身分仍是會員時，才先重讀 `/me` 核對。
   - `identity` 查詢 `GET /me` 使用 `src/shared/api` 的 `withoutSessionEvents`，這次請求不再發出 session 事件。只有 401 `ACCESS_SESSION_REQUIRED` 轉成代表未登入的 `null`，其他 401 保留錯誤碼。
-  - 接續操作或送出建角時，`identity` 會即時檢查查詢和 `isSessionEventPending()`。事件還在合併、查詢重讀或因離線暫停時，先前的身分與期間抵達的舊回應都不能用來授權操作。重新確認後仍以後端判斷為準。
+  - 接續操作或送出建角時，`identity` 會即時檢查查詢和 `isSessionEventPending()`（只計算 `changed` 與 `expired`）。事件還在合併、查詢重讀或因離線暫停時，先前的身分與期間抵達的舊回應都不能用來授權操作。重新確認後仍以後端判斷為準。
   - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）只在 `/me` 已成功確認身分時啟用。未登入的 `null` 和尚未取得或正在重新確認身分的 `undefined` 都不啟用。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。
-  - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：兩種原因都讓 `/me` 查詢失效並重建 WebSocket；只有 `expired` 開啟登入對話框。
+  - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：`changed` 與 `expired` 都讓 `/me` 查詢失效並重建 WebSocket；`expired` 與 `member-required` 開啟登入對話框。
 - 業務規則與功能流程寫在 `docs/flows/`；`docs/modules/` 只寫模組定位、契約範圍與技術限制。
 - 某功能專用的 API 呼叫、查詢 hook、事件處理、元件放 `src/features/<功能>/`，檔名慣例：`api.ts`（呼叫）、`queries.ts`（查詢鍵與 hook）、`events.ts`（即時事件處理：預設讓查詢鍵失效，例外情況直接更新快取）、`components/`、`hooks/`。
 - 功能目錄名稱與後端模組一致；跨兩個以上功能都要用、且與業務無關的程式才放 `src/shared/`。

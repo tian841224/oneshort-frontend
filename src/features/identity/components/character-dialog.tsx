@@ -10,6 +10,7 @@ import type { useIdentityFlow } from '../hooks/use-identity-flow';
 import { useMemberFields } from '../hooks/use-member-fields';
 import { useRetrySeconds } from '../hooks/use-retry-seconds';
 import { retryDeadline, useCharacters, useCreateCharacter } from '../queries';
+import { isDeletedRole } from '../rules';
 import { Initial } from './initial';
 import { MemberFields } from './profile-fields';
 
@@ -158,6 +159,8 @@ export function CharactersDialog({
   const online = useOnline();
   const seconds = useRetrySeconds(retryDeadline(list.error, list.errorUpdatedAt));
   const missing = list.isSuccess && !list.data.some((item) => item.id === me.character?.id);
+  // 選單可能已讀過還沒有新角色的清單，重讀完成前不能當成缺少角色。
+  const loading = list.isPending || (missing && (list.isFetching || flow.me.isFetching));
   const awaitingCharacter =
     !online ||
     !list.isSuccess ||
@@ -169,6 +172,8 @@ export function CharactersDialog({
       <div className="grid gap-4.5 pt-1 pb-1.25">
         {!online ? (
           <p role="status">{guestCopy.offline}</p>
+        ) : loading ? (
+          <p role="status">{copy.loadingCharacters}</p>
         ) : list.isError || missing ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p role="alert" className="text-danger">
@@ -184,18 +189,18 @@ export function CharactersDialog({
               {seconds ? guestCopy.retryIn(seconds) : copy.retry}
             </Button>
           </div>
-        ) : list.isPending ? (
-          <p role="status">{copy.loadingCharacters}</p>
         ) : (
           <ul className="grid gap-2">
-            {list.data.map((character) => (
-              <CharacterRow
-                key={character.id}
-                character={character}
-                current={character.id === me.character?.id}
-                job={catalogName(jobs.data, character.job_class_id)}
-              />
-            ))}
+            {list.data
+              .filter((character) => !isDeletedRole(character))
+              .map((character) => (
+                <CharacterRow
+                  key={character.id}
+                  character={character}
+                  current={character.id === me.character?.id}
+                  job={catalogName(jobs.data, character.job_class_id)}
+                />
+              ))}
           </ul>
         )}
         <Button disabled={awaitingCharacter} onClick={flow.completeCharacters}>

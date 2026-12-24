@@ -70,7 +70,7 @@ doc_type: module
 
 - 各功能 `rules.ts`：flows 文件中該〔共用〕規則的**每一個例子**都是一個測試案例，含邊界與 `null`。
 - 各功能 `events.ts`：每種事件讓哪些查詢鍵失效；例外直接寫快取的事件（`chat.message_created`）的去重與寫入。
-- `src/shared/api`：problem+json 轉 `ApiError`；session 事件分類（多個讀取同時回 401 `ACCESS_SESSION_REQUIRED` 只讓 `/me` 失效一次、只重建一次 WebSocket；讀取回 401 但錯誤碼不同時不發事件；使用者觸發的寫入回 401 `ACCESS_SESSION_REQUIRED` 才開登入對話框；寫入回 401 但錯誤碼不同（例如登入失敗）時不發事件、不開對話框；帶背景選項的寫入回 401 `ACCESS_SESSION_REQUIRED` 只發 `changed`，錯誤碼不同時不發事件；`GET /me` 不發事件，僅 401 `ACCESS_SESSION_REQUIRED` 轉為 `null`，其餘 401 保留錯誤碼）；讀取重試（4xx 不重試，只有 5xx 與網路錯誤重試）；`Idempotency-Key` 在網路失敗（含取消）、不是重放的 5xx 與 429、401 `ACCESS_SESSION_REQUIRED`、409 `REQUEST_IN_PROGRESS` 後沿用同一把，成功、其他 4xx 與重放的錯誤後換新；`BroadcastChannel` 只傳變更訊號。
+- `src/shared/api`：problem+json 轉 `ApiError`；session 事件分類（多個讀取同時回 401 `ACCESS_SESSION_REQUIRED` 只讓 `/me` 失效一次、只重建一次 WebSocket；讀取回 401 但錯誤碼不同時不發事件；使用者觸發的寫入回 401 `ACCESS_SESSION_REQUIRED` 才開登入對話框；寫入回 401 但錯誤碼不同（例如登入失敗）時不發事件、不開對話框；帶背景選項的寫入回 401 `ACCESS_SESSION_REQUIRED` 只發 `changed`，錯誤碼不同時不發事件；帶 `asUserAction` 的讀取比照使用者觸發的寫入；使用者觸發的操作回 403 `ACCESS_MEMBER_REQUIRED` 發 `member-required`，其他 403 不發事件；`GET /me` 不發事件，僅 401 `ACCESS_SESSION_REQUIRED` 轉為 `null`，其餘 401 保留錯誤碼）；讀取重試（4xx 不重試，只有 5xx 與網路錯誤重試）；`Idempotency-Key` 在網路失敗（含取消）、不是重放的 5xx 與 429、401 `ACCESS_SESSION_REQUIRED`、409 `REQUEST_IN_PROGRESS` 後沿用同一把，成功、其他 4xx 與重放的錯誤後換新；`BroadcastChannel` 只傳變更訊號。
 - `src/shared/realtime`（以手寫假 WebSocket）：房間引用計數訂閱與退訂、`ref` 與 `ack` 對應、退避重連、關閉碼 4401／4429／1013／1009、`system.resync` 後重新訂閱並讓查詢失效、`subscription.revoked` 的 `room`／`rooms`／`room_prefixes`。
 - `src/shared/text`：XSS 樣本（`<script>`、事件屬性、`javascript:` 連結、SVG）被清除；只保留後端白名單標籤；Markdown 連結只放行 `http:`、`https:`；原始 HTML 不渲染；Markdown 圖片不產生 `<img>`，只留下替代文字。
 - `src/shared/time`：`Asia/Taipei` 換日邊界（UTC 15:59 與 16:00）、週起始、輸入轉 ISO 8601 帶 `+08:00`，不受執行環境時區影響（測試以不同 `TZ` 執行）。
@@ -97,8 +97,8 @@ doc_type: module
 - 在三種裝置專案執行：桌機 Chromium、手機 Chrome 模擬、iPhone WebKit。
 - 標籤：`@smoke`（測試專用頁面跨來源讀取三類遊戲主檔、登入、建房與加入，保持在 5 分鐘內跑完）、`@realtime`（含即時事件）、`@<功能>`（例如 `@party`）。
 - `pnpm test:e2e --grep '@catalog'` 在三種裝置以匿名身分開啟 `/e2e/catalog.html`，透過正式的查詢 hook 讀取本機後端，核對職業、地圖與副本／BOSS 的種子資料。測試前在一次性本機後端執行 migration 與 `seed-catalog`。測試頁只由 `e2e/vite.config.ts` 建置，不放入部署用的 `dist`。
-- `pnpm test:e2e --grep '@session'` 涵蓋建立測試身分與下列站內身分流程。`/e2e/session.html` 透過共用 API client 跨來源呼叫 `POST /dev/sessions`，由瀏覽器帶同一個 cookie 呼叫 `GET /me`。檢查核發時的 `Secure`、`HttpOnly` 屬性，比對 `/me` 實際送出的 cookie、帳號與角色代碼，並驗證允許憑證的 CORS 標頭與 session 變更事件。cookie 比對只回傳布林結果。Discord 登入案例的授權網址取自實際後端，瀏覽器到 `discord.com` 的導覽與後端回呼由測試攔截，不連線到 Discord。真正的授權須在部署後以實際帳號驗收。
-- `pnpm test:e2e --grep '@identity'` 從正式首頁驗證頂列登入、同一視窗切換到訪客建角、取消、離線與小螢幕。測試頁 `/e2e/guest.html` 掛載相同元件，驗證延遲建角、保留篩選與所選對象、跨分頁同步及重新整理。升級前後比對帳號及角色 ID，驗證角色代碼正規化。另驗證註冊只產生帳號、略過空清單、關閉後再建角、角色清單、獨立瀏覽器環境登入、角色選單、設定焦點、訪客編輯角色，以及登出後各分頁同步。三種裝置共用本機 IP，若後端回 429，等 `Retry-After` 倒數結束才再次點擊。視窗另依核准畫板驗收。
+- `pnpm test:e2e --grep '@session'` 涵蓋建立測試身分與下列站內身分流程。`/e2e/session.html` 透過共用 API client 跨來源呼叫 `POST /dev/sessions`，由瀏覽器帶同一個 cookie 呼叫 `GET /me`。檢查核發時的 `Secure`、`HttpOnly` 屬性，比對 `/me` 實際送出的 cookie、帳號與角色代碼，並驗證允許憑證的 CORS 標頭與 session 變更事件。cookie 比對只回傳布林結果。Discord 登入與綁定案例的授權網址取自實際後端，瀏覽器到 `discord.com` 的導覽、後端回呼與綁定的回應由測試攔截，不連線到 Discord。真正的授權須在部署後以實際帳號驗收。
+- `pnpm test:e2e --grep '@identity'` 從正式首頁驗證頂列登入、同一視窗切換到訪客建角、取消、離線與小螢幕。測試頁 `/e2e/guest.html` 掛載相同元件，驗證延遲建角、保留篩選與所選對象、跨分頁同步及重新整理。升級前後比對帳號及角色 ID，驗證角色代碼正規化。另驗證註冊只產生帳號、略過空清單、關閉後再建角、角色清單、獨立瀏覽器環境登入、角色選單、設定焦點、訪客編輯角色，登出後各分頁同步，會員新增、切換、編輯、停用、啟用與刪除角色，變更 PIN 後重新登入，以及綁定 Discord 取消與失敗後返回。三種裝置共用本機 IP，若後端回 429，等 `Retry-After` 倒數結束才再次點擊。視窗另依核准畫板驗收。
 
 *非功能*
 
@@ -206,6 +206,10 @@ AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）�
 | 訪客建立與登入核對 `hooks/use-identity-flow.test.tsx`、`queries.test.tsx` | 以帳號甲完成寫入，讓 `/me` 失敗，再切回前景或送分頁通知。另讓重疊通知依序讀到乙、甲 | 背景讀回甲不自動建角或接續，手動重試只重讀身分。曾換人就不能恢復原操作。對照全程同帳號、同角色，只接續一次 |
 | 角色清單 `components/character-dialog.test.tsx` | 通知後先回清單、再回換人結果，並交換回應順序。另測切回前景時同會員快速回應，以及觸發全站 `online` 事件 | 核對中不顯示新清單，換人不留舊帳號快取。全站重連先讀身分，同會員才重查清單，仍可按「完成」 |
 | 首次建角 `components/character-dialog.test.tsx` | 收到 201 標頭後才中斷本文，另測空白及不完整本文。關閉重開，比對兩次請求的 `Idempotency-Key` | 核對失敗只重讀，已有角色不再建。確認原會員仍無角色後手動重送沿用原鍵，對照代碼重複修正後換鍵，見[重試規則](backend-contract.md) |
+| 角色管理 `components/member-roles.test.tsx` | 切換、啟用、停用與刪除分別回成功與失敗。另讓後端完成切換或刪除後中斷回應，並在確認視窗開啟、送出與失敗後更新清單，讓目前角色變成受限制 | 頂列與「目前」標示以重讀的 `/me` 為準，失敗訊息顯示在該角色下方，送出期間其他項目停用。確認視窗留在原處說明原因並停用送出，不自行換畫面，也不遺失連線失敗的提示 |
+| 登入帳號與 PIN `components/member-login.test.tsx` | 變更 PIN 分別回成功、舊 PIN 有誤、限流，以及沒收到結果 | 成功後帶入登入帳號重新登入。結果不明時不重送，說明先試新的 PIN |
+| Discord 綁定 `components/member-discord.test.tsx`、`src/routes/auth/auth.test.tsx` | 綁定返回時分別成功、取消、已綁定其他帳號、登入過期、帳號遭封禁、沒收到結果。取得授權網址途中換成其他會員或讀不到身分 | 授權碼只送一次，網址參數已清除。成功展開選單，失敗只說明原因。遭封禁時更新為未登入並保留說明。換人後不前往 Discord，讀不到身分時留在選單說明 |
+| 登入引導 `components/session-prompt.test.tsx` | 使用者觸發的寫入回 401 `ACCESS_SESSION_REQUIRED` 或 403 `ACCESS_MEMBER_REQUIRED`，另在身分重讀期間觸發 | 開啟登入視窗並說明原因。會員限定時取消後仍是原訪客 |
 
 ## Unverified
 

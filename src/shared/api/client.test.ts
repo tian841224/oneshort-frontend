@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiBaseUrlFrom, asBackgroundWrite, createApiClient, withoutSessionEvents } from './client';
+import {
+  apiBaseUrlFrom,
+  asBackgroundWrite,
+  asUserAction,
+  createApiClient,
+  withoutSessionEvents,
+} from './client';
 import { ApiError, NetworkError } from './errors';
 import { errorMessage } from './messages';
 import {
@@ -143,6 +149,19 @@ describe('session 事件分類', () => {
     expect(emit).toHaveBeenCalledExactlyOnceWith('expired');
   });
 
+  it('使用者直接觸發的 GET 回 401 ACCESS_SESSION_REQUIRED 時發出 expired', async () => {
+    const { client, emit } = setup(sessionRequired);
+
+    await expect(
+      client.GET('/auth/discord/authorize', {
+        params: { query: { intent: 'link' } },
+        middleware: [asUserAction],
+      }),
+    ).rejects.toBeInstanceOf(ApiError);
+
+    expect(emit).toHaveBeenCalledExactlyOnceWith('expired');
+  });
+
   it('背景寫入回 401 ACCESS_SESSION_REQUIRED 時改發 changed', async () => {
     const { client, emit } = setup(sessionRequired);
 
@@ -169,6 +188,49 @@ describe('session 事件分類', () => {
         body: { account_name: 'ABCD', pin: '1234', intent: 'login' },
       }),
     ).rejects.toMatchObject({ code: 'IDENTITY_INVALID_CREDENTIALS' });
+
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['使用者觸發的寫入', 'user', true],
+    ['背景寫入', 'background', false],
+    ['讀取', 'read', false],
+  ] as const)(
+    '%s回 403 ACCESS_MEMBER_REQUIRED 時，由使用者觸發才引導登入',
+    async (_, by, asked) => {
+      const { client, emit } = setup(() =>
+        problem(403, {
+          type: 'about:blank',
+          title: 'Forbidden',
+          status: 403,
+          code: 'ACCESS_MEMBER_REQUIRED',
+          detail: '需要會員身分',
+        }),
+      );
+
+      await expect(
+        by === 'read'
+          ? client.GET('/me/notifications/unread-count')
+          : client.POST('/auth/logout', by === 'user' ? {} : { middleware: [asBackgroundWrite] }),
+      ).rejects.toMatchObject({ code: 'ACCESS_MEMBER_REQUIRED' });
+
+      expect(emit.mock.calls).toEqual(asked ? [['member-required']] : []);
+    },
+  );
+
+  it('使用者觸發的寫入回 403 ACCESS_FORBIDDEN 時不發事件', async () => {
+    const { client, emit } = setup(() =>
+      problem(403, {
+        type: 'about:blank',
+        title: 'Forbidden',
+        status: 403,
+        code: 'ACCESS_FORBIDDEN',
+        detail: '沒有權限',
+      }),
+    );
+
+    await expect(client.POST('/auth/logout')).rejects.toBeInstanceOf(ApiError);
 
     expect(emit).not.toHaveBeenCalled();
   });

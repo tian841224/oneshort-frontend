@@ -4,17 +4,19 @@ import { ApiError, errorMessage, notifySessionChanged } from '../../../shared/ap
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
-import { discordCopy, guestCopy, identityCopy, quickCopy } from '../copy';
+import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
+import { discordCopy, guestCopy, identityCopy, linkCopy, quickCopy } from '../copy';
 import {
-  clearReturnPath,
+  clearRedirect,
   type DiscordFailure,
   discordFailure,
+  isLinking,
   storedReturnPath,
   useDiscordRedirect,
 } from '../hooks/use-discord-redirect';
 import { useMemberFields } from '../hooks/use-member-fields';
 import { useRetrySeconds } from '../hooks/use-retry-seconds';
-import { useDiscordCallback, useDiscordUpgrade } from '../queries';
+import { isUncertain, useDiscordCallback, useDiscordUpgrade, useLinkDiscord } from '../queries';
 import { DiscordGlyph } from './discord-glyph';
 import { useIdentityPrompt } from './identity-provider';
 import { MemberFields } from './profile-fields';
@@ -171,8 +173,10 @@ export function DiscordCallback({
   onLeave: (returnTo: string) => void;
   onFailed: (failure: DiscordFailure, returnTo: string) => void;
 }) {
-  const { me, completeLogin } = useIdentityPrompt();
+  const { me, completeLogin, completeLink, rejectLink } = useIdentityPrompt();
   const exchange = useDiscordCallback();
+  const link = useLinkDiscord();
+  const [linking] = useState(isLinking);
   const [returnTo] = useState(storedReturnPath);
   const [grant, setGrant] = useState<(Login & { upgrade_id: string }) | null>(null);
   const [expired, setExpired] = useState(false);
@@ -180,16 +184,33 @@ export function DiscordCallback({
   const mounted = useRef(false);
 
   function leave() {
-    clearReturnPath();
+    clearRedirect();
     onLeave(returnTo);
   }
   function fail(failure: DiscordFailure) {
-    clearReturnPath();
+    clearRedirect();
     onFailed(failure, returnTo);
   }
   function finish(actor: Pick<Login, 'account' | 'character'>) {
     completeLogin(actor);
     leave();
+  }
+
+  async function finishLink(body: { code: string; state: string }) {
+    try {
+      await link(body);
+      if (mounted.current) completeLink();
+    } catch (error) {
+      if (!mounted.current) return;
+      const code = error instanceof ApiError ? error.code : undefined;
+      // 登入已過期或已不是會員時，會開啟登入視窗說明。
+      if (code !== 'ACCESS_SESSION_REQUIRED' && code !== 'ACCESS_MEMBER_REQUIRED') {
+        if (isUncertain(error) && code !== 'IDENTITY_DISCORD_UNAVAILABLE')
+          rejectLink(linkCopy.unconfirmed, linkCopy.unconfirmedTitle);
+        else rejectLink(errorMessage(error));
+      }
+    }
+    if (mounted.current) leave();
   }
 
   const start = useEffectEvent(async () => {
@@ -199,12 +220,19 @@ export function DiscordCallback({
     const state = params.get('state');
     const refused = params.get('error');
     if (refused && refused !== 'access_denied') {
-      fail('failed');
+      if (linking) {
+        rejectLink(ERROR_MESSAGES.IDENTITY_OAUTH_FAILED ?? linkCopy.openFailed);
+        leave();
+      } else fail('failed');
       return;
     }
     // 在 Discord 按了取消，或重新整理已清掉參數的頁面。
     if (refused || !code || !state) {
       leave();
+      return;
+    }
+    if (linking) {
+      await finishLink({ code, state });
       return;
     }
     try {
@@ -286,7 +314,9 @@ export function DiscordCallback({
       <span className="grid size-15 place-items-center rounded-full bg-discord text-white">
         <DiscordGlyph size={32} />
       </span>
-      <h1 className="text-base font-bold">{discordCopy.completing}</h1>
+      <h1 className="text-base font-bold">
+        {linking ? linkCopy.completing : discordCopy.completing}
+      </h1>
     </div>
   );
 }

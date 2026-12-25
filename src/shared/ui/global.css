@@ -48,6 +48,8 @@
   --color-quick: var(--quick, var(--live));
   --color-open-slot: var(--open-slot, var(--surface));
   --color-notice-box: var(--notice-box, var(--selected));
+  --color-kick: var(--kick, var(--secondary));
+  --color-kick-text: var(--kick-text, var(--danger));
   --color-divider: var(--divider);
   --color-title: var(--title);
   --color-body: var(--body);

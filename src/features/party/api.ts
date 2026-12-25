@@ -53,8 +53,22 @@ export async function getPendingApplications(partyId: string, signal: AbortSigna
   return data.items.filter(({ status }) => status === 'PENDING');
 }
 
+/** 管理者要審核的申請，先送出的在前。一次最多取一頁，處理後重讀會補上後面的。 */
+export async function getApplicationQueue(partyId: string, signal: AbortSignal) {
+  const { data } = await api.GET('/parties/{partyId}/applications', {
+    signal,
+    params: { path: { partyId }, query: { limit: PAGE_SIZE } },
+  });
+  if (!data) throw new Error('待審申請缺少回應內容');
+  return data.items;
+}
+
 function writeTo(partyId: string, key: string) {
   return { path: { partyId }, header: { 'Idempotency-Key': key } };
+}
+
+function writeToApplication(partyId: string, applicationId: string, key: string) {
+  return { path: { partyId, applicationId }, header: { 'Idempotency-Key': key } };
 }
 
 export async function visitParty(partyId: string, body: Schemas['PartyVisitRequest'], key: string) {
@@ -69,12 +83,46 @@ export async function joinParty(partyId: string, body: Schemas['PartyJoinRequest
   await api.POST('/parties/{partyId}/members', { params: writeTo(partyId, key), body });
 }
 
+/** 送出成功不代表待審，已有角色在其他即時隊伍時會直接取消，要看回傳的狀態。 */
 export async function applyToParty(
   partyId: string,
   body: Schemas['PartyApplyRequest'],
   key: string,
 ) {
-  await api.POST('/parties/{partyId}/applications', { params: writeTo(partyId, key), body });
+  const { data } = await api.POST('/parties/{partyId}/applications', {
+    params: writeTo(partyId, key),
+    body,
+  });
+  if (!data) throw new Error('申請加入缺少回應內容');
+  return data.status;
+}
+
+/** 接受時申請人可能已加入其他即時隊伍，這時回傳 CANCELLED，沒有入隊。 */
+export async function reviewApplication(
+  partyId: string,
+  applicationId: string,
+  action: Schemas['PartyReviewAction'],
+  key: string,
+) {
+  const { data } = await api.PATCH('/parties/{partyId}/applications/{applicationId}', {
+    params: writeToApplication(partyId, applicationId, key),
+    body: { action },
+  });
+  if (!data) throw new Error('審核申請缺少回應內容');
+  return data.status;
+}
+
+export async function withdrawApplication(partyId: string, applicationId: string, key: string) {
+  await api.DELETE('/parties/{partyId}/applications/{applicationId}', {
+    params: writeToApplication(partyId, applicationId, key),
+  });
+}
+
+/** 踢出其他帳號的隊員。以成員而不是席位指定，不會誤踢之後才坐上同一席的人。 */
+export async function kickMember(partyId: string, memberId: string, key: string) {
+  await api.DELETE('/parties/{partyId}/members/{memberId}', {
+    params: { path: { partyId, memberId }, header: { 'Idempotency-Key': key } },
+  });
 }
 
 /** 沒有指定角色時，本人在隊的所有角色都離隊，隊長除外。 */

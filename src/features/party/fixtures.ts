@@ -10,6 +10,7 @@ type Vacancy = Schemas['PartyVacancy'];
 type Party = Schemas['PartyDetailResponse'];
 type Slot = Schemas['PartySlotResponse'];
 type Character = Schemas['PartyMemberCharacterResponse'];
+type Application = Schemas['PartyPendingApplicationResponse'];
 type Reply = Response | Promise<Response>;
 
 export const jobs = [
@@ -146,6 +147,16 @@ export function seated(
   };
 }
 
+/** 其他玩家的待審申請。slot 是申請時選擇的席位。 */
+export function application(character: Character, slot: number | null): Application {
+  return {
+    id: crypto.randomUUID(),
+    character,
+    preferred_slot_id: slot === null ? null : slotId(slot),
+    created_at: '2026-12-24T12:46:00Z',
+  };
+}
+
 /** 第 1 席是隊長狐狸拿鐵，其餘席位依 slots。 */
 export function party(
   number: number,
@@ -183,21 +194,27 @@ export function party(
 }
 
 /**
- * 一間房的詳情與加入端點。預設依送出的內容更新房間，個別測試以 mockImplementationOnce 改成失敗。
- * characters 是本人的角色，入席後顯示在席位上。
+ * 一間房的詳情、加入與審核端點。預設依送出的內容更新房間，個別測試以 mockImplementationOnce 改成失敗。
+ * characters 是本人的角色，入席後顯示在席位上。queue 是隊長看到的待審申請，接受後一律坐到第一個空位。
  */
 export function serveParty(
   initial: Party,
   {
     characters = [],
+    queue = [],
     password,
-  }: { characters?: Omit<Character, 'player_code'>[]; password?: string } = {},
+  }: {
+    characters?: Omit<Character, 'player_code'>[];
+    queue?: Application[];
+    password?: string;
+  } = {},
 ) {
   const state = {
     party: initial,
+    queue,
     applications: [] as Pick<
       Schemas['PartyMyApplicationResponse'],
-      'party_id' | 'character_id' | 'preferred_slot_id' | 'status'
+      'id' | 'party_id' | 'character_id' | 'preferred_slot_id' | 'status'
     >[],
   };
   const done = () => new HttpResponse(null, { status: 204 });
@@ -250,16 +267,61 @@ export function serveParty(
     return update(stays ? { is_member: true } : { is_visitor: true }, slots);
   });
   const apply = vi.fn<(body: Schemas['PartyApplyRequest'], key: string | null) => Reply>((body) => {
-    const application = {
+    const sent = {
+      id: crypto.randomUUID(),
       party_id: state.party.id,
       character_id: body.character_id,
       preferred_slot_id: body.preferred_slot_id ?? null,
       status: 'PENDING' as const,
     };
-    state.applications = [...state.applications, application];
+    state.applications = [...state.applications, sent];
     update({ has_pending_application: true });
-    return HttpResponse.json(application, { status: 201 });
+    return HttpResponse.json(sent, { status: 201 });
   });
+  const withdraw = vi.fn<(applicationId: string, key: string | null) => Reply>((applicationId) => {
+    state.applications = state.applications.filter((item) => item.id !== applicationId);
+    return update(
+      state.applications.length ? { has_pending_application: true } : { is_visitor: true },
+    );
+  });
+  const list = vi.fn<(query: string) => Reply>(() =>
+    HttpResponse.json({ items: state.queue, next_cursor: null }),
+  );
+  const review = vi.fn<
+    (
+      applicationId: string,
+      action: Schemas['PartyReviewRequest']['action'],
+      key: string | null,
+    ) => Reply
+  >((applicationId, action) => {
+    const reviewed = state.queue.find((item) => item.id === applicationId);
+    if (!reviewed) return problem(404, 'PARTY_APPLICATION_NOT_FOUND');
+    state.queue = state.queue.filter((item) => item !== reviewed);
+    if (action === 'accept') {
+      const seat = state.party.slots.find((item) => item.is_open && !item.member);
+      update(
+        state.party.viewer,
+        state.party.slots.map((item) =>
+          item === seat ? { ...item, member: seated(reviewed.character) } : item,
+        ),
+      );
+    }
+    return HttpResponse.json({
+      ...reviewed,
+      party_id: state.party.id,
+      character_id: reviewed.character.id,
+      status: action === 'accept' ? 'ACCEPTED' : 'REJECTED',
+      decided_at: '2026-12-24T13:00:00Z',
+    });
+  });
+  const kick = vi.fn<(memberId: string, key: string | null) => Reply>((memberId) =>
+    update(
+      state.party.viewer,
+      state.party.slots.map((item) =>
+        item.member?.member_id === memberId ? { ...item, member: null } : item,
+      ),
+    ),
+  );
   const url = base + '/parties/' + initial.id;
   const key = (request: Request) => request.headers.get('Idempotency-Key');
   server.use(
@@ -275,6 +337,17 @@ export function serveParty(
     http.delete(url + '/members/me', ({ request }) =>
       leave(new URL(request.url).search.slice(1), key(request)),
     ),
+    http.delete(url + '/members/:memberId', ({ params, request }) =>
+      kick(String(params.memberId), key(request)),
+    ),
+    http.get(url + '/applications', ({ request }) => list(new URL(request.url).search.slice(1))),
+    http.patch(url + '/applications/:applicationId', async ({ params, request }) => {
+      const { action } = (await request.json()) as Schemas['PartyReviewRequest'];
+      return review(String(params.applicationId), action, key(request));
+    }),
+    http.delete(url + '/applications/:applicationId', ({ params, request }) =>
+      withdraw(String(params.applicationId), key(request)),
+    ),
     http.post(url + '/applications', async ({ request }) =>
       apply((await request.json()) as never, key(request)),
     ),
@@ -287,5 +360,5 @@ export function serveParty(
       }),
     ),
   );
-  return { state, read, visit, exit, join, leave, apply, close };
+  return { state, read, visit, exit, join, leave, apply, close, withdraw, list, review, kick };
 }

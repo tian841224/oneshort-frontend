@@ -1,13 +1,14 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
 import { useIdentitySettled, useMe } from '../../identity';
-import { lobbyCopy as copy } from '../copy';
+import { lobbyCopy as copy, outcomeCopy } from '../copy';
 import type { BlockedRoom } from '../room';
 import type { PartyEntry } from './use-party-entry';
 
 /** 只需說明的原因。其他原因要接著輸入密碼。 */
 const notices = {
   closed: ERROR_MESSAGES.PARTY_NOT_FOUND,
+  removed: outcomeCopy.removed(''),
   private: copy.passwordRequired,
   locked: undefined,
   expired: undefined,

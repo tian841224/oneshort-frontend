@@ -41,7 +41,7 @@ import {
   updatePin,
   upgradeWithDiscord,
 } from './api';
-import { otherRoles } from './rules';
+import { isDeletedRole, otherRoles } from './rules';
 
 type Me = Awaited<ReturnType<typeof getMe>>;
 type Role = Awaited<ReturnType<typeof getCharacters>>[number];
@@ -312,10 +312,8 @@ export function useCharacters(account: string) {
 
 export type OwnCharacter = Pick<Role, 'id' | 'name' | 'job_class_id' | 'level' | 'is_active'>;
 
-/**
- * 本人的角色，目前角色在最前面。會員的清單還沒讀到時為 undefined，讀取失敗時只有目前角色。
- */
-export function useOwnCharacters(): OwnCharacter[] | undefined {
+/** 只有會員有清單，訪客的角色就是目前角色。 */
+function useOwnList() {
   const { data: me, isFetching } = useMe();
   const member = me?.account.kind === 'MEMBER';
   const list = useQuery({
@@ -323,12 +321,29 @@ export function useOwnCharacters(): OwnCharacter[] | undefined {
     // 身分重讀完才讀清單，避免誤報清單錯誤。
     enabled: (query) => member && !isFetching && canRead(query),
   });
+  return { me, member, list };
+}
+
+/**
+ * 本人的角色，目前角色在最前面，已刪除的在最後。已刪除的角色仍可能在隊伍的席位上，
+ * 要讓使用者選擇時只取 is_active。會員的清單還沒讀到時為 undefined，讀取失敗時只有目前角色。
+ */
+export function useOwnCharacters(): OwnCharacter[] | undefined {
+  const { me, member, list } = useOwnList();
   if (!me) return me === null ? [] : undefined;
   // 失敗後重讀時 isPending 會再次成立，改看是否讀過，避免結果反覆出現又消失。
   if (member && !list.isFetched) return undefined;
   const current = me.character && { ...me.character, is_active: true };
-  const others = otherRoles(member ? (list.data ?? []) : [], current?.id);
+  const roles = member ? (list.data ?? []) : [];
+  const deleted = roles.filter((role) => role.id !== current?.id && isDeletedRole(role));
+  const others = [...otherRoles(roles, current?.id), ...deleted];
   return current ? [current, ...others] : others;
+}
+
+/** 是否已讀到本人的角色清單。還沒讀到或讀取失敗時，不在 useOwnCharacters 的角色也可能是本人的。 */
+export function useKnowsOwnCharacters() {
+  const { me, member, list } = useOwnList();
+  return me !== undefined && (!member || list.data !== undefined);
 }
 
 /** 沒收到結果、鍵值衝突或前一次還在處理時，寫入可能已經生效。 */
@@ -568,8 +583,13 @@ export function useDeleteCharacter(id: string) {
       client.setQueryData<Me>(identityKeys.me(), (me) =>
         me?.character?.id === id ? { ...me, character: null } : me,
       );
+      // 已刪除的角色仍可能在隊伍中，因此標成已刪除而不移除，和清單重讀後的內容相同。
       client.setQueriesData<Role[]>({ queryKey: identityKeys.allCharacters() }, (roles) =>
-        roles?.filter((role) => role.id !== id),
+        roles?.map((role) =>
+          role.id === id
+            ? { ...role, is_active: false, is_primary: false, player_code: null }
+            : role,
+        ),
       );
       void refreshRoles(client);
     },

@@ -38,6 +38,8 @@
   --quick: #296242;
   --open-slot: #22332c;
   --notice-box: #443623;
+  --kick: #413033;
+  --kick-text: #ffab99;
 }
 
 :root[data-theme='night'] {

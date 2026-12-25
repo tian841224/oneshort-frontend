@@ -17,6 +17,13 @@ export function formatSchedule(iso: string, now = new Date()) {
   return `${day} ${time.format(at)}`;
 }
 
+/** 過去的時間以臺灣時間顯示，今天只顯示時刻，其他日期加上月日。 */
+export function formatPast(iso: string, now = new Date()) {
+  const at = new Date(iso);
+  const day = date.format(at);
+  return (day === date.format(now) ? '' : day + ' ') + time.format(at);
+}
+
 /** 日期時間欄位的內容視為臺灣時間，轉成帶時區的 ISO 8601。內容不完整時為 undefined。 */
 export function fromTaipei(text: string) {
   const iso = text + ':00+08:00';

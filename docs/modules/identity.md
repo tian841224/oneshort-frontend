@@ -23,7 +23,7 @@ doc_type: module
 | 綁定 | `POST`／`DELETE /me/identities/discord` | 綁定使用 `intent=link` 取得的授權碼與 `state` |
 | 頭像 | `GET /characters/{characterId}/avatar` | 寫入 `icon_base64`，依 `icon_version` 讀取圖片 |
 | 即時事件 | `character.updated`、`subscription.revoked` | `account:{id}` 連線後自動訂閱 |
-| 對其他模組 | `useMe()` 取得目前帳號與角色，`useOwnCharacters()` 取得本人全部角色（目前角色在前，含停用中的角色），`useRequestIdentity()` 在需要身分時交給共用流程，`useReadMeState()` 在事件或非同步流程中讀取當下的身分，不受渲染時間影響。身分變動的事件合併期間，`data` 可能仍屬於前一個帳號，要據此授權操作時須確認 `ready`。`pendingIdentityRead()` 等到身分變動的通知都已送達，且 `/me` 沒有進行中的重讀（含暫停或被新的重讀取代），讀取因人而異的資料時先等待再比對帳號。`useIdentitySettled()` 在 `/me` 沒有重讀且沒有開啟身分視窗時為真，不是由使用者按下的接續操作等到這時才開始 | 與根層的 `IdentityProvider` 一起由 `index.ts` 匯出。`DiscordCallback`、`LoginPage` 與 `returnPath()` 只供路由檔使用 |
+| 對其他模組 | `useMe()` 取得目前帳號與角色，`useOwnCharacters()` 取得本人全部角色（目前角色在前，含停用中與清單仍列出的已刪除角色，讓使用者選擇時只取 `is_active`），清單讀取失敗時只有目前角色。`useKnowsOwnCharacters()` 確認清單已讀到，要判斷某個角色不是本人的之前先確認。`useRequestIdentity()` 在需要身分時交給共用流程，`useReadMeState()` 在事件或非同步流程中讀取當下的身分，不受渲染時間影響。身分變動的事件合併期間，`data` 可能仍屬於前一個帳號，要據此授權操作時須確認 `ready`。`pendingIdentityRead()` 等到身分變動的通知都已送達，且 `/me` 沒有進行中的重讀（含暫停或被新的重讀取代），讀取因人而異的資料時先等待再比對帳號。`useIdentitySettled()` 在 `/me` 沒有重讀且沒有開啟身分視窗時為真，不是由使用者按下的接續操作等到這時才開始 | 與根層的 `IdentityProvider` 一起由 `index.ts` 匯出。`DiscordCallback`、`LoginPage` 與 `returnPath()` 只供路由檔使用 |
 
 ## Flow
 

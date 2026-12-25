@@ -6,16 +6,21 @@ import { roomCopy as copy } from './copy';
 export type Room = components['schemas']['PartySummaryResponse'];
 export type Party = Omit<components['schemas']['PartyDetailResponse'], 'password'>;
 export type Slot = components['schemas']['PartySlotResponse'];
+/** 本人送出的申請。 */
+export type OwnApplication = components['schemas']['PartyMyApplicationResponse'];
+/** 管理者看到的待審申請。 */
+export type Application = components['schemas']['PartyPendingApplicationResponse'];
 
 /** 在房間頁看不到內容而退回大廳的房間。 */
 export interface BlockedRoom {
   id: string;
   /**
-   * closed 與 private 只說明原因，locked 與 expired 接著要求輸入密碼。
+   * closed、removed 與 private 只說明原因，locked 與 expired 接著要求輸入密碼。
+   * removed 是角色被踢出或移出後，就看不到這間房。
    * private 是需要密碼，但使用者沒有登入，也不是剛直接開啟網址。
    * expired 是原本看得到，之後密碼才改變。
    */
-  reason: 'closed' | 'private' | 'locked' | 'expired';
+  reason: 'closed' | 'removed' | 'private' | 'locked' | 'expired';
 }
 
 /** 人數包含手動佔位。已滿的房間不再顯示加入方式。 */

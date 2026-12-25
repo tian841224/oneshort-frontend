@@ -10,6 +10,7 @@ export type { DiscordFailure } from './hooks/use-discord-redirect';
 export {
   type OwnCharacter,
   pendingIdentityRead,
+  useKnowsOwnCharacters,
   useMe,
   useOwnCharacters,
   useReadMeState,

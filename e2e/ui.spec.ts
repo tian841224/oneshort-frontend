@@ -129,10 +129,16 @@ test('未知路徑顯示 404 並能回大廳', async ({ page }) => {
 
 test('路由載入失敗時可重新載入同一頁', async ({ page }) => {
   const chunk = '**/assets/routes-*.js';
+  let loads = 0;
+  page.on('domcontentloaded', () => {
+    loads += 1;
+  });
   await page.route(chunk, async (route) => {
     await route.abort();
   });
   await visit(page, '/');
+  // 載入失敗時，路由套件會自動重新載入一次，在那之前可能先短暫出現錯誤頁。
+  await expect.poll(() => loads).toBe(2);
   await expect(page.getByRole('heading', { name: '頁面發生錯誤' })).toBeVisible();
   await verifyPage(page);
   await checkPolicy(page);

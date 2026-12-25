@@ -7,8 +7,8 @@ import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useIsDesktop } from '../../../shared/ui/use-desktop';
 import { catalogName, useJobClasses } from '../../catalog';
-import { useOwnCharacters } from '../../identity';
-import { lobbyCopy as copy, partyTypes, roomCopy } from '../copy';
+import { useMe, useOwnCharacters } from '../../identity';
+import { createCopy, entryCopy, lobbyCopy as copy, partyTypes, roomCopy } from '../copy';
 import { usePartyListEvents } from '../events';
 import { useBlockedRoom } from '../hooks/use-blocked-room';
 import { useHoverPreview } from '../hooks/use-hover-preview';
@@ -17,6 +17,7 @@ import { useParties } from '../queries';
 import type { BlockedRoom } from '../room';
 import { hasConditions, type LobbyFilters } from '../rules';
 import type { Jobs } from '../vacancy';
+import type CreateRoomForm from './create-room';
 import { EntryDialogs } from './entry-dialogs';
 import { FilterDialog } from './filter-dialog';
 import { LobbyNotice } from './lobby-notice';
@@ -82,6 +83,33 @@ export function Lobby({
   });
   const [filtering, setFiltering] = useState(false);
 
+  const { data: me } = useMe();
+  const account = me?.account.id;
+  /** 關閉後為 false，保留填過的內容。還沒開啟過，或換帳號、登出後為 undefined。 */
+  const [creating, setCreating] = useState<boolean>();
+  const [CreateRoom, setCreateRoom] = useState<typeof CreateRoomForm>();
+  const [seen, setSeen] = useState(account);
+  if (seen !== account) {
+    setSeen(account);
+    // 剛登入時接著開啟視窗，會比畫面更早取得新的帳號，不能清除。
+    if (seen) setCreating(undefined);
+  }
+
+  /**
+   * 多數人只瀏覽大廳，建房視窗等開啟時才下載。
+   * 開著的分頁在網站更新後會找不到舊的檔案，不能讓下載失敗中斷整個大廳。
+   */
+  async function openCreate() {
+    setCreating(true);
+    try {
+      const { default: form } = await import('./create-room');
+      setCreateRoom(() => form);
+    } catch (error) {
+      setCreating(undefined);
+      throw error;
+    }
+  }
+
   const rooms = list.data;
   const previewId = desktop ? hover.id : openedId;
   const previewed = rooms?.find(({ id }) => id === previewId);
@@ -90,7 +118,12 @@ export function Lobby({
   // 目前預覽的房間在預覽內說明原因，其他的顯示在列表上方。
   const inPreview = failed?.partyId !== undefined && failed.partyId === previewed?.id;
   const returned = useBlockedRoom(blocked, {
-    busy: entry.active || failed !== undefined || filtering || openedId !== undefined,
+    busy:
+      entry.active ||
+      failed !== undefined ||
+      filtering ||
+      creating === true ||
+      openedId !== undefined,
     onRead: onBlockedRead,
     enter: entry.enter,
   });
@@ -163,6 +196,7 @@ export function Lobby({
             {rooms?.length !== 0 && (
               <Button
                 variant="quick"
+                className="max-lg:px-3"
                 disabled={!online || entry.active || entry.seconds > 0}
                 onClick={() => {
                   entry.quickJoin(filters);
@@ -175,17 +209,33 @@ export function Lobby({
                     : copy.quickJoin}
               </Button>
             )}
-            {conditioned && <Button onClick={openFilter}>{copy.filterRooms}</Button>}
+            <Button
+              className="max-lg:px-3"
+              disabled={!online || entry.active || entry.seconds > 0}
+              onClick={() => {
+                entry.create(openCreate);
+              }}
+            >
+              {/* 下載期間不停用，視窗關閉後焦點才能回到按鈕。重複按不會重複下載。 */}
+              {creating && !CreateRoom ? (
+                entryCopy.sending
+              ) : (
+                <span>
+                  <span aria-hidden="true">＋ </span>
+                  {createCopy.create}
+                </span>
+              )}
+            </Button>
           </div>
         </div>
         <div className="mt-4.25 mb-1.75 flex items-center justify-between gap-2 lg:mt-6 lg:mb-3.75">
           {conditioned ? (
-            <>
-              <ul aria-label={copy.conditions} className="flex min-w-0 flex-wrap gap-x-4 gap-y-1.5">
+            <div className="flex min-w-0 items-center gap-1">
+              <ul aria-label={copy.conditions} className="flex min-w-0 flex-wrap gap-x-2 gap-y-1.5">
                 {labels.map((label) => (
                   <li
                     key={label}
-                    className="max-w-full truncate rounded-tab bg-selected px-1.25 py-1 text-xs text-accent"
+                    className="max-w-full truncate rounded-tab bg-selected px-2 py-1 text-xs font-bold text-accent"
                   >
                     {label}
                   </li>
@@ -193,41 +243,39 @@ export function Lobby({
               </ul>
               <button
                 type="button"
-                className="-mr-3 min-h-11 shrink-0 px-3 text-md font-bold lg:font-normal"
+                className="min-h-11 shrink-0 px-3 text-md font-bold lg:font-normal"
                 onClick={clear}
               >
                 {copy.clear}
               </button>
-            </>
+            </div>
           ) : (
-            <>
-              <div role="group" aria-label={copy.types} className="flex">
-                {types.map((type) => (
-                  <button
-                    key={type ?? 'ALL'}
-                    type="button"
-                    aria-pressed={filters.type === type}
-                    className="group flex min-h-11 items-center text-sm font-bold lg:text-md lg:font-normal"
-                    onClick={() => {
-                      onFilter(type ? { type } : {});
-                    }}
-                  >
-                    <span className="rounded-md px-2.5 py-2 group-aria-pressed:bg-selected group-aria-pressed:text-accent lg:px-3.75 lg:py-1.75">
-                      {typeLabel(type, desktop)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="-mr-2 flex min-h-11 shrink-0 items-center gap-2.5 px-2 text-md font-bold lg:gap-5 lg:font-normal"
-                onClick={openFilter}
-              >
-                <SlidersHorizontal size={17} aria-hidden="true" />
-                {copy.filter}
-              </button>
-            </>
+            <div role="group" aria-label={copy.types} className="flex">
+              {types.map((type) => (
+                <button
+                  key={type ?? 'ALL'}
+                  type="button"
+                  aria-pressed={filters.type === type}
+                  className="group flex min-h-11 items-center text-sm font-bold lg:text-md lg:font-normal"
+                  onClick={() => {
+                    onFilter(type ? { type } : {});
+                  }}
+                >
+                  <span className="rounded-md px-2.5 py-2 group-aria-pressed:bg-selected group-aria-pressed:text-accent lg:px-3.75 lg:py-1.75">
+                    {typeLabel(type, desktop)}
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
+          <button
+            type="button"
+            className="-mr-2 flex min-h-11 shrink-0 items-center gap-2.5 px-2 text-md font-bold lg:gap-5 lg:font-normal"
+            onClick={openFilter}
+          >
+            <SlidersHorizontal size={17} aria-hidden="true" />
+            {copy.filter}
+          </button>
         </div>
         {!rooms && <RoomListSkeleton desktop={desktop} />}
         {rooms && list.isError && !list.nextPageFailed && (
@@ -303,6 +351,18 @@ export function Lobby({
           }}
           onClose={() => {
             setFiltering(false);
+          }}
+        />
+      )}
+      {CreateRoom && creating !== undefined && me?.character && (
+        <CreateRoom
+          key={account}
+          leader={me.character}
+          guest={me.account.kind === 'GUEST'}
+          open={creating}
+          onCreated={onEntered}
+          onClose={() => {
+            setCreating(false);
           }}
         />
       )}

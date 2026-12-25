@@ -61,7 +61,7 @@ test('@smoke 外框、主題預覽、還原與重新載入', async ({ page, isMo
   if (isMobile) {
     await page.getByRole('button', { name: '聊天' }).click();
     await expect(aside).toBeVisible();
-    const room = page.getByRole('button', { name: '房間' });
+    const room = page.getByRole('button', { name: '房間', exact: true });
     await page.setViewportSize({ width: 1024, height: 844 });
     await expect(room).toHaveAttribute('aria-current', 'page');
     await page.setViewportSize({ width: 1023, height: 844 });

@@ -596,7 +596,7 @@ describe('篩選', () => {
     await open('/?target=' + encodeURIComponent('拉圖斯'));
     await card('炎魔速刷');
     await screen.findByText('雨音');
-    fireEvent.click(button('篩選房間'));
+    fireEvent.click(button('篩選'));
     expect(value('挑戰目標')).toBe('拉圖斯');
     expect(value('職業')).toBe('');
     expect(value('等級')).toBe('');
@@ -614,7 +614,7 @@ describe('篩選', () => {
     serve(() => [zakum]);
     await open('/?type=TRAINING&target=' + encodeURIComponent('大菇菇'));
     await card('炎魔速刷');
-    fireEvent.click(button('篩選房間'));
+    fireEvent.click(button('篩選'));
     await waitFor(() => {
       expect(document.querySelector('datalist option')?.getAttribute('value')).toBe('大菇菇');
     });
@@ -680,14 +680,14 @@ describe('篩選', () => {
     const reads = serve(() => [zakum]);
     await open('/?job_class_id=232');
     await card('炎魔速刷');
-    fireEvent.click(button('篩選房間'));
+    fireEvent.click(button('篩選'));
     expect(dialog().getByText('載入中…')).toBeTruthy();
     fill('等級', '156');
     fireEvent.click(dialog().getByRole('button', { name: '套用篩選' }));
     await waitFor(() => {
       expect(reads.at(-1)).toBe('job_class_id=232&level=156');
     });
-    fireEvent.click(await screen.findByRole('button', { name: '篩選房間' }));
+    fireEvent.click(await screen.findByRole('button', { name: '篩選' }));
     gate.resolve(HttpResponse.json({ items: jobs, next_cursor: null }));
     expect(await dialog().findByRole('option', { name: '主教' })).toBeTruthy();
     expect(value('職業')).toBe('232');

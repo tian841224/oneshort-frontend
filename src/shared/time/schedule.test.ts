@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { formatSchedule } from './schedule';
+import { afterEach, expect, it, vi } from 'vitest';
+import { formatSchedule, fromTaipei } from './schedule';
 
 // 臺灣時間 2026-12-24 23:30。
 const now = new Date('2026-12-24T15:30:00Z');
@@ -13,3 +13,24 @@ it.each([
 ])('%s 以臺灣時間顯示為 %s', (iso, text) => {
   expect(formatSchedule(iso, now)).toBe(text);
 });
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+it.each(['Asia/Taipei', 'America/New_York', 'UTC'])(
+  '裝置時區是 %s 時，輸入的時間仍視為臺灣時間',
+  (timeZone) => {
+    vi.stubEnv('TZ', timeZone);
+    const iso = fromTaipei('2026-12-26T00:30');
+    expect(iso).toBe('2026-12-26T00:30:00+08:00');
+    expect(new Date(iso ?? '').toISOString()).toBe('2026-12-25T16:30:00.000Z');
+  },
+);
+
+it.each(['', '2026-12-26', '2026-13-01T10:00', '12026-12-26T10:00'])(
+  '「%s」不是有效的日期時間',
+  (text) => {
+    expect(fromTaipei(text)).toBeUndefined();
+  },
+);

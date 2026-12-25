@@ -10,9 +10,10 @@ import { type OwnCharacter, useMe, useOwnCharacters } from '../../identity';
 import { entryCopy, lobbyCopy, pageCopy as copy, roomCopy, statusCopy } from '../copy';
 import { usePartyEvents } from '../events';
 import { type PartyEntry, usePartyEntry } from '../hooks/use-party-entry';
-import { useLeaveVisit, useParty, usePendingApplications } from '../queries';
+import { useCloseParty, useLeaveVisit, useParty, usePendingApplications } from '../queries';
 import { type BlockedRoom, departure, joinMethod, type Party, spareCharacters } from '../room';
 import { leavableCharacters } from '../rules';
+import { CloseDialog } from './close-dialog';
 import { EntryDialogs } from './entry-dialogs';
 import { LeaveDialog } from './leave-dialog';
 import { headingStyle, Notice } from './notice';
@@ -178,6 +179,8 @@ function Room({
   const own = useOwnCharacters();
   const { data: jobs } = useJobClasses();
   const exit = useLeaveVisit(party.id);
+  const close = useCloseParty(party.id);
+  const [closing, setClosing] = useState(false);
   const [leaving, setLeaving] = useState<OwnCharacter[]>();
   // 入隊後其他角色仍可申請，這時 has_pending_application 固定為 false。
   const applied = viewer.has_pending_application || (viewer.is_member && party.requires_approval);
@@ -200,7 +203,8 @@ function Room({
   );
   const leavers = own && leavableCharacters(own, party.slots);
   // 角色清單讀取失敗時找不到自己的席位，仍要能離隊。
-  const canLeave = viewer.is_member && leavers && (leavers.length > 0 || seated.length === 0);
+  const canLeave =
+    viewer.is_member && leavers !== undefined && (leavers.length > 0 || seated.length === 0);
 
   const occupied = party.slots.filter(({ member }) => member).length;
   const method = joinMethod({
@@ -210,6 +214,7 @@ function Room({
   });
   const state = standing(party, method === 'full');
   const busy = entry.active || exit.isPending;
+  const canClose = viewer.is_manager && party.status !== 'CLOSED';
   const canExit = inside && !viewer.is_member && visitable;
 
   // 換頁或按下的按鈕消失後，焦點移到標題，鍵盤與螢幕閱讀器才知道目前的畫面。
@@ -220,11 +225,13 @@ function Room({
   }, [title]);
   useEffect(() => {
     if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
-  }, [state, seated.length, leaving]);
+  }, [state, seated.length, leaving, closing]);
 
   return (
     <div className="flex min-h-full flex-col">
-      {!exit.isPending && !exit.isSuccess && <PartyEvents party={party} />}
+      {[exit, close].every(({ isPending, isSuccess }) => !isPending && !isSuccess) && (
+        <PartyEvents party={party} />
+      )}
       <div className="flex h-8.5 items-center justify-between gap-3">
         <h2 ref={heading} tabIndex={-1} className={headingStyle + ' outline-none'}>
           {title}
@@ -267,7 +274,7 @@ function Room({
             <MethodTag method={method} />
             {state && <span className={tagStyle + ' bg-notice-box text-notice'}>{state}</span>}
             {party.channel !== null && (
-              <span className="ml-1.5 text-md font-bold text-recruiting lg:font-normal">
+              <span className="ml-1.5 text-md font-bold text-notice lg:font-normal">
                 {roomCopy.channel(party.channel)}
               </span>
             )}
@@ -317,20 +324,44 @@ function Room({
           </Button>
         </Bottom>
       )}
-      {canLeave && (
+      {(canLeave || canClose) && (
         <Bottom>
-          <Button
-            variant="secondary"
-            className="enabled:text-title"
-            disabled={!online || busy || entry.seconds > 0}
-            onClick={() => {
-              entry.clear();
-              setLeaving(leavers);
-            }}
-          >
-            {copy.leave}
-          </Button>
+          {canLeave && (
+            <Button
+              variant="secondary"
+              className="enabled:text-title"
+              disabled={!online || busy || entry.seconds > 0}
+              onClick={() => {
+                entry.clear();
+                setLeaving(leavers);
+              }}
+            >
+              {copy.leave}
+            </Button>
+          )}
+          {canClose && (
+            <Button
+              variant="secondary"
+              className="enabled:text-title"
+              disabled={!online || busy || entry.seconds > 0}
+              onClick={() => {
+                entry.clear();
+                setClosing(true);
+              }}
+            >
+              {copy.close}
+            </Button>
+          )}
         </Bottom>
+      )}
+      {closing && (
+        <CloseDialog
+          close={close}
+          onClosed={onBack}
+          onCancel={() => {
+            setClosing(false);
+          }}
+        />
       )}
       {leaving && me && (
         <LeaveDialog
@@ -347,5 +378,5 @@ function Room({
 }
 
 function Bottom({ children }: { children: ReactNode }) {
-  return <div className="mt-auto grid pt-5">{children}</div>;
+  return <div className="mt-auto grid auto-cols-fr grid-flow-col gap-2.5 pt-5">{children}</div>;
 }

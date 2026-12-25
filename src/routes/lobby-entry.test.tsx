@@ -370,7 +370,7 @@ describe('進入房間', () => {
     await arrived(router);
   });
 
-  it('進房被限流時快速加入也倒數並停用', async () => {
+  it('進房被限流時快速加入也倒數並停用，建立房間同時停用', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     serveRoom();
     const { visit } = serveParty(party(2));
@@ -383,6 +383,9 @@ describe('進入房間', () => {
     });
     const waiting = screen.getAllByRole<HTMLButtonElement>('button', { name: '30 秒後可重試' });
     expect(waiting.map(({ disabled }) => disabled)).toEqual([true, true]);
+    expect(button('建立房間').disabled).toBe(true);
+    await advance(30_000);
+    expect(button('建立房間').disabled).toBe(false);
   });
 
   it('進房期間按鈕停用，離線時也不能送出', async () => {

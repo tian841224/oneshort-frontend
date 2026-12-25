@@ -102,7 +102,7 @@ test('@party @realtime 新房間會自動出現，篩選條件重新整理後保
   await expect(room).toContainText('16 頻');
   await verifyPage(page);
 
-  await page.getByRole('button', { name: '篩選房間' }).click();
+  await page.getByRole('button', { name: '篩選' }).click();
   const dialog = page.getByRole('dialog', { name: '篩選房間' });
   await expect(dialog.getByLabel('挑戰目標')).toHaveValue(target);
   await dialog.getByLabel('職業').selectOption('主教');
@@ -287,6 +287,113 @@ test('@party 密碼房輸入正確的密碼後才能進入', async ({ page, isMo
   await password.press('Enter');
   await expect(inRoom(page)).toBeVisible();
   await expect(page).toHaveURL('/parties/' + id);
+  await checkPolicy(page);
+});
+
+/** 開啟建房視窗。 */
+async function startRoom(page: Page) {
+  await visit(page, '/');
+  await page.getByRole('button', { name: '建立房間' }).click();
+  return page.getByRole('dialog', { name: '建立房間' });
+}
+
+test('@party 設定空位與分身後建立房間，關閉後回到大廳', async ({ page, context }) => {
+  const alt = await context.request.post(api + '/me/characters', {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: {
+      name: '雨音',
+      player_code: crypto.randomUUID().slice(0, 8),
+      job_class_id: 312,
+      level: 128,
+    } satisfies components['schemas']['IdentityCreateCharacterRequest'],
+  });
+  expect(alt.status(), await alt.text()).toBe(201);
+  const title = '炎魔兩場' + crypto.randomUUID().slice(0, 8);
+  const basics = await startRoom(page);
+  await basics.getByRole('button', { name: '下一步' }).click();
+  await expect(basics.getByRole('alert')).toHaveText(['請輸入房間名稱。', '請選擇挑戰目標。']);
+  await expect(basics.getByLabel('房間名稱')).toBeFocused();
+  await verifyPage(page);
+  await basics.getByLabel('房間名稱').fill(title);
+  await basics.getByLabel('挑戰目標').selectOption('殘暴炎魔');
+  await basics.getByLabel('遊戲頻道').fill('12');
+  await basics.getByRole('button', { name: '密碼' }).click();
+  await basics.getByLabel('房間密碼').fill('maple');
+  await basics.getByRole('button', { name: '下一步' }).click();
+
+  const seats = page.getByRole('dialog', { name: '設定空位' });
+  await expect(seats.getByRole('listitem')).toHaveCount(6);
+  await seats.getByRole('button', { name: '加入我的角色，第 2 席' }).click();
+  await expect(seats.getByRole('listitem').nth(1)).toContainText('雨音');
+  await verifyPage(page);
+  await seats.getByRole('button', { name: '批次設定' }).click();
+  const batch = page.getByRole('dialog', { name: '批次設定條件' });
+  await batch.getByRole('button', { name: '06' }).click();
+  await batch.getByLabel('職業').selectOption('主教');
+  await batch.getByLabel('最低等級').fill('160');
+  await batch.getByLabel('最高等級').fill('140');
+  await expect(batch.getByRole('alert')).toHaveText('等級下限不可大於上限。');
+  await expect(batch.getByRole('button', { name: '套用' })).toBeDisabled();
+  await verifyPage(page);
+  await batch.getByLabel('最高等級').fill('');
+  await batch.getByLabel('空位備註').fill('需要祈禱技能');
+  await batch.getByRole('button', { name: '套用' }).click();
+  for (let count = 0; count < 2; count += 1) {
+    await seats.getByRole('button', { name: '減少一席' }).click();
+  }
+  await expect(seats.getByRole('listitem')).toHaveCount(4);
+  await seats.getByRole('button', { name: '建立房間' }).click();
+
+  await expect(inRoom(page)).toBeVisible();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(page.getByText('12 頻')).toBeVisible();
+  await expect(page.getByText('需密碼')).toBeVisible();
+  const members = page.getByRole('list', { name: '隊伍成員' }).getByRole('listitem');
+  await expect(members).toHaveCount(4);
+  await expect(members.nth(1)).toContainText('雨音');
+  await expect(members.nth(2)).toContainText('主教 Lv.160+需要祈禱技能');
+  await verifyPage(page);
+
+  const close = page.getByRole('dialog', { name: '關閉房間' });
+  await page.getByRole('button', { name: '關閉房間' }).click();
+  await verifyPage(page);
+  await close.getByRole('button', { name: '關閉房間' }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { name: '所有房間' })).toBeVisible();
+  await expect(roomCard(page, title)).toHaveCount(0);
+  await expect(page.getByText('這間房已關閉或不再公開。')).toHaveCount(0);
+  await checkPolicy(page);
+});
+
+test('@party 用鍵盤搜尋地圖，建立快速隊伍', async ({ page, context }) => {
+  const basics = await startRoom(page);
+  await basics.getByRole('button', { name: '快速隊伍' }).click();
+  await basics.getByLabel('房間名稱').fill('菇菇練等');
+  await basics.getByLabel('房間類型').selectOption('練功');
+  const map = basics.getByRole('button', { name: /^挑戰目標/ });
+  await map.click();
+  const search = basics.getByRole('combobox', { name: '搜尋地圖' });
+  await expect(search).toBeFocused();
+  await verifyPage(page);
+  // 收起清單時視窗仍開著，焦點回到欄位。
+  await search.press('Escape');
+  await expect(search).toHaveCount(0);
+  await expect(map).toBeFocused();
+  await map.press('Enter');
+  await search.fill('大菇菇');
+  // 清單會蓋住下方的欄位，捲動後最後一項仍點得到。
+  await basics.getByRole('option').filter({ hasText: '大菇菇' }).last().click({ trial: true });
+  await search.press('Enter');
+  await expect(basics.getByRole('button', { name: '挑戰目標：大菇菇' })).toBeFocused();
+  await basics.getByLabel('席位數').selectOption('3 人');
+  await verifyPage(page);
+  await basics.getByRole('button', { name: '建立房間' }).click();
+
+  await expect(inRoom(page)).toBeVisible();
+  opened.push([context.request, new URL(page.url()).pathname.split('/').at(-1) ?? '']);
+  await expect(page.getByText('大菇菇 · 即時')).toBeVisible();
+  const members = page.getByRole('list', { name: '隊伍成員' }).getByRole('listitem');
+  await expect(members).toHaveCount(3);
   await checkPolicy(page);
 });
 

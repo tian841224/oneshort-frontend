@@ -79,6 +79,25 @@ export function room(
   };
 }
 
+export const raidTargets = [
+  { id: '01a23ecd-3333-7000-8000-000000000001', kind: 'BOSS', name: '殘暴炎魔', sort_order: 1 },
+  { id: '01a23ecd-3333-7000-8000-000000000002', kind: 'BOSS', name: '拉圖斯', sort_order: 2 },
+  {
+    id: '01a23ecd-3333-7000-8000-000000000003',
+    kind: 'GROUP',
+    name: '月妙組隊任務',
+    sort_order: 3,
+  },
+] satisfies Schemas['CatalogRaidTargetItem'][];
+
+/** 兩張「第一練武場」同名，地區不同。 */
+export const maps = [
+  { id: 1001, code: '1001', name: '大菇菇', region: '楓之島' },
+  { id: 1002, code: '1002', name: '冒險者修練場１', region: '楓之島' },
+  { id: 1003, code: '1003', name: '第一練武場', region: '耶雷弗' },
+  { id: 1004, code: '1004', name: '第一練武場', region: '隱藏地圖' },
+] satisfies Schemas['CatalogMapItem'][];
+
 const nobody = {
   is_member: false,
   is_manager: false,
@@ -214,6 +233,9 @@ export function serveParty(
       place((item) => item.id === body.slot_id, body.character_id),
     ),
   );
+  const close = vi.fn<(key: string | null) => Reply>(() =>
+    update({ is_member: true, is_manager: true }),
+  );
   const leave = vi.fn<(query: string, key: string | null) => Reply>((query) => {
     const only = new URLSearchParams(query).get('character_id');
     const mine = characters.map(({ id }) => id).filter((id) => !only || id === only);
@@ -242,6 +264,7 @@ export function serveParty(
   const key = (request: Request) => request.headers.get('Idempotency-Key');
   server.use(
     http.get(url, () => read()),
+    http.delete(url, ({ request }) => close(key(request))),
     http.put(url + '/visitors/me', async ({ request }) =>
       visit((await request.json()) as never, key(request)),
     ),
@@ -264,5 +287,5 @@ export function serveParty(
       }),
     ),
   );
-  return { state, read, visit, exit, join, leave, apply };
+  return { state, read, visit, exit, join, leave, apply, close };
 }

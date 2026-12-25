@@ -1,0 +1,286 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { ApiError, errorMessage } from '../../../shared/api';
+import { FormDialog } from '../../../shared/ui/form-dialog';
+import { type OwnCharacter, useOwnCharacters } from '../../identity';
+import { createCopy as copy, entryCopy, seatCopy } from '../copy';
+import { type Basics, createRequest, emptyBasics, emptySeat, MAX_SLOTS, type Seat } from '../draft';
+import { useCreateParty, usePartyLimits } from '../queries';
+import { BasicsFields } from './basics-fields';
+import { CharacterInfo, CharacterOptions, type Choice } from './character-options';
+import { ConditionDialog } from './condition-dialog';
+import { SeatEditor } from './seat-editor';
+
+type View =
+  | { name: 'basics' | 'seats' | 'batch' }
+  | { name: 'condition' | 'choose'; order: number }
+  | { name: 'remove'; order: number; character: OwnCharacter };
+
+/** 後端的欄位名稱對應第一步的欄位。target 依房間類型決定，另外處理。 */
+const basicsFields: Partial<Record<string, keyof Basics>> = {
+  title: 'title',
+  type: 'type',
+  scheduled_at: 'time',
+  channel: 'channel',
+  note: 'note',
+  password: 'password',
+};
+
+/**
+ * 建立房間的視窗。關閉後保留內容，再次開啟時接著填，卸載才清空。
+ * 設定席位的視窗取代原本的視窗，關閉後回到第二步。
+ */
+export default function CreateRoom({
+  leader,
+  guest,
+  open,
+  onCreated,
+  onClose,
+}: {
+  leader: Choice;
+  guest: boolean;
+  open: boolean;
+  onCreated: (partyId: string) => void;
+  onClose: () => void;
+}) {
+  const own = useOwnCharacters();
+  const send = useCreateParty();
+  const { seconds } = usePartyLimits();
+  const form = useForm<Basics>({ defaultValues: emptyBasics });
+  const quick = useWatch({ control: form.control, name: 'kind' }) === 'QUICK';
+  const [passwordId, setPasswordId] = useState('');
+  /** 固定保留六席，縮減後再加回來時恢復原本的條件。第一席是房主。 */
+  const [seats, setSeats] = useState(() => Array.from({ length: MAX_SLOTS }, () => emptySeat));
+  const [size, setSize] = useState(MAX_SLOTS);
+  const [blocked, setBlocked] = useState(false);
+  const [view, setView] = useState<View>({ name: 'basics' });
+  const [chosen, choose] = useState<string>();
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string>();
+
+  const live = useRef(false);
+  useLayoutEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  if (!open) return null;
+
+  // 開啟期間可能在其他分頁停用或改用其他角色，不符合的不列出，也不送出。
+  const others = own?.filter(({ id, is_active }) => is_active && id !== leader.id) ?? [];
+  const occupantOf = ({ character_id }: Seat) => others.find(({ id }) => id === character_id);
+  const shown = seats.slice(0, size);
+  const spare = others.filter(({ id }) => !shown.some(({ character_id }) => character_id === id));
+
+  function show(next: View) {
+    setBlocked(false);
+    setFailure(undefined);
+    setView(next);
+  }
+  function backToSeats() {
+    show({ name: 'seats' });
+  }
+  function change(orders: number[], values: Partial<Seat>) {
+    setSeats(
+      seats.map((seat, index) => (orders.includes(index + 1) ? { ...seat, ...values } : seat)),
+    );
+    backToSeats();
+  }
+
+  function report(error: unknown) {
+    const errors = error instanceof ApiError ? error.errors : [];
+    let marked = false;
+    for (const { field, message } of errors) {
+      const target = form.getValues('type') === 'TRAINING' ? 'map' : 'raid';
+      const name = field === 'target' ? target : basicsFields[field];
+      if (!name) continue;
+      form.setError(name, { type: 'server', message: message ?? errorMessage(error) });
+      marked = true;
+    }
+    if (marked) {
+      show({ name: 'basics' });
+      return;
+    }
+    const seat = errors.find(({ field }) => field.startsWith('slots['));
+    const order = Number(/^slots\[(\d+)\]/.exec(seat?.field ?? '')?.[1]) + 1;
+    setFailure(
+      seat && order
+        ? seatCopy.invalid(order, seat.message ?? errorMessage(error))
+        : errorMessage(error),
+    );
+  }
+
+  async function create() {
+    const basics = form.getValues();
+    setBlocked(false);
+    setPending(true);
+    setFailure(undefined);
+    try {
+      const partyId = await send({
+        body: createRequest(
+          basics,
+          leader.id,
+          shown.map((seat) => ({ ...seat, character_id: occupantOf(seat)?.id ?? null })),
+        ),
+        ...(basics.method === 'password' && {
+          password: { value: basics.password, id: passwordId },
+        }),
+      });
+      // 等待期間換帳號或離開大廳時，不再進入房間。
+      if (live.current) onCreated(partyId);
+    } catch (error) {
+      setPending(false);
+      report(error);
+    }
+  }
+
+  switch (view.name) {
+    case 'basics':
+      return (
+        <FormDialog
+          title={copy.create}
+          submit={quick ? copy.create : copy.next}
+          sending={entryCopy.sending}
+          error={failure}
+          ready
+          pending={pending}
+          seconds={quick ? seconds : 0}
+          onSubmit={() => {
+            void form.handleSubmit(quick ? create : backToSeats)();
+          }}
+          onCancel={onClose}
+        >
+          <BasicsFields
+            form={form}
+            guest={guest}
+            disabled={pending}
+            onPasswordChange={() => {
+              setPasswordId(crypto.randomUUID());
+            }}
+          />
+        </FormDialog>
+      );
+    case 'seats':
+      return (
+        <FormDialog
+          title={seatCopy.title}
+          submit={copy.create}
+          sending={entryCopy.sending}
+          cancel={copy.back}
+          error={failure}
+          ready
+          pending={pending}
+          seconds={seconds}
+          onSubmit={() => void create()}
+          onCancel={() => {
+            show({ name: 'basics' });
+          }}
+          onClose={onClose}
+        >
+          <SeatEditor
+            leader={leader}
+            seats={shown.slice(1).map((seat) => ({ ...seat, occupant: occupantOf(seat) }))}
+            canAdd={spare.length > 0}
+            blocked={blocked}
+            disabled={pending}
+            onResize={(next) => {
+              const last = shown.at(-1);
+              const occupied = next < size && last !== undefined && occupantOf(last) !== undefined;
+              setBlocked(occupied);
+              if (!occupied) setSize(next);
+            }}
+            onBatch={() => {
+              show({ name: 'batch' });
+            }}
+            onCondition={(order) => {
+              show({ name: 'condition', order });
+            }}
+            onAdd={(order) => {
+              const [first, second] = spare;
+              if (!second) {
+                change([order], { character_id: first?.id ?? null });
+                return;
+              }
+              choose(first?.id);
+              show({ name: 'choose', order });
+            }}
+            onRemove={(order, character) => {
+              show({ name: 'remove', order, character });
+            }}
+          />
+        </FormDialog>
+      );
+    case 'condition':
+      return (
+        <ConditionDialog
+          title={seatCopy.conditionTitle(view.order)}
+          submit={seatCopy.save}
+          initial={seats[view.order - 1] ?? emptySeat}
+          onSave={(condition) => {
+            change([view.order], condition);
+          }}
+          onCancel={backToSeats}
+        />
+      );
+    case 'batch':
+      return (
+        <ConditionDialog
+          title={seatCopy.batchTitle}
+          submit={seatCopy.apply}
+          initial={emptySeat}
+          seats={shown.flatMap((seat, index) => (index && !occupantOf(seat) ? [index + 1] : []))}
+          onSave={(condition, orders) => {
+            change(orders, condition);
+          }}
+          onCancel={backToSeats}
+        />
+      );
+    case 'choose':
+      return (
+        <FormDialog
+          title={seatCopy.chooseTitle}
+          submit={seatCopy.confirm}
+          sending={seatCopy.confirm}
+          ready={chosen !== undefined}
+          pending={false}
+          seconds={0}
+          onSubmit={() => {
+            change([view.order], { character_id: chosen ?? null });
+          }}
+          onCancel={backToSeats}
+        >
+          <CharacterOptions
+            question={seatCopy.choose(view.order)}
+            characters={spare}
+            value={chosen}
+            onChange={choose}
+          />
+        </FormDialog>
+      );
+    case 'remove':
+      return (
+        <FormDialog
+          title={seatCopy.removeTitle}
+          submit={seatCopy.remove}
+          sending={seatCopy.remove}
+          destructive
+          ready
+          pending={false}
+          seconds={0}
+          onSubmit={() => {
+            change([view.order], { character_id: null });
+          }}
+          onCancel={backToSeats}
+        >
+          <div className="grid gap-3.5 text-md leading-5.5">
+            <div className="flex min-h-16 items-center gap-3 rounded-row bg-current-role p-2.5">
+              <CharacterInfo {...view.character} seat={seatCopy.order(view.order)} />
+            </div>
+            <p>{seatCopy.removeQuestion}</p>
+          </div>
+        </FormDialog>
+      );
+  }
+}

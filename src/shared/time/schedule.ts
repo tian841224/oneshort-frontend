@@ -16,3 +16,11 @@ export function formatSchedule(iso: string, now = new Date()) {
   else if (day === date.format(now.getTime() + DAY_MS)) day = '明天';
   return `${day} ${time.format(at)}`;
 }
+
+/** 日期時間欄位的內容視為臺灣時間，轉成帶時區的 ISO 8601。內容不完整時為 undefined。 */
+export function fromTaipei(text: string) {
+  const iso = text + ':00+08:00';
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text) && !Number.isNaN(Date.parse(iso))
+    ? iso
+    : undefined;
+}

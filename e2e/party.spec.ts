@@ -4,7 +4,8 @@ import { localConnection } from '../scripts/local-https';
 import { signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 
-type CreateParty = components['schemas']['PartyCreatePartyRequest'];
+type Schemas = components['schemas'];
+type CreateParty = Schemas['PartyCreatePartyRequest'];
 
 const { frontend, backend } = localConnection(process.env);
 const api = backend + '/api/v3';
@@ -15,20 +16,24 @@ test.beforeEach(watchPolicy);
 
 const opened: [APIRequestContext, string][] = [];
 
+async function currentCharacter(request: APIRequestContext) {
+  const me = (await (await request.get(api + '/me')).json()) as { character: { id: string } };
+  return me.character.id;
+}
+
 /** 目前的會員開房。即時隊伍同時只能有一間，要開多間時以 scheduled_at 錯開。 */
 async function openRoom(
   { request }: { request: APIRequestContext },
   target: string,
   room: Partial<CreateParty>,
 ) {
-  const me = (await (await request.get(api + '/me')).json()) as { character: { id: string } };
   const response = await request.post(api + '/parties', {
     headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
     data: {
       kind: 'STANDARD',
       scope: 'PUBLIC',
       type: 'BOSS',
-      leader_character_id: me.character.id,
+      leader_character_id: await currentCharacter(request),
       target_custom_name: target,
       ...room,
     } satisfies CreateParty,
@@ -55,6 +60,32 @@ test.beforeAll(async ({ playwright }) => {
 test.afterAll(() => leader.request.dispose());
 test.beforeEach(({ context }) => signIn(context));
 test.afterEach(() => Promise.all(opened.splice(0).map((room) => closeRoom(...room))));
+
+/** 隊長審核唯一一筆待審申請。 */
+async function review(id: string, action: Schemas['PartyReviewAction']) {
+  const applications = api + '/parties/' + id + '/applications';
+  const { items } = (await (
+    await leader.request.get(applications)
+  ).json()) as Schemas['PagePartyPendingApplicationResponse'];
+  expect(items).toHaveLength(1);
+  const reviewed = await leader.request.patch(`${applications}/${items[0]?.id ?? ''}`, {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: { action } satisfies Schemas['PartyReviewRequest'],
+  });
+  expect(reviewed.ok(), await reviewed.text()).toBe(true);
+}
+
+/** 隊長踢出第 2 席的隊員。 */
+async function kickSecond(id: string) {
+  const { slots } = (await (
+    await leader.request.get(api + '/parties/' + id)
+  ).json()) as Schemas['PartyDetailResponse'];
+  const kicked = await leader.request.delete(
+    `${api}/parties/${id}/members/${slots[1]?.member?.member_id ?? ''}`,
+    { headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() } },
+  );
+  expect(kicked.ok(), await kicked.text()).toBe(true);
+}
 
 /** 每個案例用不同的目標名稱，只看得到自己建立的房間。 */
 function uniqueTarget() {
@@ -239,7 +270,10 @@ test('@party @realtime 看房、入席與離隊，隊長關閉房間後回到大
   await checkPolicy(page);
 });
 
-test('@party 密碼房輸入正確的密碼後才能進入', async ({ page, isMobile }) => {
+test('@party @realtime 密碼房輸入正確的密碼後才能進入，被踢出後回到大廳', async ({
+  page,
+  isMobile,
+}) => {
   const target = uniqueTarget();
   const id = await openRoom(leader, target, {
     title: '朋友優先',
@@ -275,7 +309,7 @@ test('@party 密碼房輸入正確的密碼後才能進入', async ({ page, isMo
   // 沒有重新整理，靠即時事件得知密碼改變。
   const changed = await leader.request.patch(api + '/parties/' + id, {
     headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
-    data: { password: 'orange' } satisfies components['schemas']['PartyUpdatePartyRequest'],
+    data: { password: 'orange' } satisfies Schemas['PartyUpdatePartyRequest'],
   });
   expect(changed.ok(), await changed.text()).toBe(true);
   await expect(dialog.getByRole('alert')).toHaveText('驗證已失效，請重新輸入密碼。', {
@@ -287,6 +321,13 @@ test('@party 密碼房輸入正確的密碼後才能進入', async ({ page, isMo
   await password.press('Enter');
   await expect(inRoom(page)).toBeVisible();
   await expect(page).toHaveURL('/parties/' + id);
+
+  await page.getByRole('button', { name: '加入隊伍，第 2 席' }).click();
+  await expect(page.getByText('已入隊')).toBeVisible();
+  await kickSecond(id);
+  await expect(page.getByText('你已被移出這支隊伍。')).toBeVisible({ timeout: 10_000 });
+  await expect(page).toHaveURL(filters);
+  await expect(dialog).toHaveCount(0);
   await checkPolicy(page);
 });
 
@@ -305,7 +346,7 @@ test('@party 設定空位與分身後建立房間，關閉後回到大廳', asyn
       player_code: crypto.randomUUID().slice(0, 8),
       job_class_id: 312,
       level: 128,
-    } satisfies components['schemas']['IdentityCreateCharacterRequest'],
+    } satisfies Schemas['IdentityCreateCharacterRequest'],
   });
   expect(alt.status(), await alt.text()).toBe(201);
   const title = '炎魔兩場' + crypto.randomUUID().slice(0, 8);
@@ -345,6 +386,7 @@ test('@party 設定空位與分身後建立房間，關閉後回到大廳', asyn
   await seats.getByRole('button', { name: '建立房間' }).click();
 
   await expect(inRoom(page)).toBeVisible();
+  opened.push([context.request, new URL(page.url()).pathname.split('/').at(-1) ?? '']);
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   await expect(page.getByText('12 頻')).toBeVisible();
   await expect(page.getByText('需密碼')).toBeVisible();
@@ -353,6 +395,14 @@ test('@party 設定空位與分身後建立房間，關閉後回到大廳', asyn
   await expect(members.nth(1)).toContainText('雨音');
   await expect(members.nth(2)).toContainText('主教 Lv.160+需要祈禱技能');
   await verifyPage(page);
+
+  await page.getByRole('button', { name: '移除雨音' }).click();
+  const remove = page.getByRole('dialog', { name: '移除分身' });
+  await expect(remove.getByText('第 2 席 · Lv. 128 箭神')).toBeVisible();
+  await verifyPage(page);
+  await remove.getByRole('button', { name: '移除' }).click();
+  await expect(remove).toHaveCount(0);
+  await expect(members.nth(1)).toContainText('開放');
 
   const close = page.getByRole('dialog', { name: '關閉房間' });
   await page.getByRole('button', { name: '關閉房間' }).click();
@@ -406,28 +456,81 @@ test('@party 開啟不存在的房間時回到大廳，以通知說明', async (
   await checkPolicy(page);
 });
 
-test('@party @realtime 需審核的房間送出申請，隊長同意後自動入隊', async ({ page }) => {
+test('@party @realtime 申請後可以取消，被婉拒、接受與踢出時都會更新並說明', async ({ page }) => {
   const id = await openRoom(leader, uniqueTarget(), {
     title: '需要審核',
     requires_approval: true,
     slots: [{}, open],
   });
   await visit(page, '/parties/' + id);
-  await page.getByRole('button', { name: '加入申請，第 2 席' }).click();
+  const apply = page.getByRole('button', { name: '加入申請，第 2 席' });
+  const withdraw = page.getByRole('button', { name: '取消申請，第 2 席' });
+  await apply.click();
   await expect(page.getByText('申請已送出')).toBeVisible();
-  await expect(page.getByRole('button', { name: '待審核' })).toBeDisabled();
   await verifyPage(page);
 
-  const applications = api + '/parties/' + id + '/applications';
-  const { items } = (await (await leader.request.get(applications)).json()) as {
-    items: { id: string }[];
-  };
-  const reviewed = await leader.request.patch(`${applications}/${items[0]?.id ?? ''}`, {
-    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
-    data: { action: 'accept' } satisfies components['schemas']['PartyReviewRequest'],
-  });
-  expect(reviewed.ok(), await reviewed.text()).toBe(true);
+  await withdraw.click();
+  const dialog = page.getByRole('dialog', { name: '取消加入申請' });
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '取消申請' }).click();
+  await expect(page.getByText('看房中')).toBeVisible();
+
+  await apply.click();
+  await expect(withdraw).toBeVisible();
+  await review(id, 'reject');
+  await expect(page.getByRole('alert')).toHaveText('你的申請未通過。', { timeout: 10_000 });
+  await expect(apply).toBeVisible();
+  await verifyPage(page);
+
+  await apply.click();
+  await expect(withdraw).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await review(id, 'accept');
   await expect(page.getByText('已入隊')).toBeVisible({ timeout: 10_000 });
+  await kickSecond(id);
+  await expect(page.getByRole('alert')).toHaveText('星野凜已被踢出這支隊伍。', { timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: '隊伍詳情' })).toBeVisible();
+  await checkPolicy(page);
+});
+
+test('@party @realtime 房主在房間審核申請，之後踢出隊員', async ({ page, context }) => {
+  const id = await openRoom(context, uniqueTarget(), {
+    title: '缺一主教',
+    requires_approval: true,
+    slots: [{}, open],
+  });
+  await visit(page, '/parties/' + id);
+  await expect(inRoom(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: /待審申請/ })).toHaveCount(0);
+  const applied = await leader.request.post(api + '/parties/' + id + '/applications', {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: {
+      character_id: await currentCharacter(leader.request),
+    } satisfies Schemas['PartyApplyRequest'],
+  });
+  expect(applied.status(), await applied.text()).toBe(201);
+
+  // 沒有重新整理，靠即時事件得知有人申請。
+  await page.getByRole('button', { name: '待審申請 1' }).click({ timeout: 10_000 });
+  const dialog = page.getByRole('dialog', { name: '審核申請' });
+  await expect(dialog.getByRole('listitem')).toHaveCount(1);
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '接受星野凜' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('星野凜已加入第 2 席。');
+  await expect(dialog.getByText('目前沒有待審申請。')).toBeVisible();
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '關閉' }).click();
+  await expect(inRoom(page)).toBeFocused();
+
+  const seat = page.getByRole('list', { name: '隊伍成員' }).getByRole('listitem').nth(1);
+  await expect(seat).toContainText('星野凜');
+  await verifyPage(page);
+  await seat.getByRole('button', { name: '踢出星野凜' }).click();
+  const kick = page.getByRole('dialog', { name: '踢出隊員' });
+  await verifyPage(page);
+  await kick.getByRole('button', { name: '踢出' }).click();
+  await expect(kick).toHaveCount(0);
+  await expect(seat).toContainText('開放');
   await checkPolicy(page);
 });
 

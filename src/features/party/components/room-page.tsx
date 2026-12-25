@@ -6,17 +6,25 @@ import { useRealtimeRoom } from '../../../shared/realtime';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useJobClasses } from '../../catalog';
-import { type OwnCharacter, useMe, useOwnCharacters } from '../../identity';
+import { useKnowsOwnCharacters, useMe, useOwnCharacters } from '../../identity';
 import { entryCopy, lobbyCopy, pageCopy as copy, roomCopy, statusCopy } from '../copy';
 import { usePartyEvents } from '../events';
 import { type PartyEntry, usePartyEntry } from '../hooks/use-party-entry';
-import { useCloseParty, useLeaveVisit, useParty, usePendingApplications } from '../queries';
+import { explain, type PartyNotification } from '../outcome';
+import {
+  useApplicationQueue,
+  useCloseParty,
+  useLeaveVisit,
+  useParty,
+  usePendingApplications,
+} from '../queries';
 import { type BlockedRoom, departure, joinMethod, type Party, spareCharacters } from '../room';
 import { leavableCharacters } from '../rules';
 import { CloseDialog } from './close-dialog';
 import { EntryDialogs } from './entry-dialogs';
-import { LeaveDialog } from './leave-dialog';
+import { type MemberAction, MemberDialog } from './member-dialog';
 import { headingStyle, Notice } from './notice';
+import { ReviewDialog, ReviewEntry } from './review-dialog';
 import { RoomThumbnail } from './room-thumbnail';
 import { SlotList } from './slot-list';
 import { MethodTag, tagStyle } from './tags';
@@ -51,6 +59,17 @@ export function RoomPage({
   const [signedIn, setSignedIn] = useState(false);
   if (me && !signedIn) setSignedIn(true);
   const [returned] = useState(received);
+  /** 最近一次讀到房間時仍在隊的帳號，不含不會被移出的管理者。自己離隊時清除。 */
+  const member = useRef<string>(undefined);
+  const remember = useEffectEvent(() => {
+    if (!party.data) return;
+    const { viewer, status } = party.data;
+    const removable = viewer.is_member && !viewer.is_manager && status !== 'CLOSED';
+    member.current = removable ? me?.account.id : undefined;
+  });
+  useEffect(() => {
+    remember();
+  }, [party.dataUpdatedAt]);
   const read = useEffectEvent(() => {
     if (received) onReturnedRead();
   });
@@ -61,7 +80,9 @@ export function RoomPage({
   const leave = useEffectEvent(() => {
     // 失去資格時資料會清除，以讀取成功的時間判斷是否看過這間房。
     const seen = party.dataUpdatedAt > 0;
-    if (code === 'PARTY_NOT_FOUND') onBlocked('closed');
+    // 隊員不需密碼，隱藏的房間也看得到，看不到通常是已經被移出。
+    if (me && member.current === me.account.id) onBlocked('removed');
+    else if (code === 'PARTY_NOT_FOUND') onBlocked('closed');
     // 只有剛直接開啟網址才主動要求登入。看房途中失去資格、登出或取消登入時都不要求。
     else if (!me && (seen || signedIn || returned)) onBlocked('private');
     else onBlocked(seen ? 'expired' : 'locked');
@@ -89,7 +110,15 @@ export function RoomPage({
     if (party.data) {
       return (
         // 換帳號時重新掛載，離隊視窗等狀態不沿用。
-        <Room key={me?.account.id} party={party.data} entry={entry} onBack={onBack}>
+        <Room
+          key={me?.account.id}
+          party={party.data}
+          entry={entry}
+          onBack={onBack}
+          onLeaving={() => {
+            member.current = undefined;
+          }}
+        >
           {party.isError && (
             <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-surface py-2 pr-2 pl-4">
               <p role="alert" className="text-md text-notice">
@@ -153,8 +182,14 @@ function Subscription({ room, onJoined }: { room: string; onJoined: () => void }
 }
 
 /** 房間的即時更新。離開房間期間卸載，不因資格消失而重讀即將離開的畫面。 */
-function PartyEvents({ party }: { party: Party }) {
-  const { subscription, refresh } = usePartyEvents(party);
+function PartyEvents({
+  party,
+  onNotified,
+}: {
+  party: Party;
+  onNotified: (notification: PartyNotification) => void;
+}) {
+  const { subscription, refresh } = usePartyEvents(party, onNotified);
   return (
     subscription && (
       <Subscription key={subscription} room={'party:' + party.id} onJoined={() => void refresh()} />
@@ -166,22 +201,26 @@ function Room({
   party,
   entry,
   onBack,
+  onLeaving,
   children,
 }: {
   party: Party;
   entry: PartyEntry;
   onBack: () => void;
+  /** 本人確認離隊，送出前呼叫。 */
+  onLeaving: () => void;
   children: ReactNode;
 }) {
   const { viewer } = party;
   const online = useOnline();
   const { data: me } = useMe();
   const own = useOwnCharacters();
+  const known = useKnowsOwnCharacters();
   const { data: jobs } = useJobClasses();
   const exit = useLeaveVisit(party.id);
   const close = useCloseParty(party.id);
   const [closing, setClosing] = useState(false);
-  const [leaving, setLeaving] = useState<OwnCharacter[]>();
+  const [action, setAction] = useState<MemberAction>();
   // 入隊後其他角色仍可申請，這時 has_pending_application 固定為 false。
   const applied = viewer.has_pending_application || (viewer.is_member && party.requires_approval);
   const applications = usePendingApplications(party.id, applied ? me?.account.id : undefined);
@@ -202,9 +241,17 @@ function Room({
     own?.some(({ id }) => id === member?.character?.id) && member ? [member] : [],
   );
   const leavers = own && leavableCharacters(own, party.slots);
+  // 隊長只能關閉房間，其他角色從各自的席位移除。公會房間的管理者不一定是隊長，
+  // 角色清單讀取失敗時先當成隊長，避免讓分身一起離隊。
+  const leading =
+    viewer.is_manager &&
+    (party.scope === 'PUBLIC' || !known || seated.some(({ role }) => role === 'LEADER'));
   // 角色清單讀取失敗時找不到自己的席位，仍要能離隊。
   const canLeave =
-    viewer.is_member && leavers !== undefined && (leavers.length > 0 || seated.length === 0);
+    viewer.is_member &&
+    !leading &&
+    leavers !== undefined &&
+    (leavers.length > 0 || seated.length === 0);
 
   const occupied = party.slots.filter(({ member }) => member).length;
   const method = joinMethod({
@@ -214,7 +261,12 @@ function Room({
   });
   const state = standing(party, method === 'full');
   const busy = entry.active || exit.isPending;
-  const canClose = viewer.is_manager && party.status !== 'CLOSED';
+  const managing = viewer.is_manager && party.status !== 'CLOSED';
+  const reviewable = managing && party.requires_approval;
+  const queue = useApplicationQueue(party.id, reviewable ? me?.account.id : undefined);
+  const [reviewing, setReviewing] = useState(false);
+  // 失去管理資格就關閉視窗，恢復資格後也不自動開啟。
+  if (reviewing && !reviewable) setReviewing(false);
   const canExit = inside && !viewer.is_member && visitable;
 
   // 換頁或按下的按鈕消失後，焦點移到標題，鍵盤與螢幕閱讀器才知道目前的畫面。
@@ -225,12 +277,23 @@ function Room({
   }, [title]);
   useEffect(() => {
     if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
-  }, [state, seated.length, leaving, closing]);
+  }, [state, seated.length, action, closing, reviewing]);
+
+  function open(next: MemberAction) {
+    entry.clear();
+    setAction(next);
+  }
 
   return (
     <div className="flex min-h-full flex-col">
       {[exit, close].every(({ isPending, isSuccess }) => !isPending && !isSuccess) && (
-        <PartyEvents party={party} />
+        <PartyEvents
+          party={party}
+          onNotified={(notification) => {
+            const text = explain(notification, own ?? []);
+            if (text) entry.report(party.id, text);
+          }}
+        />
       )}
       <div className="flex h-8.5 items-center justify-between gap-3">
         <h2 ref={heading} tabIndex={-1} className={headingStyle + ' outline-none'}>
@@ -286,10 +349,18 @@ function Room({
           {party.note}
         </p>
       )}
-      <h3 className="mt-4 mb-2 leading-6 font-bold text-title lg:mt-6 lg:mb-3.5 lg:text-[18px] lg:font-normal">
-        {roomCopy.members}{' '}
-        <span className="ml-1">{roomCopy.count(occupied, party.slots.length)}</span>
-      </h3>
+      <div className="mt-4 mb-2 flex items-center justify-between gap-3 lg:mt-6 lg:mb-3.5">
+        <h3 className="leading-6 font-bold text-title lg:text-[18px] lg:font-normal">
+          {roomCopy.members}{' '}
+          <span className="ml-1">{roomCopy.count(occupied, party.slots.length)}</span>
+        </h3>
+        <ReviewEntry
+          queue={queue}
+          onOpen={() => {
+            setReviewing(true);
+          }}
+        />
+      </div>
       {/* 還沒進房時，底部的「進入房間」按鈕已經顯示倒數。 */}
       {(entry.failure !== undefined || (inside && entry.seconds > 0)) && (
         <div className="mb-2 flex flex-wrap gap-x-3 text-md text-notice">
@@ -302,11 +373,14 @@ function Room({
         jobs={jobs}
         own={own ?? []}
         spare={spare}
-        appliedSlots={pending.map(({ preferred_slot_id }) => preferred_slot_id)}
+        applications={pending}
+        canKick={managing && known}
+        canRemove={managing && leading}
         disabled={!online || busy || entry.seconds > 0}
         onJoin={(slot, characters) => {
           entry.joinSlot(party, slot, characters);
         }}
+        onAction={open}
       />
       {visitable && !inside && (
         <Bottom>
@@ -324,7 +398,7 @@ function Room({
           </Button>
         </Bottom>
       )}
-      {(canLeave || canClose) && (
+      {(canLeave || managing) && (
         <Bottom>
           {canLeave && (
             <Button
@@ -332,14 +406,13 @@ function Room({
               className="enabled:text-title"
               disabled={!online || busy || entry.seconds > 0}
               onClick={() => {
-                entry.clear();
-                setLeaving(leavers);
+                open({ kind: 'leave', characters: leavers });
               }}
             >
               {copy.leave}
             </Button>
           )}
-          {canClose && (
+          {managing && (
             <Button
               variant="secondary"
               className="enabled:text-title"
@@ -363,13 +436,27 @@ function Room({
           }}
         />
       )}
-      {leaving && me && (
-        <LeaveDialog
+      {reviewing && me && (
+        <ReviewDialog
+          party={party}
+          account={me.account.id}
+          jobs={jobs}
+          queue={queue}
+          onClose={() => {
+            setReviewing(false);
+          }}
+        />
+      )}
+      {action && me && (
+        <MemberDialog
+          action={action}
           partyId={party.id}
           account={me.account.id}
-          characters={leaving}
-          onClose={() => {
-            setLeaving(undefined);
+          onLeaving={onLeaving}
+          onClose={(reason) => {
+            setAction(undefined);
+            // 視窗開著時收到的通知更明確，例如申請被婉拒，不用一般說明蓋掉。
+            if (reason && !entry.failure) entry.report(party.id, reason);
           }}
         />
       )}

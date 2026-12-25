@@ -3,11 +3,13 @@ import type { ReactNode } from 'react';
 import { Initial } from '../../../shared/ui/initial';
 import { catalogName } from '../../catalog';
 import type { OwnCharacter } from '../../identity';
-import { entryCopy, joinCopy, pageCopy as copy, roomCopy } from '../copy';
-import type { Party, Slot } from '../room';
+import { entryCopy, joinCopy, memberCopy, pageCopy as copy, roomCopy, seatCopy } from '../copy';
+import type { OwnApplication, Party, Slot } from '../room';
 import { fitsSlot } from '../rules';
 import { conditionText, isLimited, type Jobs } from '../vacancy';
-import { JoinButton, slotAction } from './join-button';
+import { JoinButton } from './join-button';
+import type { MemberAction } from './member-dialog';
+import { SlotAction } from './slot-action';
 import { tagStyle } from './tags';
 
 interface SlotListProps {
@@ -16,13 +18,19 @@ interface SlotListProps {
   own: OwnCharacter[];
   /** 可以加入的角色。不能加入，或還不知道有哪些角色時為 undefined。 */
   spare: OwnCharacter[] | undefined;
-  /** 已送出申請的席位。 */
-  appliedSlots: (string | null)[];
+  /** 本人的待審申請。 */
+  applications: OwnApplication[];
+  /** 本人可以踢出其他隊員。 */
+  canKick: boolean;
+  /** 本人是隊長，從席位移除自己的其他角色。 */
+  canRemove: boolean;
   disabled: boolean;
   onJoin: (slot: Slot, characters: OwnCharacter[]) => void;
+  onAction: (action: MemberAction) => void;
 }
 
-export function SlotList({ party, own, ...props }: SlotListProps) {
+export function SlotList(props: SlotListProps) {
+  const { party, own } = props;
   return (
     <ul aria-label={roomCopy.members} className="grid gap-1.5">
       {party.slots.map((slot) => {
@@ -44,7 +52,7 @@ export function SlotList({ party, own, ...props }: SlotListProps) {
             <span className="w-4.25 shrink-0 text-sm font-bold text-muted lg:w-5 lg:font-normal">
               {String(slot.slot_order).padStart(2, '0')}
             </span>
-            <SlotContent slot={slot} mine={mine} party={party} {...props} />
+            <SlotContent slot={slot} mine={mine} {...props} />
           </li>
         );
       })}
@@ -56,26 +64,26 @@ function isOpen({ is_open, member }: Slot) {
   return is_open && !member;
 }
 
-function SlotContent({
-  slot,
-  mine,
-  ...props
-}: { slot: Slot; mine: boolean } & Omit<SlotListProps, 'own'>) {
-  if (slot.member) return <Occupant member={slot.member} mine={mine} jobs={props.jobs} />;
+function SlotContent({ slot, mine, ...props }: { slot: Slot; mine: boolean } & SlotListProps) {
+  if (slot.member) {
+    return <Occupant member={slot.member} seat={slot.slot_order} mine={mine} {...props} />;
+  }
   if (!slot.is_open) return <span className="text-md text-muted">{copy.closedSlot}</span>;
   return <Vacancy slot={slot} {...props} />;
 }
 
 function Occupant({
-  member: { character, role, placeholder_label },
+  member: { member_id, character, role, placeholder_label },
+  seat,
   mine,
   jobs,
-}: {
-  member: NonNullable<Slot['member']>;
-  mine: boolean;
-  jobs: Jobs;
-}) {
+  canKick,
+  canRemove,
+  disabled,
+  onAction,
+}: { member: NonNullable<Slot['member']>; seat: number; mine: boolean } & SlotListProps) {
   const name = character?.name ?? placeholder_label ?? copy.reserved;
+  const removable = character && role !== 'LEADER' && (mine ? canRemove : canKick);
   return (
     <>
       <Initial name={name} other={!mine} />
@@ -101,6 +109,22 @@ function Occupant({
           </span>
         )}
       </span>
+      {removable && (
+        <SlotAction
+          label={roomCopy.toward(mine ? seatCopy.remove : memberCopy.kick, name)}
+          look={mine ? 'plain' : 'kick'}
+          disabled={disabled}
+          onClick={() => {
+            onAction(
+              mine
+                ? { kind: 'remove', seat, character }
+                : { kind: 'kick', seat, character, memberId: member_id },
+            );
+          }}
+        >
+          {mine ? seatCopy.remove : memberCopy.kick}
+        </SlotAction>
+      )}
     </>
   );
 }
@@ -109,20 +133,39 @@ function Vacancy({
   slot,
   party,
   jobs,
+  own,
   spare,
-  appliedSlots,
+  applications,
   disabled,
   onJoin,
-}: { slot: Slot } & Omit<SlotListProps, 'own'>) {
+  onAction,
+}: { slot: Slot } & SlotListProps) {
+  const [first, ...rest] = applications.filter(
+    ({ preferred_slot_id }) => preferred_slot_id === slot.id,
+  );
   const fitting = spare?.filter((character) => fitsSlot(character, slot)) ?? [];
   let note: ReactNode;
   let action: ReactNode;
-  if (appliedSlots.includes(slot.id)) {
+  if (first) {
     note = <span className="text-notice">{copy.applied}</span>;
     action = (
-      <button type="button" disabled className="flex h-11 shrink-0 items-center">
-        <span className={slotAction + ' bg-secondary text-muted'}>{copy.pending}</span>
-      </button>
+      <SlotAction
+        label={roomCopy.atSlot(memberCopy.withdraw, slot.slot_order)}
+        look="plain"
+        disabled={disabled}
+        onClick={() => {
+          onAction({
+            kind: 'withdraw',
+            seat: slot.slot_order,
+            applications: [first, ...rest],
+            characters: own.filter(({ id }) =>
+              [first, ...rest].some(({ character_id }) => character_id === id),
+            ),
+          });
+        }}
+      >
+        {memberCopy.withdraw}
+      </SlotAction>
     );
   } else if (fitting.length) {
     // 沒有條件的席位誰都能加入，入隊前不必再列出角色。

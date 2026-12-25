@@ -6,12 +6,18 @@ import { entryCopy, roomCopy } from '../copy';
 
 export type Choice = Pick<OwnCharacter, 'id' | 'name' | 'level' | 'job_class_id'>;
 
-/** seat 是角色所在的席位，有提供才顯示。 */
-export function CharacterInfo({ name, level, job_class_id, seat }: Choice & { seat?: string }) {
+/** seat 是角色所在的席位，有提供才顯示。other 表示其他玩家的角色。 */
+export function CharacterInfo({
+  name,
+  level,
+  job_class_id,
+  seat,
+  other = false,
+}: Choice & { seat?: string | undefined; other?: boolean }) {
   const { data: jobs } = useJobClasses();
   return (
     <>
-      <Initial name={name} size="menu" />
+      <Initial name={name} size="menu" other={other} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg leading-5.25 font-bold text-title">{name}</span>
         <span className="block text-xs leading-4.25">

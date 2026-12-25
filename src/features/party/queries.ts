@@ -22,12 +22,16 @@ import {
   createParty,
   getParties,
   getParty,
+  getApplicationQueue,
   getPendingApplications,
   joinParty,
+  kickMember,
   leaveParty,
   leaveVisit,
   quickJoin,
+  reviewApplication,
   visitParty,
+  withdrawApplication,
 } from './api';
 import type { LobbyFilters } from './rules';
 
@@ -39,7 +43,10 @@ export const partyKeys = {
   lists: () => ['party', 'list'] as const,
   list: (filters: LobbyFilters) => [...partyKeys.lists(), filters] as const,
   detail: (partyId: string) => ['party', 'detail', partyId] as const,
+  /** 這間房的所有申請，包含本人送出的與 queue。 */
   applications: (partyId: string) => ['party', 'applications', partyId] as const,
+  /** 管理者要審核的申請。 */
+  queue: (partyId: string) => [...partyKeys.applications(partyId), 'queue'] as const,
   writeRetryAt: () => ['party', 'write-retry-at'] as const,
   passwordRetryAt: () => ['party', 'password-retry-at'] as const,
 };
@@ -143,6 +150,16 @@ export function usePendingApplications(partyId: string, account: string | undefi
   });
 }
 
+/** 只有管理者能讀取，其他人的 account 傳 undefined。 */
+export function useApplicationQueue(partyId: string, account: string | undefined) {
+  const readAs = useReadAs();
+  return useQuery({
+    queryKey: [...partyKeys.queue(partyId), account ?? null],
+    queryFn: ({ signal }) => readAs(account, () => getApplicationQueue(partyId, signal)),
+    enabled: (query) => account !== undefined && canRead(query),
+  });
+}
+
 export function useRefreshLists() {
   const client = useQueryClient();
   return () => {
@@ -170,7 +187,7 @@ function entrant({ characterId, password }: Entrant) {
 }
 
 /**
- * 進房、入席、申請與離隊。成功時等房間重讀完才結束，接著顯示的就是最新內容。
+ * 進房、入席、離隊，以及申請的送出、取消與審核。成功時等房間重讀完才結束，接著顯示的就是最新內容。
  * 失敗時立即回報，重讀在背景進行。
  */
 export function usePartyWrites() {
@@ -178,13 +195,13 @@ export function usePartyWrites() {
   const refreshLists = useRefreshLists();
   const keyed = useIntentKey();
   const partyOptions = usePartyOptions();
-  const mutate = useSecretMutation((send: () => Promise<void>) => send());
+  const mutate = useSecretMutation((send: () => Promise<unknown>) => send());
 
   /** intent 分辨是不是同一個操作，見 useIntentKey。密碼只留在 send 裡。 */
-  async function write(
+  async function write<Result>(
     { partyId, account }: Target,
     intent: (string | undefined)[],
-    send: (key: string) => Promise<void>,
+    send: (key: string) => Promise<Result>,
     password?: Password,
   ) {
     function refresh() {
@@ -197,8 +214,9 @@ export function usePartyWrites() {
         client.invalidateQueries({ queryKey: partyKeys.applications(partyId) }),
       ]);
     }
+    let result;
     try {
-      await mutate(() => keyed([partyId, ...intent].join(), send));
+      result = (await mutate(() => keyed([partyId, ...intent].join(), send))) as Result;
     } catch (error) {
       const limit = password ? partyKeys.passwordRetryAt() : partyKeys.writeRetryAt();
       rememberLimit(client, limit, error);
@@ -206,6 +224,7 @@ export function usePartyWrites() {
       throw error;
     }
     await refresh();
+    return result;
   }
 
   return {
@@ -234,6 +253,16 @@ export function usePartyWrites() {
     /** 沒有指定角色時，讓本人的所有角色離隊。 */
     leave: (target: Target, characterId: string | undefined) =>
       write(target, ['leave', characterId], (key) => leaveParty(target.partyId, characterId, key)),
+    kick: (target: Target, memberId: string) =>
+      write(target, ['kick', memberId], (key) => kickMember(target.partyId, memberId, key)),
+    withdraw: (target: Target, applicationId: string) =>
+      write(target, ['withdraw', applicationId], (key) =>
+        withdrawApplication(target.partyId, applicationId, key),
+      ),
+    review: (target: Target, applicationId: string, action: 'accept' | 'reject') =>
+      write(target, ['review', applicationId, action], (key) =>
+        reviewApplication(target.partyId, applicationId, action, key),
+      ),
   };
 }
 

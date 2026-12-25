@@ -114,6 +114,8 @@ export const roomCopy = {
   apply: '加入申請',
   /** 同一間房有多個空位，讓輔助技術分辨是哪一席的按鈕。 */
   atSlot: (action: string, order: number) => `${action}，第 ${String(order)} 席`,
+  /** 每一列都有相同的按鈕，讓輔助技術分辨對象。 */
+  toward: (action: string, name: string) => action + name,
 };
 
 export const entryCopy = {
@@ -157,6 +159,49 @@ export const pageCopy = {
   leaveWhich: '要讓哪個角色離開隊伍？',
   close: '關閉房間',
   closeQuestion: '確定要關閉這間房嗎？關閉後無法重新開啟。',
+};
+
+/** 席位右側的操作與確認視窗。 */
+export const memberCopy = {
+  kick: '踢出',
+  kickTitle: '踢出隊員',
+  kickQuestion: (name: string) => `確定要將${name}踢出隊伍嗎？`,
+  alreadyGone: (name: string) => `${name}已經不在隊伍中。`,
+  withdraw: '取消申請',
+  withdrawTitle: '取消加入申請',
+  withdrawQuestion: '確定要收回這筆申請嗎？',
+  withdrawWhich: '要收回哪個角色的申請？',
+  back: '返回',
+};
+
+/** 申請或席位消失的原因。names 是受影響的角色，不知道時為空字串。 */
+export const outcomeCopy = {
+  rejected: '你的申請未通過。',
+  cancelled: '你的申請已取消。',
+  /** 依後端的取消原因。 */
+  reasons: {
+    NO_COMPATIBLE_SLOT: '已沒有適合的空位，你的申請已取消。',
+    ACCEPTED_ELSEWHERE: '你已加入其他即時隊伍，申請已取消。',
+    SETTINGS_CHANGED: '房間設定已變更，你的申請已取消。',
+  } as Partial<Record<string, string>>,
+  kicked: (names: string) => `${names || '你'}已被踢出這支隊伍。`,
+  removed: (names: string) => `${names || '你'}已被移出這支隊伍。`,
+};
+
+export const reviewCopy = {
+  entry: (count: number) => `待審申請 ${String(count)}`,
+  reload: '重新載入待審申請',
+  title: '審核申請',
+  empty: '目前沒有待審申請。',
+  accept: '接受',
+  reject: '婉拒',
+  /** 重讀後找不到席位時 seat 為 undefined。 */
+  accepted: (name: string, seat: string | undefined) => `${name}已加入${seat ?? '隊伍'}。`,
+  elsewhere: (name: string) => `${name}已加入其他即時隊伍，申請已取消。`,
+  handled: (name: string) => `${name}的申請已取消或處理過。`,
+  noSlot: (name: string) => `目前沒有適合${name}的空位。`,
+  unavailable: (name: string) => `${name}已停用或刪除，目前無法加入。`,
+  kicked: (name: string) => `${name}已多次被移出這間房，無法再加入。`,
 };
 
 export const lobbyCopy = {

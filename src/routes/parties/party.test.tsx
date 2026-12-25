@@ -1,7 +1,7 @@
 import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   base,
   created,
@@ -12,66 +12,28 @@ import {
   roles,
   serveMember,
 } from '../../features/identity/fixtures';
-import { jobs, party, room, seated, serveParty, slot, slotId } from '../../features/party/fixtures';
+import { jobs, party, seated, serveParty, slot, slotId } from '../../features/party/fixtures';
 import { advance, button, dialog, openApp, setWidth } from '../../mocks/app';
-import { FakeSocket } from '../../mocks/fake-socket';
+import {
+  as,
+  emit,
+  id,
+  KEY,
+  mine,
+  type Party,
+  path,
+  seats,
+  setUpPartyPage,
+  shown,
+  socket,
+} from '../../mocks/party-page';
 import { server } from '../../mocks/server';
 import { notifySessionChanged } from '../../shared/api';
 
-type Party = ReturnType<typeof party>;
-
 const { hoshino, aoi, amane } = roles;
 const strong = { ...amane, level: 180 };
-const { id } = party(2);
-const path = '/parties/' + id;
-const KEY = /^[0-9a-f-]{36}$/;
-const mine = (character: typeof hoshino, overrides = {}) => ({
-  member: seated(character, overrides),
-});
 
-beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800);
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
-  server.use(
-    http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')),
-    http.get(base + '/catalog/job-classes', () =>
-      HttpResponse.json({ items: jobs, next_cursor: null }),
-    ),
-    http.get(base + '/parties', () =>
-      HttpResponse.json({ items: [room(2, party(2).title)], next_cursor: null }),
-    ),
-  );
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-  sessionStorage.clear();
-  setWidth(1024);
-});
-
-function as(
-  viewer: Partial<Party['viewer']>,
-  overrides: Partial<Party> = {},
-  slots?: Party['slots'],
-) {
-  const initial = party(2, overrides, slots);
-  return { ...initial, viewer: { ...initial.viewer, ...viewer } };
-}
-
-/** 每一席的文字，依席位順序，不含頭像等裝飾。 */
-function seats() {
-  return within(screen.getByRole('list', { name: '隊伍成員' }))
-    .getAllByRole('listitem')
-    .map((item) => {
-      const copy = item.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll('[aria-hidden]').forEach((decoration) => {
-        decoration.remove();
-      });
-      return copy.textContent;
-    });
-}
+setUpPartyPage();
 
 /** 從大廳的預覽按「進入房間」。 */
 async function enterFromLobby() {
@@ -81,10 +43,6 @@ async function enterFromLobby() {
   const enter = await screen.findByRole<HTMLButtonElement>('button', { name: '進入房間' });
   expect(enter.disabled).toBe(false);
   fireEvent.click(enter);
-}
-
-async function shown(heading: '隊伍詳情' | '隊伍房間') {
-  await screen.findByRole('heading', { name: heading });
 }
 
 /** 第二次讀取身分要等 gate 完成，也就是退回大廳後的重讀。 */
@@ -101,19 +59,6 @@ function holdIdentity(answer: () => Response) {
       gate.resolve(answer());
     },
   };
-}
-
-function socket() {
-  act(() => {
-    FakeSocket.last.accept();
-  });
-  return FakeSocket.last;
-}
-
-function emit(type: string, data: object, place = 'party:' + id) {
-  act(() => {
-    FakeSocket.last.emit(type, data, place);
-  });
 }
 
 describe('還沒進房', () => {
@@ -254,7 +199,7 @@ describe('加入', () => {
     expect(screen.queryByRole('button', { name: /加入/ })).toBeNull();
   });
 
-  it('需審核時送出申請，該席顯示待審核並維持在房間', async () => {
+  it('需審核時送出申請，該席可以取消申請並維持在房間', async () => {
     serveMember();
     const { apply } = serveParty(as({ is_visitor: true }, { requires_approval: true }), {
       characters: [hoshino],
@@ -267,8 +212,8 @@ describe('加入', () => {
       character_id: hoshino.id,
       preferred_slot_id: slotId(6),
     });
-    expect(seats()[2]).toBe('06開放職業與等級不限申請已送出待審核');
-    expect(button('待審核').disabled).toBe(true);
+    expect(seats()[2]).toBe('06開放職業與等級不限申請已送出取消申請');
+    expect(button('取消申請，第 6 席').disabled).toBe(false);
     // 其他角色仍可以申請另一席，已送出的角色不再列入。
     expect(seats()[1]).toBe('05開放職業與等級不限加入申請');
     expect(button('離開房間')).toBeTruthy();
@@ -603,7 +548,7 @@ describe('離開', () => {
     expect(leave.mock.calls[0]?.[0]).toBe('all=true');
   });
 
-  it('隊長不能離隊，只有隊長角色時沒有離開隊伍，另有角色在隊時只列出那個角色', async () => {
+  it('隊長不能離隊，沒有離開隊伍，另有角色在隊時從該列移除', async () => {
     serveMember();
     const lead = slot(1, mine(hoshino, { role: 'LEADER' }));
     const { state } = serveParty({
@@ -616,9 +561,10 @@ describe('離開', () => {
     state.party = { ...state.party, revision: 2, slots: [lead, slot(5, mine(aoi))] };
     socket();
     emit('party.member_joined', { party_id: id, revision: 2 });
-    fireEvent.click(await screen.findByRole('button', { name: '離開隊伍' }));
-    expect(dialog('離開隊伍').getByText('青嵐')).toBeTruthy();
-    expect(dialog('離開隊伍').queryByRole('radio')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: '移除青嵐' }));
+    expect(dialog('移除分身').getByText('青嵐')).toBeTruthy();
+    expect(dialog('移除分身').queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: '離開隊伍' })).toBeNull();
   });
 
   it('角色清單讀取失敗時仍可離隊', async () => {
@@ -721,14 +667,14 @@ describe('關閉房間', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('隊長的其他角色也在隊時，離開隊伍與關閉房間都能使用', async () => {
+  it('隊長的其他角色也在隊時，移除該角色與關閉房間都能使用', async () => {
     serveMember();
     serveParty({
       ...as({ is_member: true, is_manager: true }),
       slots: [lead, slot(5, mine(aoi))],
     });
     await openApp(path);
-    expect(await screen.findByRole('button', { name: '離開隊伍' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '移除青嵐' })).toBeTruthy();
     expect(button('關閉房間')).toBeTruthy();
   });
 
@@ -1411,6 +1357,7 @@ describe('即時更新', () => {
       as({ has_pending_application: true }, { requires_approval: true }),
     );
     const pending = (slot: number) => ({
+      id: slotId(slot),
       party_id: id,
       character_id: hoshino.id,
       preferred_slot_id: slotId(slot),
@@ -1445,6 +1392,7 @@ describe('即時更新', () => {
       account: { ...guest.account, id: '01a23ecd-d6b0-7a12-8256-2496582960b1' },
     };
     const pending = (slot: number) => ({
+      id: slotId(slot),
       party_id: id,
       character_id: hoshino.id,
       preferred_slot_id: slotId(slot),

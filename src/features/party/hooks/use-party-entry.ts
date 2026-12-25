@@ -160,12 +160,18 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     character: OwnCharacter,
     password?: Password,
   ) {
-    const occupying = party.requires_approval ? write.apply : write.join;
+    const target = { partyId: party.id, account };
     // 申請一律要附上密碼。直接入席時，入隊後改過密碼的隊員也要重新附上。
-    await wait(
-      occupying({ partyId: party.id, account }, slot.id, { characterId: character.id, password }),
-    );
+    const entrant = { characterId: character.id, password };
+    if (party.requires_approval) {
+      const status = await wait(write.apply(target, slot.id, entrant));
+      // 沒有成為待審，也沒有入隊，不能當成成功。
+      if (status === 'CANCELLED') return ERROR_MESSAGES.PARTY_ACTIVITY_CONFLICT;
+    } else {
+      await wait(write.join(target, slot.id, entrant));
+    }
     onEntered(party.id);
+    return undefined;
   }
 
   /** 目前角色符合就直接使用。其他角色有多個符合時才詢問。 */
@@ -180,10 +186,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     const character =
       characters.find(({ id }) => id === me?.character?.id) ??
       (characters.length === 1 ? first : undefined);
-    if (character) {
-      await occupy(operation, party, slot, character, password);
-      return undefined;
-    }
+    if (character) return occupy(operation, party, slot, character, password);
     const { account } = operation;
     setStep({
       account,
@@ -192,10 +195,9 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
       characters,
       confirm: (chosen) => {
         setStep(undefined);
-        void run(account, party.id, async (next, again = password) => {
-          await occupy(next, party, slot, chosen, again);
-          return undefined;
-        });
+        void run(account, party.id, (next, again = password) =>
+          occupy(next, party, slot, chosen, again),
+        );
       },
     });
     return undefined;
@@ -237,7 +239,10 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     clearRoom: () => {
       setFailure((shown) => (shown?.partyId === undefined ? shown : undefined));
     },
-    /** 同一個畫面的其他操作失敗時，與進房流程共用一則原因，只顯示最近一次的結果。 */
+    /** 同一個畫面的其他操作與進房流程共用一則原因，只顯示最近一次的結果。 */
+    report: (partyId: string, text: string) => {
+      report(current, partyId, text);
+    },
     fail: (partyId: string, error: unknown) => {
       fail(current, partyId, error);
     },

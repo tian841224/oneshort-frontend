@@ -1121,6 +1121,21 @@ describe('從預覽加入', () => {
     expect(join).not.toHaveBeenCalled();
   });
 
+  it('送出申請時已有角色在其他即時隊伍，留在大廳說明原因', async () => {
+    serveMember();
+    serveRoom({ requires_approval: true });
+    const { apply } = serveParty(party(2, { requires_approval: true }), { characters: [hoshino] });
+    apply.mockImplementationOnce(() =>
+      HttpResponse.json({ id: 'a', status: 'CANCELLED' }, { status: 201 }),
+    );
+    const { router } = await openPreview();
+    fireEvent.click(await preview().findByRole('button', { name: '加入申請，第 6 席' }));
+    expect((await preview().findByRole('alert')).textContent).toBe(
+      '你已有角色在其他即時隊伍，請先離開那支隊伍。',
+    );
+    expect(router.state.location.pathname).toBe('/');
+  });
+
   it('目前角色不符合而有多個角色符合時，選擇後才加入', async () => {
     const strong = { ...amane, level: 180 };
     serveMember({ items: [hoshino, aoi, strong] });

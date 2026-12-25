@@ -508,3 +508,12 @@
 - 未完成／已知限制：審核房可以建立，但隊長審核申請的畫面由 F3.4 開發，完成前不宜更新 Demo。編輯房間與調整席位由 F3.5 開發。日期欄位使用瀏覽器原生外觀，與設計圖的圖示不同。視窗寬 1024 px 時房間卡的房名仍會被擠掉。改版稿尚未同步回 Penpot。
 - 做了哪些小型決定：擁有者核准關閉房間從 F3.6 提前、快速隊伍一起開發、批次設定直接點選席位，以及頻道顏色、房間卡版面與地圖搜尋，見[設計規範](../conventions/design.md#f33-建立房間與關閉房間)。欄位限制、分身與失敗處理見[建房與房內管理](../flows/party-room.md)，視窗的保留與清除方式見[隊伍模組](../modules/party.md)。建房視窗在手機使用置中視窗，不使用全螢幕，見[介面技術決策](../decisions/ui-stack-mobile-first.md)。
 - 下一步：合併後核對 F3.4 審核申請、取消申請與踢人的設計。
+
+## 2026-12-25 — F3.4 審核申請、取消申請與踢人
+- 分支／PR：`feat/F3.4-applications` → `develop`。
+- 完成：房主在房間頁看到待審申請的件數，在視窗中逐筆接受或婉拒，接受後顯示實際加入的席位。房主可以踢出隊員，或移除自己的分身。申請人可以取消申請。申請被婉拒、被自動取消，或角色被踢出時，不重新整理就更新房間並說明原因。從密碼房被踢出時回到大廳說明，不要求輸入密碼。送出申請時已有角色在其他即時隊伍，不再誤當成送出成功。
+- 驗證：單元與元件測試 1117 項通過，首頁 JavaScript 約 195 KB（gzip，上限 200 KB）。以後端 `5c537a2` 和一次性 HTTPS、PostgreSQL、Redis 環境執行端對端測試，桌機、Android 與 iPhone 各 33 項，共 99 項通過。五款主題的無障礙檢查沒有違規。
+- 實作截圖：以固定資料重現核准畫面。房主的房間頁（[手機](f3.4/host-mobile.png)、[桌機](f3.4/host-desktop.png)）、審核申請（[手機](f3.4/review-mobile.png)、[桌機](f3.4/review-desktop.png)）、接受後（[手機](f3.4/accepted-mobile.png)、[桌機](f3.4/accepted-desktop.png)）、申請人已加入其他隊伍（[手機](f3.4/elsewhere-mobile.png)、[桌機](f3.4/elsewhere-desktop.png)）、全部處理完（[手機](f3.4/last-mobile.png)、[桌機](f3.4/last-desktop.png)）、踢出隊員（[手機](f3.4/kick-mobile.png)、[桌機](f3.4/kick-desktop.png)）、移除分身（[手機](f3.4/remove-mobile.png)、[桌機](f3.4/remove-desktop.png)）、對方已離隊（[手機](f3.4/gone-mobile.png)、[桌機](f3.4/gone-desktop.png)）、待審核（[手機](f3.4/applying-mobile.png)、[桌機](f3.4/applying-desktop.png)）、取消加入申請（[手機](f3.4/withdraw-mobile.png)、[桌機](f3.4/withdraw-desktop.png)）、申請未通過（[手機](f3.4/rejected-mobile.png)、[桌機](f3.4/rejected-desktop.png)）、被踢出後（[手機](f3.4/kicked-mobile.png)、[桌機](f3.4/kicked-desktop.png)）、被移出而看不到房間（[手機](f3.4/removed-mobile.png)、[桌機](f3.4/removed-desktop.png)）。
+- 未完成／已知限制：審核視窗一次最多讀取 100 筆申請，件數也以此為上限。沒有指定席位的本人申請在房間頁沒有取消的入口，本站送出的申請都有指定席位，其餘待 F3.8 的「我的申請」處理。房間詳情沒有標示席位是不是本人的，後端的角色清單不再列出已刪除的角色後，房主自己已刪除的分身會誤顯示「踢出」，按下會被後端拒絕，已列入 [Roadmap](../roadmap.md) 的待後端定案。本機使用的後端版本早於 `OS-74`，尚未核對看房者看到的頻道。改版稿尚未同步回 Penpot。
+- 做了哪些小型決定：擁有者核准審核使用視窗、房主底部移除「離開隊伍」，以及由後端安排席位，見[設計規範](../conventions/design.md#f34-審核申請取消申請與踢人)。審核、取消與說明原因的規則見[找房與加入](../flows/party-join.md)，踢出與移除分身見[建房與房內管理](../flows/party-room.md)，查詢鍵與即時更新見[隊伍模組](../modules/party.md)。待審申請讀取失敗時，在入口的位置提供重新載入。反覆申請與取消時，房主的待審清單最多每 2 秒重讀一次。後端已完成 `OS-74`，從 [Roadmap](../roadmap.md) 的待後端定案移除。
+- 下一步：合併後核對 F3.5 調整席位與編輯房間的設計。

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { formatSchedule, fromTaipei } from './schedule';
+import { formatPast, formatSchedule, fromTaipei } from './schedule';
 
 // 臺灣時間 2026-12-24 23:30。
 const now = new Date('2026-12-24T15:30:00Z');
@@ -12,6 +12,14 @@ it.each([
   ['2027-01-02T13:30:00Z', '1/2 21:30'],
 ])('%s 以臺灣時間顯示為 %s', (iso, text) => {
   expect(formatSchedule(iso, now)).toBe(text);
+});
+
+it.each([
+  ['2026-12-24T12:46:00Z', '20:46'],
+  ['2026-12-23T16:05:00Z', '00:05'],
+  ['2026-12-23T15:59:00Z', '12/23 23:59'],
+])('過去的時間 %s 顯示為 %s', (iso, text) => {
+  expect(formatPast(iso, now)).toBe(text);
 });
 
 afterEach(() => {

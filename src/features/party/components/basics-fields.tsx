@@ -1,10 +1,12 @@
 import { useId } from 'react';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
+import { ApiError, errorMessage } from '../../../shared/api';
 import { fromTaipei } from '../../../shared/time/schedule';
 import { control as inputStyle, Field, hint } from '../../../shared/ui/field';
 import { useMaps, useRaidTargets } from '../../catalog';
 import {
   createCopy as copy,
+  editCopy,
   entryCopy,
   filterCopy,
   kindCopy,
@@ -12,7 +14,8 @@ import {
   methodCopy,
   partyTypes,
 } from '../copy';
-import { type Basics, MAX_SLOTS } from '../draft';
+import type { Basics } from '../draft';
+import { MAX_SLOTS } from '../room';
 import { isChannel, isNote, isPasswordTooLong, isTitle, isUpcoming } from '../rules';
 import { CatalogError } from './catalog-error';
 import { MapPicker } from './map-picker';
@@ -20,21 +23,54 @@ import { Select, selectStyle } from './select';
 
 const sizes = Array.from({ length: MAX_SLOTS }, (_, index) => MAX_SLOTS - index);
 
-function checkTime(time: string) {
+function checkTime(time: string, saved: Basics | undefined) {
+  // 已經出發的隊伍沒有改時間時，仍能修改其他設定。
+  if (saved?.timing === 'SCHEDULED' && time === saved.time) return true;
   const iso = fromTaipei(time);
   if (!iso) return copy.timeRequired;
   return isUpcoming(iso) || copy.timePassed;
 }
 
-/** 建房第一步的欄位。訪客只能立即出發，不提供預約時間。 */
+/** 後端的欄位名稱對應的輸入欄位。target 依房間類型決定，另外處理。 */
+const fieldNames: Partial<Record<string, keyof Basics>> = {
+  title: 'title',
+  type: 'type',
+  scheduled_at: 'time',
+  channel: 'channel',
+  note: 'note',
+  password: 'password',
+};
+
+/** 標示後端指出有誤的欄位。沒有可以標示的欄位時回傳 false。 */
+export function markInvalid({ getValues, setError }: UseFormReturn<Basics>, error: unknown) {
+  let marked = false;
+  for (const { field, message } of error instanceof ApiError ? error.errors : []) {
+    const target = getValues('type') === 'TRAINING' ? 'map' : 'raid';
+    const name = field === 'target' ? target : fieldNames[field];
+    if (!name) continue;
+    setError(name, { type: 'server', message: message ?? errorMessage(error) });
+    marked = true;
+  }
+  return marked;
+}
+
+/**
+ * 建房第一步與編輯房間的欄位。訪客只能立即出發，不提供預約時間。
+ * 編輯時以 saved 傳入目前的設定，targetName 是目前的挑戰目標。隊伍類型與席位數不能修改，
+ * 即時隊伍也不能改成預約，都不顯示。
+ */
 export function BasicsFields({
   form: { control, register, setValue, formState },
-  guest,
+  saved,
+  targetName,
+  guest = false,
   disabled,
   onPasswordChange,
 }: {
   form: UseFormReturn<Basics>;
-  guest: boolean;
+  saved?: Basics;
+  targetName?: string;
+  guest?: boolean;
   disabled: boolean;
   onPasswordChange: () => void;
 }) {
@@ -48,19 +84,26 @@ export function BasicsFields({
   const raids = useRaidTargets();
   const maps = useMaps(training);
   const target = training ? errors.map : errors.raid;
+  /** 主檔沒有目前的目標時，例如自訂名稱或已經停用，仍要能沿用。 */
+  const kept = saved?.type === type ? saved : undefined;
+  /** 原本就有密碼，留空時沿用。 */
+  const locked = saved?.method === 'password';
+  const hasTiming = saved ? saved.timing === 'SCHEDULED' : kind === 'STANDARD';
 
   return (
     <fieldset disabled={disabled} className="grid min-w-0 gap-3.5">
-      <Toggle
-        label={copy.kinds}
-        options={kindCopy}
-        value={kind}
-        className="-mt-1.5 flex gap-1.5"
-        optionStyle="px-3.5"
-        onChange={(next) => {
-          setValue('kind', next);
-        }}
-      />
+      {!saved && (
+        <Toggle
+          label={copy.kinds}
+          options={kindCopy}
+          value={kind}
+          className="-mt-1.5 flex gap-1.5"
+          optionStyle="px-3.5"
+          onChange={(next) => {
+            setValue('kind', next);
+          }}
+        />
+      )}
       <Field id={id + '-title'} label={copy.title} error={errors.title?.message}>
         <input
           className={inputStyle}
@@ -105,6 +148,7 @@ export function BasicsFields({
                   maps={maps.data}
                   loading={maps.isPending}
                   value={field.value}
+                  valueName={field.value === kept?.map ? targetName : undefined}
                   error={target?.message}
                   disabled={disabled}
                   onChange={field.onChange}
@@ -112,32 +156,44 @@ export function BasicsFields({
               )}
             />
           ) : (
-            <Select>
-              <select
-                className={selectStyle}
-                aria-busy={raids.isPending}
-                disabled={!raids.data}
-                {...register('raid', {
-                  validate: (raid) => Boolean(raid) || copy.targetRequired,
-                })}
-                {...hint(id + '-target', target?.message)}
-              >
-                <option value="">{raids.isPending ? copy.loading : copy.chooseRaid}</option>
-                {raids.data
-                  ?.filter((raid) => raid.kind === type)
-                  .map((raid) => (
-                    <option key={raid.id} value={raid.id}>
-                      {raid.name}
-                    </option>
-                  ))}
-              </select>
-            </Select>
+            <Controller
+              control={control}
+              name="raid"
+              rules={{
+                validate: (raid) => Boolean(raid) || raid === kept?.raid || copy.targetRequired,
+              }}
+              render={({ field }) => (
+                <Select>
+                  <select
+                    className={selectStyle}
+                    aria-busy={raids.isPending}
+                    {...field}
+                    disabled={disabled || !raids.data}
+                    {...hint(id + '-target', target?.message)}
+                  >
+                    {kept?.raid !== '' && (
+                      <option value="">{raids.isPending ? copy.loading : copy.chooseRaid}</option>
+                    )}
+                    {kept && !raids.data?.some((raid) => raid.id === kept.raid) && (
+                      <option value={kept.raid}>{targetName}</option>
+                    )}
+                    {raids.data
+                      ?.filter((raid) => raid.kind === type)
+                      .map((raid) => (
+                        <option key={raid.id} value={raid.id}>
+                          {raid.name}
+                        </option>
+                      ))}
+                  </select>
+                </Select>
+              )}
+            />
           )}
         </Field>
       </div>
       <CatalogError query={training ? maps : raids} />
-      <div className="grid grid-cols-2 gap-3">
-        {kind === 'QUICK' ? (
+      <div className="grid auto-cols-fr grid-flow-col gap-3">
+        {!saved && kind === 'QUICK' && (
           <Field id={id + '-size'} label={copy.size} error={undefined}>
             <Select>
               <select id={id + '-size'} className={selectStyle} {...register('size')}>
@@ -149,7 +205,8 @@ export function BasicsFields({
               </select>
             </Select>
           </Field>
-        ) : (
+        )}
+        {hasTiming && (
           <Field id={id + '-timing'} label={copy.timing} error={undefined}>
             <Select>
               <select id={id + '-timing'} className={selectStyle} {...register('timing')}>
@@ -172,12 +229,12 @@ export function BasicsFields({
           />
         </Field>
       </div>
-      {kind === 'STANDARD' && timing === 'SCHEDULED' && (
+      {hasTiming && timing === 'SCHEDULED' && (
         <Field id={id + '-time'} label={copy.scheduled} error={errors.time?.message}>
           <input
             type="datetime-local"
             className={inputStyle}
-            {...register('time', { validate: checkTime })}
+            {...register('time', { validate: (time) => checkTime(time, saved) })}
             {...hint(id + '-time', errors.time?.message)}
           />
         </Field>
@@ -212,10 +269,11 @@ export function BasicsFields({
             type="password"
             autoComplete="new-password"
             className={inputStyle}
+            placeholder={locked ? editCopy.keepPassword : undefined}
             {...register('password', {
               onChange: onPasswordChange,
               validate: (password) => {
-                if (!password) return copy.passwordRequired;
+                if (!password) return locked || copy.passwordRequired;
                 return !isPasswordTooLong(password) || entryCopy.passwordTooLong;
               },
             })}

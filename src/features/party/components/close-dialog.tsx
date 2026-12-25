@@ -31,7 +31,7 @@ export function CloseDialog({
         onCancel();
       }}
     >
-      <p className="text-md leading-5.5">{copy.closeQuestion}</p>
+      <p className="text-md leading-5.5 text-danger">{copy.closeQuestion}</p>
     </FormDialog>
   );
 }

@@ -3,8 +3,9 @@ import { commonCopy } from '../i18n/common-copy';
 import { Button } from './button';
 import { useOnline } from './connectivity';
 import { ResponsiveDialog } from './dialog';
+import { reveal } from './reveal';
 
-/** 只有一組欄位的視窗。送出期間不能關閉，離線或限流倒數時不能送出。 */
+/** 只有一組欄位的視窗，error 與離線說明顯示在最上方。送出期間不能關閉，離線或限流倒數時不能送出。 */
 export function FormDialog({
   title,
   submit,
@@ -73,13 +74,17 @@ export function FormDialog({
       }
     >
       <form id={id} className="grid gap-4" noValidate autoComplete="off" onSubmit={handle}>
-        {children}
         {error && (
-          <p role="alert" className="text-sm text-danger">
+          <p ref={reveal} role="alert" className="text-md leading-5.5 text-danger">
             {error}
           </p>
         )}
-        {!online && <p role="status">{commonCopy.offline}</p>}
+        {!online && (
+          <p ref={reveal} role="status" className="text-md leading-5.5 text-danger">
+            {commonCopy.offline}
+          </p>
+        )}
+        {children}
       </form>
     </ResponsiveDialog>
   );

@@ -1,12 +1,13 @@
 import { Minus, Plus } from 'lucide-react';
-import { type ComponentProps, type ReactNode, useId } from 'react';
+import { type ComponentProps, useId } from 'react';
 import { Initial } from '../../../shared/ui/initial';
 import { catalogName, useJobClasses } from '../../catalog';
 import type { OwnCharacter } from '../../identity';
-import { roomCopy, seatCopy as copy, vacancyCopy } from '../copy';
-import { type Condition, MAX_SLOTS } from '../draft';
-import { jobText, levelText } from '../vacancy';
+import { roomCopy, seatCopy as copy } from '../copy';
+import type { Condition } from '../draft';
+import { MAX_SLOTS } from '../room';
 import type { Choice } from './character-options';
+import { SeatAction as Action, SeatRow as Row, VacancyInfo as Vacancy } from './seat-row';
 import { tagStyle } from './tags';
 
 /** 建房第二步的席位。occupant 是放入的分身，沒有時是空位。 */
@@ -149,17 +150,6 @@ function Step({ label, ...props }: { label: string } & ComponentProps<'button'>)
   );
 }
 
-function Row({ order, children }: { order: number; children: ReactNode }) {
-  return (
-    <li className="flex min-h-14 items-center gap-1.5 rounded-row bg-nav pr-1 pl-2.5 min-[360px]:gap-2.25">
-      <span className="w-4.25 shrink-0 text-sm font-bold text-muted">
-        {String(order).padStart(2, '0')}
-      </span>
-      {children}
-    </li>
-  );
-}
-
 function Person({ name, level, job_class_id }: Choice) {
   const { data: jobs } = useJobClasses();
   return (
@@ -172,37 +162,5 @@ function Person({ name, level, job_class_id }: Choice) {
         </span>
       </span>
     </>
-  );
-}
-
-function Vacancy(condition: Condition) {
-  const { data: jobs } = useJobClasses();
-  return (
-    <span className="min-w-0 flex-1">
-      <span className="block truncate text-sm leading-4.75 font-bold text-accent">
-        {jobText(condition.job_class_ids, jobs)}
-      </span>
-      <span className="block text-xs leading-4.25">
-        {levelText(condition) || vacancyCopy.anyLevel}
-      </span>
-    </span>
-  );
-}
-
-/** 外觀高 34px，可點範圍仍有 44px。 */
-function Action({
-  label,
-  look,
-  children,
-  ...props
-}: { label: string; look: string } & ComponentProps<'button'>) {
-  return (
-    <button type="button" aria-label={label} className="flex h-11 shrink-0 items-center" {...props}>
-      <span
-        className={'rounded-lg px-2.25 text-sm leading-8.5 font-bold whitespace-nowrap ' + look}
-      >
-        {children}
-      </span>
-    </button>
   );
 }

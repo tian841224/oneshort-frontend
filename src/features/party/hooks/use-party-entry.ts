@@ -11,7 +11,7 @@ import {
   useReadParty,
   useRefreshLists,
 } from '../queries';
-import { spareCharacters, type Party, type Slot } from '../room';
+import { needsApplication, type Party, type Slot, spareCharacters } from '../room';
 import { fitsSlot, type LobbyFilters } from '../rules';
 
 /** 使用者按下一次按鈕所進行的操作，包含途中的密碼與選角視窗。 */
@@ -161,9 +161,14 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     password?: Password,
   ) {
     const target = { partyId: party.id, account };
+    if (party.viewer.is_manager) {
+      await wait(write.updateSlot(target, slot.id, { character_id: character.id }));
+      onEntered(party.id);
+      return undefined;
+    }
     // 申請一律要附上密碼。直接入席時，入隊後改過密碼的隊員也要重新附上。
     const entrant = { characterId: character.id, password };
-    if (party.requires_approval) {
+    if (needsApplication(party)) {
       const status = await wait(write.apply(target, slot.id, entrant));
       // 沒有成為待審，也沒有入隊，不能當成成功。
       if (status === 'CANCELLED') return ERROR_MESSAGES.PARTY_ACTIVITY_CONFLICT;
@@ -174,7 +179,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     return undefined;
   }
 
-  /** 目前角色符合就直接使用。其他角色有多個符合時才詢問。 */
+  /** 目前角色可以加入就直接使用。其他角色有多個可以加入時才詢問。 */
   async function choose(
     operation: Operation,
     party: Party,
@@ -191,7 +196,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     setStep({
       account,
       kind: 'character',
-      applying: party.requires_approval,
+      applying: needsApplication(party),
       characters,
       confirm: (chosen) => {
         setStep(undefined);
@@ -320,14 +325,16 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
         const party = await wait(read(partyId, account));
         const slot = party.slots.find(({ slot_order }) => slot_order === slotOrder);
         if (!slot?.is_open || slot.member) return copy.slotTaken;
-        const fitting = spareCharacters(party, own).filter((item) => fitsSlot(item, slot));
+        const fitting = spareCharacters(party, own).filter(
+          (item) => party.viewer.is_manager || fitsSlot(item, slot),
+        );
         if (fitting.length) return choose(operation, party, slot, fitting, password);
         if (!party.viewer.is_member) return copy.noFit;
         onEntered(partyId);
         return undefined;
       });
     },
-    /** 在房間頁加入指定的席位，characters 是符合條件的角色。 */
+    /** 在房間頁加入指定的席位，characters 是可以加入的角色。 */
     joinSlot: (party: Party, slot: Slot, characters: OwnCharacter[]) => {
       if (!me) return;
       const account = me.account.id;

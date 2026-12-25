@@ -18,6 +18,7 @@ export function MapPicker({
   maps,
   loading,
   value,
+  valueName,
   error,
   disabled,
   onChange,
@@ -27,6 +28,8 @@ export function MapPicker({
   maps: GameMap[] | undefined;
   loading: boolean;
   value: number | null;
+  /** 主檔還沒讀到，或已經沒有這張地圖時顯示的名稱。 */
+  valueName: string | undefined;
   error: string | undefined;
   disabled: boolean;
   onChange: (id: number) => void;
@@ -34,7 +37,8 @@ export function MapPicker({
   const field = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const chosen = maps?.find((map) => map.id === value);
-  const text = chosen?.name ?? (loading ? copy.loading : copy.chooseMap);
+  const name = chosen?.name ?? valueName;
+  const text = name ?? (loading ? copy.loading : copy.chooseMap);
 
   function close() {
     setOpen(false);
@@ -67,7 +71,7 @@ export function MapPicker({
           else setOpen(true);
         }}
       >
-        <span className={'min-w-0 flex-1 truncate ' + (chosen ? '' : 'text-muted')}>{text}</span>
+        <span className={'min-w-0 flex-1 truncate ' + (name ? '' : 'text-muted')}>{text}</span>
         <ChevronDown className="shrink-0 text-muted" aria-hidden="true" size={16} />
       </button>
       {open && maps && (

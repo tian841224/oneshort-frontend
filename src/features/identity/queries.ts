@@ -310,7 +310,10 @@ export function useCharacters(account: string) {
   });
 }
 
-export type OwnCharacter = Pick<Role, 'id' | 'name' | 'job_class_id' | 'level' | 'is_active'>;
+export type OwnCharacter = Pick<
+  Role,
+  'id' | 'name' | 'job_class_id' | 'level' | 'player_code' | 'is_active'
+>;
 
 /** 只有會員有清單，訪客的角色就是目前角色。 */
 function useOwnList() {

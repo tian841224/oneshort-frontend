@@ -50,6 +50,14 @@ export function RoomPreview({
   }, [entered]);
   const method = joinMethod(room);
   const full = method === 'full';
+  // 房主的其他角色不受條件限制，也不用申請。
+  const leading = characters.some(({ id }) => id === room.leader?.id);
+  // 列表只有隊長的角色編號，其他隊員以玩家代碼比對。
+  const codes = room.preview?.members.flatMap(({ player_code }) => player_code ?? []) ?? [];
+  const spare = characters.filter(
+    ({ id, player_code }) =>
+      id !== room.leader?.id && (player_code === null || !codes.includes(player_code)),
+  );
   return (
     // 可以聚焦，點選文字時焦點才會留在預覽內。
     <section
@@ -142,9 +150,9 @@ export function RoomPreview({
                     {conditionText(vacancy, jobs)}
                   </span>
                 </span>
-                {characters.some((character) => fitsSlot(character, vacancy)) && (
+                {spare.some((character) => leading || fitsSlot(character, vacancy)) && (
                   <JoinButton
-                    applying={room.requires_approval}
+                    applying={room.requires_approval && !leading}
                     slotOrder={vacancy.slot_order}
                     disabled={disabled}
                     onClick={() => {

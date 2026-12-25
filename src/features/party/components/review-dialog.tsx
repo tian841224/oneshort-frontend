@@ -120,15 +120,15 @@ export function ReviewDialog({
     <ResponsiveDialog open mode="compact" title={copy.title} busy={pending} onClose={onClose}>
       <div ref={content} tabIndex={-1} className="text-md leading-5.5 outline-none">
         <div role="status">
-          {text && <p className="mb-3 text-notice">{text}</p>}
-          {!online && <p className="mb-3">{commonCopy.offline}</p>}
+          {text && <p className="mb-3 text-danger">{text}</p>}
+          {!online && <p className="mb-3 text-danger">{commonCopy.offline}</p>}
         </div>
         {failure && (
           <p role="alert" className="mb-3 text-danger">
             {failure}
           </p>
         )}
-        {seconds > 0 && <p className="mb-3">{commonCopy.retryIn(seconds)}</p>}
+        {seconds > 0 && <p className="mb-3 text-danger">{commonCopy.retryIn(seconds)}</p>}
         {applications.length === 0 &&
           (queue.isError ? <Reload queue={queue} /> : <p className="text-muted">{copy.empty}</p>)}
         <ul className="grid gap-2">

@@ -163,7 +163,8 @@ export function MemberDialog({
           onChange={choose}
         />
       ) : (
-        <div className="grid gap-3.5 text-md leading-5.5">
+        <div className="grid gap-3 text-md leading-5.5">
+          <p className="text-danger">{question}</p>
           {first && (
             <div
               className={
@@ -178,7 +179,6 @@ export function MemberDialog({
               />
             </div>
           )}
-          <p>{question}</p>
         </div>
       )}
     </FormDialog>

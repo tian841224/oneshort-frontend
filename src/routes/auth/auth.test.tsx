@@ -518,10 +518,13 @@ it.each([
   act(() => {
     router.history.push(callbackUrl);
   });
-  await screen.findByRole('button', { name: '重試' });
   await at(loginPage);
-  healthy = true;
-  fireEvent.click(button('重試'));
+  // 換取失敗後會再讀一次身分，先前出現的「重試」會短暫消失，所以找到的當下就按。
+  await waitFor(() => {
+    const retry = button('重試');
+    healthy = true;
+    fireEvent.click(retry);
+  });
   expect(await screen.findByText('Discord 暫時無法使用，請稍後再試。')).toBeTruthy();
   expect(screen.getByRole('dialog', { name: '快速登入' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '訪客登入' }) === null).toBe(me !== null);

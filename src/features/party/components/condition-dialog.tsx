@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import { control, Field, FieldError, hint } from '../../../shared/ui/field';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import { catalogName, useJobClasses } from '../../catalog';
-import { createCopy, filterCopy, seatCopy as copy } from '../copy';
+import { createCopy, editCopy, entryCopy, filterCopy, seatCopy as copy } from '../copy';
 import type { Condition } from '../draft';
 import { isLevelRange, isLevelText, isNote } from '../rules';
 import { CatalogError } from './catalog-error';
@@ -16,12 +16,21 @@ function parseLevel(text: string) {
   return isLevelText(level) ? Number(level) : undefined;
 }
 
-/** 設定空位的條件。seats 是批次設定時可選的席位，預設全選；只設定一席時不提供。 */
+/**
+ * 設定空位的條件。seats 是批次設定時可選的席位，預設全選；只設定一席時不提供。
+ * 內容直接送到後端時，才需要 error、pending、locked 與 seconds。
+ */
 export function ConditionDialog({
   title,
   submit,
   initial,
   seats = [],
+  quick = false,
+  taken,
+  error,
+  pending = false,
+  locked = pending,
+  seconds = 0,
   onSave,
   onCancel,
 }: {
@@ -29,6 +38,15 @@ export function ConditionDialog({
   submit: string;
   initial: Condition;
   seats?: number[];
+  /** 快速隊伍的空位不限職業與等級，只能設定備註。 */
+  quick?: boolean;
+  /** 空位剛有人加入的說明。內容不能再儲存，只能回去查看名單。 */
+  taken?: string | undefined;
+  error?: string | undefined;
+  pending?: boolean;
+  /** 內容不能修改，但仍能重送。 */
+  locked?: boolean;
+  seconds?: number;
   onSave: (condition: Condition, seats: number[]) => void;
   onCancel: () => void;
 }) {
@@ -78,15 +96,16 @@ export function ConditionDialog({
   return (
     <FormDialog
       title={title}
-      submit={submit}
-      sending={submit}
-      ready={!levelError && !noteError && (!seats.length || chosen.length > 0)}
-      pending={false}
-      seconds={0}
-      onSubmit={save}
+      submit={taken ? editCopy.showMembers : submit}
+      sending={entryCopy.sending}
+      error={taken ?? error}
+      ready={Boolean(taken) || (!levelError && !noteError && (!seats.length || chosen.length > 0))}
+      pending={pending}
+      seconds={taken ? 0 : seconds}
+      onSubmit={taken ? onCancel : save}
       onCancel={onCancel}
     >
-      <div className="grid gap-3.5">
+      <fieldset disabled={locked || Boolean(taken)} className="grid min-w-0 gap-3.5">
         {seats.length > 0 && (
           <div>
             <p aria-hidden="true" className="mb-1.5 text-sm leading-5 font-bold">
@@ -109,68 +128,72 @@ export function ConditionDialog({
             </div>
           </div>
         )}
-        <Field id={id + '-job'} label={filterCopy.job} error={undefined}>
-          <div className="flex flex-wrap items-center gap-x-1.5 rounded-md border border-divider bg-nav has-[button]:pl-1.5">
-            {jobIds.map((job) => {
-              const name = jobs.data ? catalogName(jobs.data, job) : String(job);
-              return (
-                <button
-                  key={job}
-                  type="button"
-                  aria-label={copy.removeJob(name)}
-                  className="flex min-h-11 items-center"
-                  onClick={() => {
-                    setJobIds(jobIds.filter((other) => other !== job));
-                  }}
-                >
-                  <span className="flex h-8 items-center gap-2.25 rounded-md bg-selected px-2.5 text-sm font-bold text-accent">
-                    {name}
-                    <X size={14} aria-hidden="true" />
-                  </span>
-                </button>
-              );
-            })}
-            <div className="min-w-24 flex-1">
-              <Select>
-                <select
-                  id={id + '-job'}
-                  className={
-                    selectStyle +
-                    ' border-0 bg-transparent text-muted! ' +
-                    (jobIds.length ? 'pl-0!' : '')
-                  }
-                  aria-busy={jobs.isPending}
-                  disabled={!jobs.data}
-                  value=""
-                  onChange={({ target }) => {
-                    setJobIds([...jobIds, Number(target.value)]);
-                  }}
-                >
-                  <option value="">
-                    {jobs.isPending
-                      ? createCopy.loading
-                      : jobIds.length
-                        ? copy.addJob
-                        : filterCopy.any}
-                  </option>
-                  {jobs.data
-                    ?.filter((job) => !jobIds.includes(job.id))
-                    .map((job) => (
-                      <option key={job.id} value={job.id}>
-                        {job.name}
+        {!quick && (
+          <>
+            <Field id={id + '-job'} label={filterCopy.job} error={undefined}>
+              <div className="flex flex-wrap items-center gap-x-1.5 rounded-md border border-divider bg-nav has-[button]:pl-1.5">
+                {jobIds.map((job) => {
+                  const name = jobs.data ? catalogName(jobs.data, job) : String(job);
+                  return (
+                    <button
+                      key={job}
+                      type="button"
+                      aria-label={copy.removeJob(name)}
+                      className="flex min-h-11 items-center"
+                      onClick={() => {
+                        setJobIds(jobIds.filter((other) => other !== job));
+                      }}
+                    >
+                      <span className="flex h-8 items-center gap-2.25 rounded-md bg-selected px-2.5 text-sm font-bold text-accent">
+                        {name}
+                        <X size={14} aria-hidden="true" />
+                      </span>
+                    </button>
+                  );
+                })}
+                <div className="min-w-24 flex-1">
+                  <Select>
+                    <select
+                      id={id + '-job'}
+                      className={
+                        selectStyle +
+                        ' border-0 bg-transparent text-muted! ' +
+                        (jobIds.length ? 'pl-0!' : '')
+                      }
+                      aria-busy={jobs.isPending}
+                      disabled={!jobs.data}
+                      value=""
+                      onChange={({ target }) => {
+                        setJobIds([...jobIds, Number(target.value)]);
+                      }}
+                    >
+                      <option value="">
+                        {jobs.isPending
+                          ? createCopy.loading
+                          : jobIds.length
+                            ? copy.addJob
+                            : filterCopy.any}
                       </option>
-                    ))}
-                </select>
-              </Select>
+                      {jobs.data
+                        ?.filter((job) => !jobIds.includes(job.id))
+                        .map((job) => (
+                          <option key={job.id} value={job.id}>
+                            {job.name}
+                          </option>
+                        ))}
+                    </select>
+                  </Select>
+                </div>
+              </div>
+            </Field>
+            <CatalogError query={jobs} />
+            <div className="grid grid-cols-2 gap-x-3">
+              {level('min', minText, min === undefined || reversed, setMin)}
+              {level('max', maxText, max === undefined || reversed, setMax)}
+              {levelError && <FieldError id={id + '-level'}>{levelError}</FieldError>}
             </div>
-          </div>
-        </Field>
-        <CatalogError query={jobs} />
-        <div className="grid grid-cols-2 gap-x-3">
-          {level('min', minText, min === undefined || reversed, setMin)}
-          {level('max', maxText, max === undefined || reversed, setMax)}
-          {levelError && <FieldError id={id + '-level'}>{levelError}</FieldError>}
-        </div>
+          </>
+        )}
         <Field id={id + '-note'} label={copy.note} error={noteError}>
           <input
             className={control}
@@ -182,7 +205,7 @@ export function ConditionDialog({
             }}
           />
         </Field>
-      </div>
+      </fieldset>
     </FormDialog>
   );
 }

@@ -2,6 +2,7 @@ import { ChevronRight, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { components } from '../../../contract/openapi.gen';
 import { errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { Initial } from '../../../shared/ui/initial';
@@ -179,7 +180,7 @@ export function RolesStatus({ list }: { list: ReturnType<typeof useCharacters> }
   if (!online || list.isPending) {
     return (
       <p role="status" className={statusStyle}>
-        {online ? copy.loadingCharacters : guestCopy.offline}
+        {online ? copy.loadingCharacters : commonCopy.offline}
       </p>
     );
   }
@@ -195,7 +196,7 @@ export function RolesStatus({ list }: { list: ReturnType<typeof useCharacters> }
           void list.refetch();
         }}
       >
-        {seconds ? guestCopy.retryIn(seconds) : copy.retry}
+        {seconds ? commonCopy.retryIn(seconds) : copy.retry}
       </Button>
     </div>
   );

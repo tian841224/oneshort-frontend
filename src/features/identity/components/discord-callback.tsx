@@ -1,11 +1,12 @@
 import { type SyntheticEvent, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
 import { ApiError, errorMessage, notifySessionChanged, useRetrySeconds } from '../../../shared/api';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
 import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
-import { discordCopy, guestCopy, identityCopy, linkCopy, quickCopy } from '../copy';
+import { discordCopy, identityCopy, linkCopy, quickCopy } from '../copy';
 import {
   clearRedirect,
   type DiscordFailure,
@@ -76,7 +77,7 @@ function UpgradeDialog({
           </Button>
           <Button type="submit" form={id} disabled={!ready}>
             {seconds
-              ? guestCopy.retryIn(seconds)
+              ? commonCopy.retryIn(seconds)
               : pending
                 ? quickCopy.upgrading
                 : quickCopy.confirmUpgrade}
@@ -98,7 +99,7 @@ function UpgradeDialog({
             {error}
           </p>
         )}
-        {!online && <p role="status">{guestCopy.offline}</p>}
+        {!online && <p role="status">{commonCopy.offline}</p>}
       </form>
     </ResponsiveDialog>
   );
@@ -139,7 +140,7 @@ function ExpiredDialog({ returnTo, onClose }: { returnTo: string; onClose: () =>
               void authorize();
             }}
           >
-            {seconds ? guestCopy.retryIn(seconds) : discordCopy.reauthorize}
+            {seconds ? commonCopy.retryIn(seconds) : discordCopy.reauthorize}
           </Button>
         </>
       }
@@ -154,7 +155,7 @@ function ExpiredDialog({ returnTo, onClose }: { returnTo: string; onClose: () =>
           {error}
         </p>
       )}
-      {!online && <p role="status">{guestCopy.offline}</p>}
+      {!online && <p role="status">{commonCopy.offline}</p>}
     </ResponsiveDialog>
   );
 }

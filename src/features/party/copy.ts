@@ -46,6 +46,7 @@ export const entryCopy = {
   passwordTitle: '請輸入房間密碼',
   password: '房間密碼',
   passwordTooLong: '密碼最多 20 字',
+  passwordExpired: '驗證已失效，請重新輸入密碼。',
   confirm: '確認',
   sending: '處理中…',
   chooseTitle: '選擇角色',
@@ -72,9 +73,6 @@ export const pageCopy = {
   leave: '離開隊伍',
   loading: '正在載入房間',
   failed: '無法取得最新內容。',
-  locked: '這間房需要密碼才能進入。',
-  expired: '驗證已失效，請重新輸入密碼。',
-  typePassword: '輸入密碼',
   reserved: '已保留',
   closedSlot: '未開放',
   mine: '（你的角色）',
@@ -95,7 +93,6 @@ export const lobbyCopy = {
   lobby: '組隊大廳',
   failed: '無法取得最新房間。',
   reload: '重新載入',
-  retryIn: (seconds: number) => `${String(seconds)} 秒後可重試`,
   types: '房間類型',
   allTypes: '全部',
   shortGroup: '任務',
@@ -111,6 +108,7 @@ export const lobbyCopy = {
   quickJoin: '快速加入',
   quickJoining: '加入中…',
   noQuickMatch: '目前沒有符合條件的開放房',
+  passwordRequired: '這間房需要密碼才能進入。',
 };
 
 export const filterCopy = {

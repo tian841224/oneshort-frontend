@@ -6,8 +6,6 @@ export const guestCopy = {
   loading: '正在載入職業…',
   retryJobs: '重試載入職業',
   sending: '建立中…',
-  offline: '目前離線，恢復連線後就能繼續。',
-  retryIn: (seconds: number) => `${String(seconds)} 秒後可重試`,
   invalidName: '暱稱請輸入 1 至 20 個字，不能只有空白',
   invalidJob: '請選擇職業',
   invalidLevel: '等級請輸入 1 至 200 的整數',

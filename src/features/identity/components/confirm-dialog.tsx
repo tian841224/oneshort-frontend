@@ -1,7 +1,8 @@
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
-import { guestCopy, identityCopy as copy } from '../copy';
+import { identityCopy as copy } from '../copy';
 
 /** 送出前說明後果的確認視窗。 */
 export function ConfirmDialog({
@@ -48,7 +49,7 @@ export function ConfirmDialog({
             {copy.cancel}
           </Button>
           <Button disabled={disabled || !online || pending || Boolean(seconds)} onClick={onConfirm}>
-            {seconds ? guestCopy.retryIn(seconds) : pending ? sending : confirm}
+            {seconds ? commonCopy.retryIn(seconds) : pending ? sending : confirm}
           </Button>
         </>
       }
@@ -62,7 +63,7 @@ export function ConfirmDialog({
             {error}
           </p>
         )}
-        {!online && <p role="status">{guestCopy.offline}</p>}
+        {!online && <p role="status">{commonCopy.offline}</p>}
       </div>
     </ResponsiveDialog>
   );

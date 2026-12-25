@@ -27,7 +27,12 @@ interface Operation {
 type Action = (operation: Operation, password?: Password) => Promise<string | undefined>;
 
 type Step =
-  | { kind: 'password'; submit: (password: Password) => Promise<void> }
+  | {
+      kind: 'password';
+      /** 先前的密碼驗證已失效。 */
+      expired: boolean;
+      submit: (password: Password) => Promise<void>;
+    }
   | {
       kind: 'character';
       applying: boolean;
@@ -100,11 +105,17 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     report(account, partyId, errorMessage(error));
   }
 
-  function askPassword(operation: Operation, partyId: string, action: Action) {
+  function askPassword(
+    operation: Operation,
+    partyId: string | undefined,
+    action: Action,
+    expired: boolean,
+  ) {
     const { account, wait } = operation;
     const asking: Owned<Step> = {
       account,
       kind: 'password',
+      expired,
       submit: async (password) => {
         const text = await wait(action(operation, password));
         // 接著要選角色時，視窗已經換成選擇角色。
@@ -115,18 +126,25 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     setStep(asking);
   }
 
-  async function run(account: string, partyId: string, action: Action) {
+  async function run(
+    account: string,
+    partyId: string,
+    action: Action,
+    blocked?: 'locked' | 'expired',
+  ) {
     const operation = begin(account);
-    report(account, partyId, undefined);
+    // 退回大廳後的操作不是從預覽開始，換預覽時不能清除原因。
+    const place = blocked ? undefined : partyId;
+    report(account, place, undefined);
     setBusy({ account, partyId });
     try {
-      report(account, partyId, await operation.wait(action(operation)));
+      report(account, place, await operation.wait(action(operation)));
     } catch (error) {
       if (!operation.live()) return;
       if (error instanceof ApiError && error.code === 'PARTY_PASSWORD_REQUIRED') {
-        askPassword(operation, partyId, action);
+        askPassword(operation, place, action, blocked === 'expired');
       } else {
-        fail(account, partyId, error);
+        fail(account, place, error);
         // 列表顯示的房間可能已經關閉或變更。
         refreshLists();
       }
@@ -223,34 +241,46 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     fail: (partyId: string, error: unknown) => {
       fail(current, partyId, error);
     },
-    /** 進入房間看房。已有資格時不重新進房，避免再次要求密碼。 */
-    enter: (partyId: string) => {
+    /**
+     * 進入房間看房。已有資格時不重新進房，避免再次要求密碼。
+     * blocked 是在房間頁看不到內容而退回大廳的原因。
+     */
+    enter: (partyId: string, blocked?: 'locked' | 'expired') => {
       setFailure(undefined);
-      request(({ account, character }) => {
-        void run(account.id, partyId, async ({ wait }, password) => {
-          if (password === undefined) {
-            // 沒有目前角色就無法送出進房，密碼房不先要求輸入密碼。
-            const party = await wait(
-              read(partyId, account.id).catch((error: unknown) => {
-                const locked =
-                  error instanceof ApiError && error.code === 'PARTY_PASSWORD_REQUIRED';
-                if (locked && !character) return undefined;
-                throw error;
-              }),
-            );
-            if (party && Object.values(party.viewer).some(Boolean)) {
-              onEntered(partyId);
-              return undefined;
+      request(
+        ({ account, character }) => {
+          const visit: Action = async ({ wait }, password) => {
+            if (password === undefined) {
+              // 沒有目前角色就無法送出進房，密碼房不先要求輸入密碼。
+              const party = await wait(
+                read(partyId, account.id).catch((error: unknown) => {
+                  const locked =
+                    error instanceof ApiError && error.code === 'PARTY_PASSWORD_REQUIRED';
+                  if (locked && !character) return undefined;
+                  throw error;
+                }),
+              );
+              if (party && Object.values(party.viewer).some(Boolean)) {
+                onEntered(partyId);
+                return undefined;
+              }
             }
-          }
-          if (!character) return ERROR_MESSAGES.IDENTITY_CURRENT_CHARACTER_REQUIRED;
-          await wait(
-            write.visit({ partyId, account: account.id }, { characterId: character.id, password }),
-          );
-          onEntered(partyId);
-          return undefined;
-        });
-      });
+            if (!character) return ERROR_MESSAGES.IDENTITY_CURRENT_CHARACTER_REQUIRED;
+            await wait(
+              write.visit(
+                { partyId, account: account.id },
+                { characterId: character.id, password },
+              ),
+            );
+            onEntered(partyId);
+            return undefined;
+          };
+          void run(account.id, partyId, visit, blocked);
+        },
+        'quick',
+        // 使用者原本開啟的是房間頁，前往 Discord 登入後回到同一間房。
+        blocked && '/parties/' + partyId,
+      );
     },
     /** 由後端依篩選條件挑選房間並入席。 */
     quickJoin: (filters: LobbyFilters) => {

@@ -45,7 +45,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
+  sessionStorage.clear();
   setWidth(1024);
 });
 
@@ -71,8 +73,34 @@ function seats() {
     });
 }
 
+/** 從大廳的預覽按「進入房間」。 */
+async function enterFromLobby() {
+  fireEvent.pointerEnter(await screen.findByRole('button', { name: /菇菇練等/ }), {
+    pointerType: 'mouse',
+  });
+  const enter = await screen.findByRole<HTMLButtonElement>('button', { name: '進入房間' });
+  expect(enter.disabled).toBe(false);
+  fireEvent.click(enter);
+}
+
 async function shown(heading: '隊伍詳情' | '隊伍房間') {
   await screen.findByRole('heading', { name: heading });
+}
+
+/** 第二次讀取身分要等 gate 完成，也就是退回大廳後的重讀。 */
+function holdIdentity(answer: () => Response) {
+  const gate = pendingResponse();
+  const me = vi
+    .fn<() => Response | Promise<Response>>(answer)
+    .mockImplementationOnce(answer)
+    .mockImplementationOnce(() => gate.promise);
+  server.use(http.get(base + '/me', () => me()));
+  return {
+    me,
+    finish: () => {
+      gate.resolve(answer());
+    },
+  };
 }
 
 function socket() {
@@ -363,7 +391,7 @@ describe('密碼送出被限流', () => {
     expect(confirm().disabled).toBe(true);
   }
 
-  it('需要密碼的說明畫面仍可按輸入密碼，重開視窗仍倒數', async () => {
+  it('直接開啟密碼房後取消，仍可從大廳進入，重開視窗仍倒數', async () => {
     serveMember();
     const { visit } = serveParty(party(2, { requires_password: true }), {
       characters: [hoshino],
@@ -371,10 +399,8 @@ describe('密碼送出被限流', () => {
     });
     visit.mockImplementationOnce(() => limited('REQUEST_RATE_LIMITED', 600));
     await openApp(path);
-    fireEvent.click(await screen.findByRole('button', { name: '輸入密碼' }));
     await submitAndCancel();
-    expect(button('輸入密碼').disabled).toBe(false);
-    fireEvent.click(button('輸入密碼'));
+    await enterFromLobby();
     await stillWaiting();
   });
 
@@ -402,14 +428,18 @@ describe('密碼送出被限流', () => {
 });
 
 describe('沒有目前角色的密碼房', () => {
-  it('按輸入密碼時直接說明要先選擇目前角色', async () => {
+  it('直接開啟時在大廳說明要先選擇目前角色，不要求密碼', async () => {
     serveMember({ current: null });
     const { visit } = serveParty(party(2, { requires_password: true }), { password: '1234' });
-    await openApp(path);
-    await screen.findByRole('button', { name: /MAPLE7|會員/ });
-    fireEvent.click(await screen.findByRole('button', { name: '輸入密碼' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('請先從帳號選單選擇目前角色。');
+    const { router } = await openApp(path);
+    expect(await screen.findByText('請先從帳號選單選擇目前角色。')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/');
     expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.pointerEnter(await screen.findByRole('button', { name: /菇菇練等/ }), {
+      pointerType: 'mouse',
+    });
+    expect(screen.getByRole('region', { name: '隊伍詳情' })).toBeTruthy();
+    expect(screen.getByText('請先從帳號選單選擇目前角色。')).toBeTruthy();
     expect(visit).not.toHaveBeenCalled();
   });
 });
@@ -654,123 +684,167 @@ describe('讀不到房間', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it('不存在或不公開時說明，可以回到大廳', async () => {
-    serveParty(party(2)).read.mockImplementation(() => problem(404, 'PARTY_NOT_FOUND'));
-    const { router } = await openApp(path);
-    expect(await screen.findByText('這間房已關閉或不再公開。')).toBeTruthy();
-    fireEvent.click(button('回到大廳'));
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/');
-    });
-  });
+  function passwordDialog() {
+    return screen.queryByRole('dialog', { name: '請輸入房間密碼' });
+  }
 
-  it('密碼房沒有驗證時先要求密碼，不顯示成員', async () => {
+  function submitPassword() {
+    fireEvent.change(screen.getByLabelText('房間密碼'), { target: { value: '1234' } });
+    fireEvent.click(button('確認'));
+  }
+
+  /** 看房中的密碼房。expire 模擬隊長更改密碼。 */
+  async function openVisited() {
     serveMember();
-    const { visit } = serveParty(party(2, { requires_password: true }), {
+    const api = serveParty(as({ is_visitor: true }, { requires_password: true }), {
       characters: [hoshino],
       password: '1234',
     });
-    await openApp(path);
-    expect(await screen.findByText('這間房需要密碼才能進入。')).toBeTruthy();
-    expect(screen.queryByText('狐狸拿鐵')).toBeNull();
-    fireEvent.click(button('輸入密碼'));
-    await screen.findByRole('dialog', { name: '請輸入房間密碼' });
-    fireEvent.change(screen.getByLabelText('房間密碼'), { target: { value: '1234' } });
-    fireEvent.click(button('確認'));
-    await shown('隊伍房間');
-    expect(visit).toHaveBeenCalledTimes(1);
-  });
-
-  it('看房期間密碼改變時說明驗證失效，不再顯示成員', async () => {
-    serveMember();
-    const { read } = serveParty(as({ is_visitor: true }, { requires_password: true }));
-    await openApp(path);
-    await shown('隊伍房間');
-    socket();
-    read.mockImplementation(() => problem(403, 'PARTY_PASSWORD_REQUIRED'));
-    emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
-    expect(await screen.findByText('驗證已失效，請重新輸入密碼。')).toBeTruthy();
-    expect(screen.queryByText('狐狸拿鐵')).toBeNull();
-  });
-
-  it.each([
-    ['被限流', () => limited('REQUEST_RATE_LIMITED', 30), '操作太頻繁，請稍後再試'],
-    ['伺服器錯誤', () => problem(503, 'SYSTEM_SHUTTING_DOWN'), '伺服器正在更新，請稍後再試'],
-  ])('驗證失效後重讀%s時，先前的內容不再顯示', async (_, failing, message) => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    serveMember();
-    const { read, state } = serveParty(as({ is_visitor: true }, { requires_password: true }), {
-      characters: [hoshino],
-    });
-    await openApp(path);
+    const app = await openApp(path);
     await shown('隊伍房間');
     const connection = socket();
     await waitFor(() => {
       expect(connection.rooms('subscribe')).toHaveLength(2);
     });
-    read.mockImplementation(() => problem(403, 'PARTY_PASSWORD_REQUIRED'));
-    emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
-    await screen.findByText('驗證已失效，請重新輸入密碼。');
-    await advance(100);
-    const subscribed = [...connection.rooms('subscribe')];
+    function expire() {
+      const { party: current } = api.state;
+      api.state.party = { ...current, viewer: { ...current.viewer, is_visitor: false } };
+      emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
+    }
+    return { ...api, ...app, connection, expire };
+  }
 
-    read.mockImplementation(failing);
-    fireEvent.click(button('輸入密碼'));
-    await advance(10_000);
-    expect(screen.queryByText('狐狸拿鐵')).toBeNull();
-    expect(screen.queryByText('看房中')).toBeNull();
-    expect(connection.rooms('subscribe')).toEqual(subscribed);
-    expect(screen.getByRole('alert').textContent).toBe(message);
-
-    read.mockImplementation(() => HttpResponse.json(state.party));
-    await advance(30_000);
-    fireEvent.click(button('重新載入'));
-    expect(await screen.findByText('看房中')).toBeTruthy();
-    expect(screen.getByText('狐狸拿鐵')).toBeTruthy();
+  it('不存在或不公開時回到大廳，以通知說明', async () => {
+    serveParty(party(2)).read.mockImplementation(() => problem(404, 'PARTY_NOT_FOUND'));
+    const { router } = await openApp(path);
+    expect(await screen.findByText('這間房已關閉或不再公開。')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.getByRole('heading', { name: '所有房間' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('驗證失效後再次被要求密碼，仍說明驗證已失效', async () => {
+  it('密碼房沒有驗證時回到大廳要求密碼，輸入後進入房間', async () => {
     serveMember();
-    const { read } = serveParty(as({ is_visitor: true }, { requires_password: true }), {
+    const { visit } = serveParty(party(2, { requires_password: true }), {
       characters: [hoshino],
+      password: '1234',
     });
-    await openApp(path);
+    const { router } = await openApp(path);
+    const password = within(await screen.findByRole('dialog', { name: '請輸入房間密碼' }));
+    expect(password.queryByRole('alert')).toBeNull();
+    expect(router.state.location.pathname).toBe('/');
+    expect(visit).not.toHaveBeenCalled();
+    submitPassword();
     await shown('隊伍房間');
-    socket();
-    read.mockImplementation(() => problem(403, 'PARTY_PASSWORD_REQUIRED'));
-    emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
-    await screen.findByText('驗證已失效，請重新輸入密碼。');
-    const before = read.mock.calls.length;
-    fireEvent.click(button('輸入密碼'));
-    await screen.findByRole('dialog', { name: '請輸入房間密碼' });
-    expect(read).toHaveBeenCalledTimes(before + 1);
-    expect(screen.getByText('驗證已失效，請重新輸入密碼。')).toBeTruthy();
-    expect(screen.queryByText('這間房需要密碼才能進入。')).toBeNull();
+    expect(router.state.location.pathname).toBe(path);
+    expect(visit).toHaveBeenCalledTimes(1);
   });
 
-  it('按輸入密碼後，重讀房間期間保留原本的說明', async () => {
+  it('取消輸入密碼後留在大廳，之後返回大廳也不再要求', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    serveMember();
+    const { read, visit } = serveParty(party(2, { requires_password: true }), {
+      password: '1234',
+    });
+    const { router } = await openApp(path);
+    await screen.findByRole('dialog', { name: '請輸入房間密碼' });
+    fireEvent.click(button('取消'));
+    expect(passwordDialog()).toBeNull();
+    expect(await screen.findByRole('button', { name: /菇菇練等/ })).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/');
+    expect(visit).not.toHaveBeenCalled();
+
+    read.mockClear();
+    act(() => {
+      router.history.push('/nowhere');
+    });
+    await screen.findByRole('heading', { name: '找不到這個頁面' });
+    act(() => {
+      router.history.back();
+    });
+    await screen.findByRole('button', { name: /菇菇練等/ });
+    await advance(1000);
+    expect(read).not.toHaveBeenCalled();
+    expect(passwordDialog()).toBeNull();
+  });
+
+  it('看房期間密碼改變時回到大廳，說明驗證失效並要求重新輸入', async () => {
+    const { router, expire } = await openVisited();
+    expire();
+    const password = within(await screen.findByRole('dialog', { name: '請輸入房間密碼' }));
+    expect(password.getByRole('alert').textContent).toBe('驗證已失效，請重新輸入密碼。');
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.queryByRole('heading', { name: '隊伍房間' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('房間密碼'), { target: { value: '1' } });
+    expect(password.queryByRole('alert')).toBeNull();
+    submitPassword();
+    await shown('隊伍房間');
+    expect(router.state.location.pathname).toBe(path);
+  });
+
+  it('驗證失效後取消，再從大廳進入時只要求密碼', async () => {
+    const { expire } = await openVisited();
+    expire();
+    await screen.findByRole('dialog', { name: '請輸入房間密碼' });
+    fireEvent.click(button('取消'));
+    await enterFromLobby();
+    const password = within(await screen.findByRole('dialog', { name: '請輸入房間密碼' }));
+    expect(password.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['被限流', () => limited('REQUEST_RATE_LIMITED', 30), '操作太頻繁，請稍後再試'],
+    ['伺服器錯誤', () => problem(503, 'SYSTEM_SHUTTING_DOWN'), '伺服器正在更新，請稍後再試'],
+  ])('驗證失效後重讀%s時在大廳說明，不再顯示先前的內容', async (_, failing, message) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { read, state, connection, expire } = await openVisited();
+    read.mockImplementationOnce(() => problem(403, 'PARTY_PASSWORD_REQUIRED'));
+    expire();
+    await waitFor(() => {
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+    read.mockImplementation(failing);
+    const main = within(await screen.findByRole('main'));
+    for (let waited = 0; waited < 10_000 && !main.queryByText(message); waited += 500)
+      await advance(500);
+    expect(main.getByText(message)).toBeTruthy();
+    expect(passwordDialog()).toBeNull();
+    expect(screen.queryByText('看房中')).toBeNull();
+    const subscribed = connection.rooms('subscribe');
+
+    await advance(30_000);
+    expect(connection.rooms('subscribe')).toEqual(subscribed);
+    read.mockImplementation(() =>
+      HttpResponse.json({ ...state.party, viewer: { ...state.party.viewer, is_visitor: true } }),
+    );
+    await enterFromLobby();
+    expect(await screen.findByText('看房中')).toBeTruthy();
+  });
+
+  it('回到大廳後重讀房間期間，不能同時進行其他操作', async () => {
     serveMember();
     const { read } = serveParty(party(2, { requires_password: true }), {
       characters: [hoshino],
       password: '1234',
     });
-    await openApp(path);
-    await screen.findByText('這間房需要密碼才能進入。');
     const gate = pendingResponse();
-    read.mockClear();
-    read.mockImplementationOnce(() => gate.promise);
-    fireEvent.click(button('輸入密碼'));
+    read
+      .mockImplementationOnce(() => problem(403, 'PARTY_PASSWORD_REQUIRED'))
+      .mockImplementationOnce(() => gate.promise);
+    await openApp(path);
+    expect(
+      (await screen.findByRole<HTMLButtonElement>('button', { name: '快速加入' })).disabled,
+    ).toBe(true);
     await waitFor(() => {
-      expect(read).toHaveBeenCalledTimes(1);
+      expect(read).toHaveBeenCalledTimes(2);
     });
-    expect(screen.getByText('這間房需要密碼才能進入。')).toBeTruthy();
-    expect(button('輸入密碼').disabled).toBe(true);
+    expect(passwordDialog()).toBeNull();
     gate.resolve(problem(403, 'PARTY_PASSWORD_REQUIRED'));
     expect(await screen.findByRole('dialog', { name: '請輸入房間密碼' })).toBeTruthy();
   });
 
-  it('未登入者建立訪客後重讀公開房間，期間不說需要密碼', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  /** 還沒登入，建立訪客後以雨音登入。 */
+  function serveGuestSignUp() {
     let signedIn = false;
     server.use(
       http.get(base + '/catalog/job-classes', () =>
@@ -784,9 +858,9 @@ describe('讀不到房間', () => {
         return HttpResponse.json(created, { status: 201 });
       }),
     );
-    const { read } = serveParty(party(2));
-    await openApp(path);
-    fireEvent.click(await screen.findByRole('button', { name: '進入房間' }));
+  }
+
+  async function fillGuest() {
     fireEvent.click(await screen.findByRole('button', { name: /訪客登入/ }));
     fireEvent.change(await screen.findByLabelText('角色名稱'), { target: { value: '雨音' } });
     await screen.findByRole('option', { name: '初心者' });
@@ -795,6 +869,49 @@ describe('讀不到房間', () => {
     await waitFor(() => {
       expect(button('建立角色').disabled).toBe(false);
     });
+  }
+
+  it('未登入者開啟密碼房時先登入，完成後接著輸入密碼', async () => {
+    serveGuestSignUp();
+    const { visit } = serveParty(party(2, { requires_password: true }), { password: '1234' });
+    const { router } = await openApp(path);
+    await fillGuest();
+    expect(router.state.location.pathname).toBe('/');
+    expect(passwordDialog()).toBeNull();
+    fireEvent.click(button('建立角色'));
+    await screen.findByRole('dialog', { name: '請輸入房間密碼' });
+    submitPassword();
+    await shown('隊伍房間');
+    expect(router.state.location.pathname).toBe(path);
+    expect(visit).toHaveBeenCalledTimes(1);
+  });
+
+  it('未登入者開啟密碼房後以 Discord 登入，返回位置是這間房', async () => {
+    server.use(
+      http.get(base + '/auth/discord/authorize', () =>
+        HttpResponse.json({ authorize_url: 'https://discord.com/oauth2/authorize?state=x' }),
+      ),
+    );
+    serveParty(party(2, { requires_password: true }), { password: '1234' });
+    await openApp(path);
+    const discord = await screen.findByRole('button', { name: '使用 Discord 登入' });
+    const assign = vi.fn();
+    const { origin } = window.location;
+    vi.stubGlobal('location', { origin, pathname: '/', search: '', hash: '', assign });
+    fireEvent.click(discord);
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledTimes(1);
+    });
+    expect(sessionStorage.getItem('oneshort.return-to')).toBe(path);
+  });
+
+  it('未登入者建立訪客後重讀公開房間，期間留在房間頁', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    serveGuestSignUp();
+    const { read } = serveParty(party(2));
+    const { router } = await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: '進入房間' }));
+    await fillGuest();
     const gate = pendingResponse();
     read.mockClear();
     read.mockImplementationOnce(() => gate.promise);
@@ -803,24 +920,215 @@ describe('讀不到房間', () => {
       expect(read).toHaveBeenCalledTimes(1);
     });
     await advance(100);
-    expect(screen.queryByText('這間房需要密碼才能進入。')).toBeNull();
+    expect(router.state.location.pathname).toBe(path);
+    expect(passwordDialog()).toBeNull();
     gate.resolve(HttpResponse.json(party(2)));
     expect(await screen.findByText('看房中')).toBeTruthy();
   });
 
-  it('驗證失效後房間關閉時回到大廳說明原因', async () => {
-    serveMember();
-    const { read } = serveParty(as({ is_visitor: true }, { requires_password: true }));
+  it('看房期間登出時在大廳說明需要密碼，不主動要求登入', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { router, expire, read } = await openVisited();
+    server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
+    expire();
+    act(() => {
+      notifySessionChanged();
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    await screen.findByRole('button', { name: '登入' });
+    expect(await screen.findByText('這間房需要密碼才能進入。')).toBeTruthy();
+    read.mockClear();
+    await advance(1000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('登入已過期但還沒收到通知時，回到大廳確認身分後才說明，不主動要求登入', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { router, expire } = await openVisited();
+    server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
+    expire();
+    expect(await screen.findByText('這間房需要密碼才能進入。')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/');
+    await advance(1000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('未登入看公開房期間加上密碼時在大廳說明，不主動要求登入', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { read } = serveParty(party(2));
     const { router } = await openApp(path);
-    await shown('隊伍房間');
+    await shown('隊伍詳情');
     socket();
     read.mockImplementation(() => problem(403, 'PARTY_PASSWORD_REQUIRED'));
-    emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
-    await screen.findByText('驗證已失效，請重新輸入密碼。');
-    read.mockImplementation(() => problem(404, 'PARTY_NOT_FOUND'));
-    fireEvent.click(button('輸入密碼'));
+    emit('parties.changed', { party_id: id, revision: 5 }, 'parties:public');
+    expect(await screen.findByText('這間房需要密碼才能進入。')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/');
+    await advance(1000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await advance(5000);
+    expect(screen.queryByText('這間房需要密碼才能進入。')).toBeNull();
+  });
+
+  it('回到大廳後重讀身分期間不開啟視窗，讀完才要求密碼', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { state: identity } = serveMember();
+    serveParty(party(2, { requires_password: true }), { password: '1234' });
+    const { me, finish } = holdIdentity(() => HttpResponse.json(identity.me));
+    const { router } = await openApp(path);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    for (let waited = 0; waited < 1000; waited += 50) {
+      await advance(50);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+    expect(me).toHaveBeenCalledTimes(2);
+    finish();
+    expect(await screen.findByRole('dialog', { name: '請輸入房間密碼' })).toBeTruthy();
+  });
+
+  it.each(['快速加入', '登入'])(
+    '未登入時每次開啟都要求登入一次，退回大廳後先按「%s」再取消也一樣',
+    async (name) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      serveParty(party(2, { requires_password: true }), { password: '1234' });
+      const { finish } = holdIdentity(() => problem(401, 'ACCESS_SESSION_REQUIRED'));
+      const { router } = await openApp(path);
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/');
+      });
+      fireEvent.click(await screen.findByRole('button', { name }));
+      finish();
+      await screen.findByRole('dialog', { name: '快速登入' });
+      fireEvent.click(button('取消'));
+      await screen.findByRole('dialog', { name: '快速登入' });
+      fireEvent.click(button('取消'));
+      await advance(1000);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    },
+  );
+
+  it('讀取房間期間先按登入，退回大廳後取消，仍要求登入一次', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { read } = serveParty(party(2, { requires_password: true }), { password: '1234' });
+    const gate = pendingResponse();
+    read.mockImplementationOnce(() => gate.promise);
+    const { router } = await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: '登入' }));
+    await screen.findByRole('dialog', { name: '快速登入' });
+    gate.resolve(problem(403, 'PARTY_PASSWORD_REQUIRED'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    fireEvent.click(button('取消'));
+    await screen.findByRole('dialog', { name: '快速登入' });
+    fireEvent.click(button('取消'));
+    await advance(1000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('要求密碼前就離開大廳，返回後不再要求', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { state: identity } = serveMember();
+    const { read } = serveParty(party(2, { requires_password: true }), { password: '1234' });
+    const { finish } = holdIdentity(() => HttpResponse.json(identity.me));
+    const { router } = await openApp(path);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    act(() => {
+      router.history.push('/nowhere');
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/nowhere');
+    });
+    finish();
+    await advance(1000);
+    read.mockClear();
+    act(() => {
+      router.history.back();
+    });
+    await screen.findByRole('button', { name: /菇菇練等/ });
+    await advance(1000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('重讀身分期間已開啟篩選，關閉後才要求密碼', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { state: identity } = serveMember();
+    serveParty(party(2, { requires_password: true }), { password: '1234' });
+    server.use(
+      http.get(base + '/catalog/raid-targets', () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    );
+    const { finish } = holdIdentity(() => HttpResponse.json(identity.me));
+    await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: '篩選' }));
+    finish();
+    await advance(1000);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(passwordDialog()).toBeNull();
+    fireEvent.click(button('關閉'));
+    expect(await screen.findByRole('dialog', { name: '請輸入房間密碼' })).toBeTruthy();
+  });
+
+  it('重讀身分期間已開啟手機預覽，返回後才要求密碼', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setWidth(390);
+    const { state: identity } = serveMember();
+    serveParty(party(2, { requires_password: true }), { password: '1234' });
+    const { finish } = holdIdentity(() => HttpResponse.json(identity.me));
+    const { router } = await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: /菇菇練等/ }));
+    await screen.findByRole('button', { name: '進入房間' });
+    finish();
+    await advance(1000);
+    expect(passwordDialog()).toBeNull();
+    act(() => {
+      router.history.back();
+    });
+    expect(await screen.findByRole('dialog', { name: '請輸入房間密碼' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.queryByRole('button', { name: '進入房間' })).toBeNull();
+  });
+
+  it('重讀身分期間已按快速加入，說明結果後才要求密碼', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { state: identity } = serveMember();
+    serveParty(party(2, { requires_password: true }), { password: '1234' });
+    const quick = pendingResponse();
+    const { finish } = holdIdentity(() => HttpResponse.json(identity.me));
+    const join = vi.fn(() => quick.promise);
+    server.use(http.post(base + '/parties/quick-join', () => join()));
+    await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: '快速加入' }));
+    finish();
+    await waitFor(() => {
+      expect(join).toHaveBeenCalledTimes(1);
+    });
+    quick.resolve(problem(409, 'PARTY_NO_COMPATIBLE_SLOT'));
+    expect(await screen.findByText('目前沒有符合條件的開放房')).toBeTruthy();
+    await advance(1000);
+    expect(screen.getByText('目前沒有符合條件的開放房')).toBeTruthy();
+    expect(passwordDialog()).toBeNull();
+    await advance(5000);
+    expect(await screen.findByRole('dialog', { name: '請輸入房間密碼' })).toBeTruthy();
+  });
+
+  it('驗證失效後房間關閉時在大廳說明原因', async () => {
+    const { router, read, expire } = await openVisited();
+    read
+      .mockImplementationOnce(() => problem(403, 'PARTY_PASSWORD_REQUIRED'))
+      .mockImplementation(() => problem(404, 'PARTY_NOT_FOUND'));
+    expire();
     expect(await screen.findByText('這間房已關閉或不再公開。')).toBeTruthy();
     expect(router.state.location.pathname).toBe('/');
+    expect(passwordDialog()).toBeNull();
   });
 
   it('回應裡的房間密碼不留在查詢快取', async () => {

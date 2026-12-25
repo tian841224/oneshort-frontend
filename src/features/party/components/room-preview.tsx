@@ -1,10 +1,11 @@
 import { ChevronRight, Crown, X } from 'lucide-react';
 import { type ComponentProps, useLayoutEffect, useRef } from 'react';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { catalogName } from '../../catalog';
 import type { OwnCharacter } from '../../identity';
 import { Initial } from '../../../shared/ui/initial';
-import { entryCopy, joinCopy, lobbyCopy, roomCopy as copy } from '../copy';
+import { entryCopy, joinCopy, roomCopy as copy } from '../copy';
 import { departure, joinMethod, type Room } from '../room';
 import { fitsSlot } from '../rules';
 import { conditionText, isLimited, type Jobs } from '../vacancy';
@@ -158,7 +159,7 @@ export function RoomPreview({
           </p>
         )}
         <Button disabled={disabled} onClick={onEnter}>
-          {sending ? entryCopy.sending : seconds ? lobbyCopy.retryIn(seconds) : copy.enter}
+          {sending ? entryCopy.sending : seconds ? commonCopy.retryIn(seconds) : copy.enter}
         </Button>
       </div>
     </section>

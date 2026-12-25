@@ -1,5 +1,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
+import { roles } from '../identity/fixtures';
+import { seated, slot } from './fixtures';
 import {
   fitsSlot,
   isLevelText,
@@ -7,6 +9,7 @@ import {
   isPassword,
   isPasswordTooLong,
   isTarget,
+  leavableCharacters,
   lobbyFilters,
   lobbySearch,
 } from './rules';
@@ -152,5 +155,27 @@ describe('網址中的房間編號', () => {
     for (const id of ['', '1', '../me', '01a23ecd-0000-7000-8000-000000000002/x']) {
       expect(isPartyId(id)).toBe(false);
     }
+  });
+});
+
+describe('可離隊的角色', () => {
+  const { hoshino, amane } = roles;
+  const characters = [hoshino, amane];
+  const leading = slot(1, { member: seated(hoshino, { role: 'LEADER' }) });
+
+  it('隊長星野凜與隊員雨音都在隊時，只有雨音可以離隊', () => {
+    const slots = [leading, slot(2, { member: seated(amane) })];
+    expect(leavableCharacters(characters, slots)).toEqual([amane]);
+  });
+  it('只有隊長星野凜在隊時，沒有角色可以離隊', () => {
+    expect(leavableCharacters(characters, [leading, slot(2)])).toEqual([]);
+  });
+  it('星野凜與雨音都是隊員時，兩個都可以離隊', () => {
+    const slots = [
+      slot(2, { member: seated(amane) }),
+      slot(3, { member: seated(hoshino) }),
+      slot(4, { member: seated(null, { placeholder_label: '朋友' }) }),
+    ];
+    expect(leavableCharacters(characters, slots)).toEqual([hoshino, amane]);
   });
 });

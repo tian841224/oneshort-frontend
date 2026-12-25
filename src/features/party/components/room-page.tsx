@@ -1,6 +1,7 @@
-import { DoorClosed, KeyRound, LayoutGrid } from 'lucide-react';
+import { LayoutGrid } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ApiError, errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { useRealtimeRoom } from '../../../shared/realtime';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
@@ -10,7 +11,8 @@ import { entryCopy, lobbyCopy, pageCopy as copy, roomCopy, statusCopy } from '..
 import { usePartyEvents } from '../events';
 import { type PartyEntry, usePartyEntry } from '../hooks/use-party-entry';
 import { useLeaveVisit, useParty, usePendingApplications } from '../queries';
-import { departure, joinMethod, type Party, spareCharacters } from '../room';
+import { type BlockedRoom, departure, joinMethod, type Party, spareCharacters } from '../room';
+import { leavableCharacters } from '../rules';
 import { EntryDialogs } from './entry-dialogs';
 import { LeaveDialog } from './leave-dialog';
 import { headingStyle, Notice } from './notice';
@@ -25,13 +27,19 @@ function stay() {
 
 export function RoomPage({
   partyId,
+  returned: received,
+  onReturnedRead,
   onBack,
-  onClosed,
+  onBlocked,
 }: {
   partyId: string;
+  /** 剛從登入頁或 Discord 返回。 */
+  returned: boolean;
+  /** 讀完 returned 後呼叫，由路由從瀏覽紀錄清除，重新整理後不再當成剛返回。 */
+  onReturnedRead: () => void;
   onBack: () => void;
-  /** 原本看得到的房間已關閉或隱藏。 */
-  onClosed: () => void;
+  /** 看不到這間房，要退回大廳。 */
+  onBlocked: (reason: BlockedRoom['reason']) => void;
 }) {
   const party = useParty(partyId);
   const { data: me } = useMe();
@@ -39,16 +47,27 @@ export function RoomPage({
   const online = useOnline();
   const seconds = useRetrySeconds(retryDeadline(party.error, party.errorUpdatedAt));
   const code = party.error instanceof ApiError ? party.error.code : undefined;
-  // 失去資格時資料會清除，以讀取成功的時間判斷是否看過這間房。
-  const seen = party.dataUpdatedAt > 0;
-  const closed = code === 'PARTY_NOT_FOUND' && seen;
-  // 讀取失敗又沒有內容時，只有「輸入密碼」可以操作。按下後會重讀房間，期間保留原本的說明。
-  const asking = !party.data && party.errorUpdateCount > 0 && entry.active;
-  const locked = code === 'PARTY_PASSWORD_REQUIRED' || asking;
-  const leave = useEffectEvent(onClosed);
+  const [signedIn, setSignedIn] = useState(false);
+  if (me && !signedIn) setSignedIn(true);
+  const [returned] = useState(received);
+  const read = useEffectEvent(() => {
+    if (received) onReturnedRead();
+  });
   useEffect(() => {
-    if (closed) leave();
-  }, [closed]);
+    read();
+  }, []);
+  const blocked = code === 'PARTY_NOT_FOUND' || code === 'PARTY_PASSWORD_REQUIRED';
+  const leave = useEffectEvent(() => {
+    // 失去資格時資料會清除，以讀取成功的時間判斷是否看過這間房。
+    const seen = party.dataUpdatedAt > 0;
+    if (code === 'PARTY_NOT_FOUND') onBlocked('closed');
+    // 只有剛直接開啟網址才主動要求登入。看房途中失去資格、登出或取消登入時都不要求。
+    else if (!me && (seen || signedIn || returned)) onBlocked('private');
+    else onBlocked(seen ? 'expired' : 'locked');
+  });
+  useEffect(() => {
+    if (blocked) leave();
+  }, [blocked]);
 
   const back = (
     <Button variant="secondary" onClick={onBack}>
@@ -60,47 +79,12 @@ export function RoomPage({
       disabled={!online || party.isFetching || seconds > 0}
       onClick={() => void party.refetch()}
     >
-      {seconds ? lobbyCopy.retryIn(seconds) : lobbyCopy.reload}
+      {seconds ? commonCopy.retryIn(seconds) : lobbyCopy.reload}
     </Button>
   );
 
   function content() {
-    if (closed) return null;
-    if (locked) {
-      return (
-        <Notice
-          title={roomCopy.detail}
-          icon={KeyRound}
-          text={<p>{seen ? copy.expired : copy.locked}</p>}
-        >
-          {back}
-          <Button
-            disabled={!online || entry.active || entry.seconds > 0}
-            onClick={() => {
-              entry.enter(partyId);
-            }}
-          >
-            {entry.seconds ? lobbyCopy.retryIn(entry.seconds) : copy.typePassword}
-          </Button>
-          {entry.failure && (
-            <p role="alert" className="col-span-2 text-md text-notice">
-              {entry.failure.text}
-            </p>
-          )}
-        </Notice>
-      );
-    }
-    if (code === 'PARTY_NOT_FOUND') {
-      return (
-        <Notice
-          title={roomCopy.detail}
-          icon={DoorClosed}
-          text={<p role="alert">{errorMessage(party.error)}</p>}
-        >
-          {back}
-        </Notice>
-      );
-    }
+    if (blocked) return null;
     if (party.data) {
       return (
         // 換帳號時重新掛載，離隊視窗等狀態不沿用。
@@ -214,9 +198,7 @@ function Room({
   const seated = party.slots.flatMap(({ member }) =>
     own?.some(({ id }) => id === member?.character?.id) && member ? [member] : [],
   );
-  const leavers = own?.filter(({ id }) =>
-    seated.some(({ role, character }) => role !== 'LEADER' && character?.id === id),
-  );
+  const leavers = own && leavableCharacters(own, party.slots);
   // 角色清單讀取失敗時找不到自己的席位，仍要能離隊。
   const canLeave = viewer.is_member && leavers && (leavers.length > 0 || seated.length === 0);
 
@@ -305,7 +287,7 @@ function Room({
       {(entry.failure !== undefined || (inside && entry.seconds > 0)) && (
         <div className="mb-2 flex flex-wrap gap-x-3 text-md text-notice">
           {entry.failure && <p role="alert">{entry.failure.text}</p>}
-          {inside && entry.seconds > 0 && <p>{lobbyCopy.retryIn(entry.seconds)}</p>}
+          {inside && entry.seconds > 0 && <p>{commonCopy.retryIn(entry.seconds)}</p>}
         </div>
       )}
       <SlotList
@@ -330,7 +312,7 @@ function Room({
             {entry.busyId
               ? entryCopy.sending
               : entry.seconds
-                ? lobbyCopy.retryIn(entry.seconds)
+                ? commonCopy.retryIn(entry.seconds)
                 : roomCopy.enter}
           </Button>
         </Bottom>

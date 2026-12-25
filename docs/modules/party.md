@@ -35,8 +35,8 @@ doc_type: module
 
 ## Shared state
 
-- 大廳的篩選條件放在 `/` 的搜尋參數，欄位名稱與契約相同，由 `rules.ts` 的 `lobbySearch` 驗證。手機開啟中的預覽以瀏覽紀錄的 `partyPreview` 記錄房間 ID，不放網址。從大廳進入房間時以 `lobby` 記錄篩選條件，「回到大廳」有這個值就用瀏覽器返回。房間關閉而退回大廳時以 `partyClosed` 說明原因。
-- 查詢鍵 `['party', 'list', filters]`、`['party', 'detail', partyId, accountId]`、`['party', 'applications', partyId, accountId]`、`['party', 'mine', params]`。詳情含本人的資格，依帳號分開保存：未登入時 `accountId` 為 `null`；身分未知（`/me` 讀取中或失敗）時為 `'unknown'`，沒有畫面使用後立即丟棄（`gcTime: 0`），身分確認後不沿用。詳情與本人的待審申請在送出讀取前與收到回應後，都先等到 `/me` 沒有進行中的重讀（含暫停或被新的重讀取代），再確認目前身分仍是 `accountId`。不同或已收到換人通知就丟棄結果，錯誤回應也一樣，因此離開畫面後才完成的重讀也不會存到別人的鍵。已知限制：契約沒有標明回應屬於哪個帳號，分頁沒收到換人通知，而且在 `/me` 讀完後才換人或 `/me` 重讀失敗時，無法辨識換人，後端仍依實際登入的帳號授權。讓詳情失效時省略 `accountId`；`guild` 生成配對後讓 `['party', ...]` 失效。
+- 大廳的篩選條件放在 `/` 的搜尋參數，欄位名稱與契約相同，由 `rules.ts` 的 `lobbySearch` 驗證。手機開啟中的預覽以瀏覽紀錄的 `partyPreview` 記錄房間 ID，不放網址。從大廳進入房間時以 `lobby` 記錄篩選條件，「回到大廳」有這個值就用瀏覽器返回。看不到房間而退回大廳時，以 `partyBlocked` 記錄房間 ID 與原因：`closed` 與 `private`（需要密碼，但使用者沒有登入，也不是剛直接開啟網址）由大廳顯示通知，`locked`（還沒驗證）與 `expired`（曾經看得到）由大廳等身分讀完後接著要求輸入密碼。大廳掛載後就取出並從瀏覽紀錄清除，後續由 `useBlockedRoom()` 處理，每次退回只處理一次，並等使用者在大廳的操作結束。從登入頁或 Discord 返回時以 `fromLogin` 記錄，房間頁同樣取出後清除，據此判斷不是剛直接開啟網址。退回大廳後的失敗原因不記在房間上，游標移到房間卡時仍保留。
+- 查詢鍵 `['party', 'list', filters]`、`['party', 'detail', partyId, accountId]`、`['party', 'applications', partyId, accountId]`、`['party', 'mine', params]`。詳情含本人的資格，依帳號分開保存：未登入時 `accountId` 為 `null`；身分未知（`/me` 讀取中或失敗）時為 `'unknown'`，沒有畫面使用後立即丟棄（`gcTime: 0`），身分確認後不沿用。詳情與本人的待審申請在送出讀取前與收到回應後，都先等到身分變動的通知都已送達，且 `/me` 沒有進行中的重讀（含暫停或被新的重讀取代），再確認目前身分仍是 `accountId`。帳號不同，或等待後又收到新的換人通知，就丟棄結果，錯誤回應也一樣，因此離開畫面後才完成的重讀也不會存到別人的鍵。已知限制：契約沒有標明回應屬於哪個帳號，分頁沒收到換人通知，而且在 `/me` 讀完後才換人或 `/me` 重讀失敗時，無法辨識換人，後端仍依實際登入的帳號授權。讓詳情失效時省略 `accountId`；`guild` 生成配對後讓 `['party', ...]` 失效。
 - 寫入的限流期限記在 QueryClient，分成一般寫入（`['party', 'write-retry-at']`）與送出密碼（`['party', 'password-retry-at']`），關閉視窗或換頁後仍保留。元件以 `usePartyLimits()` 讀取剩餘秒數，停用範圍見 [party-join](../flows/party-join.md)。
 - 帳號在隊期間由 `messaging` 的跨頁訂閱元件持續訂閱 `party:{id}:chat`。
 

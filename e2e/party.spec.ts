@@ -247,14 +247,19 @@ test('@party 密碼房輸入正確的密碼後才能進入', async ({ page, isMo
     password: 'maple',
     slots: [{}, open],
   });
-  // 還沒驗證時，直接開啟網址看不到成員。
-  await visit(page, '/parties/' + id);
-  await expect(page.getByText('這間房需要密碼才能進入。')).toBeVisible();
-  await verifyPage(page);
-
-  await visit(page, '/?' + new URLSearchParams({ target }).toString());
-  await enterFromPreview(page, '朋友優先', isMobile);
+  // 還沒驗證時，直接開啟網址會回到大廳輸入密碼。
   const dialog = page.getByRole('dialog', { name: '請輸入房間密碼' });
+  await visit(page, '/parties/' + id);
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL('/');
+  await verifyPage(page);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '所有房間' })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+
+  const filters = '/?' + new URLSearchParams({ target }).toString();
+  await visit(page, filters);
+  await enterFromPreview(page, '朋友優先', isMobile);
   const password = dialog.getByLabel('房間密碼');
   await password.fill('wrong');
   await dialog.getByRole('button', { name: '確認' }).click();
@@ -266,6 +271,31 @@ test('@party 密碼房輸入正確的密碼後才能進入', async ({ page, isMo
   await expect(inRoom(page)).toBeVisible();
   await page.reload();
   await expect(page.getByText('看房中')).toBeVisible();
+
+  // 沒有重新整理，靠即時事件得知密碼改變。
+  const changed = await leader.request.patch(api + '/parties/' + id, {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: { password: 'orange' } satisfies components['schemas']['PartyUpdatePartyRequest'],
+  });
+  expect(changed.ok(), await changed.text()).toBe(true);
+  await expect(dialog.getByRole('alert')).toHaveText('驗證已失效，請重新輸入密碼。', {
+    timeout: 10_000,
+  });
+  await expect(page).toHaveURL(filters);
+  await verifyPage(page);
+  await password.fill('orange');
+  await password.press('Enter');
+  await expect(inRoom(page)).toBeVisible();
+  await expect(page).toHaveURL('/parties/' + id);
+  await checkPolicy(page);
+});
+
+test('@party 開啟不存在的房間時回到大廳，以通知說明', async ({ page }) => {
+  await visit(page, '/parties/' + crypto.randomUUID());
+  await expect(page.getByText('這間房已關閉或不再公開。')).toBeVisible();
+  await expect(page).toHaveURL('/');
+  await verifyPage(page);
+  await expect(page.getByText('這間房已關閉或不再公開。')).toHaveCount(0, { timeout: 10_000 });
   await checkPolicy(page);
 });
 

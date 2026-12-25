@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, type PropsWithChildren } from 'react';
 import { useIdentityFlow, type Entry, type Resume } from '../hooks/use-identity-flow';
+import { useMe } from '../queries';
 import { IdentityDialog } from './identity-dialog';
 
 const PromptContext = createContext<ReturnType<typeof useIdentityFlow> | null>(null);
@@ -20,7 +21,10 @@ export function useIdentityPrompt() {
   return flow;
 }
 
-/** 接續時由來源以原目標 ID 重讀現況，再決定是否執行操作。卸載時一併取消等待身分的請求。 */
+/**
+ * 接續時由來源以原目標 ID 重讀現況，再決定是否執行操作。卸載時一併取消等待身分的請求。
+ * returnTo 是前往 Discord 登入後的返回位置，省略時回到目前的頁面。
+ */
 export function useRequestIdentity() {
   const { request, cancelSource } = useIdentityPrompt();
   const source = useId();
@@ -30,7 +34,14 @@ export function useRequestIdentity() {
     },
     [cancelSource, source],
   );
-  return (resume?: Resume, entry: Entry = 'quick') => {
-    request(resume, entry, source);
+  return (resume?: Resume, entry: Entry = 'quick', returnTo?: string) => {
+    request(resume, entry, source, returnTo);
   };
+}
+
+/** 沒有重讀身分，也沒有開啟登入或建角等視窗。不是由使用者按下的接續操作要等到這時才開始。 */
+export function useIdentitySettled() {
+  const { step } = useIdentityPrompt();
+  const { fetchStatus } = useMe();
+  return step === 'closed' && fetchStatus === 'idle';
 }

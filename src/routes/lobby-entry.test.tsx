@@ -1503,3 +1503,41 @@ it('看房期間房間關閉時回到大廳說明原因，保留篩選', async (
   expect(router.state.location.pathname).toBe('/');
   expect(router.state.location.search).toEqual({ type: 'TRAINING' });
 });
+
+it('看房期間密碼改變時回到大廳要求密碼，保留篩選，重新進房後仍可返回大廳', async () => {
+  serveRoom({ requires_password: true });
+  const { read, state } = serveParty(party(2, { requires_password: true }), { password: '1234' });
+  const { router } = await openPreview('/?type=TRAINING');
+  enter();
+  async function submit() {
+    await screen.findByRole('dialog', { name: '請輸入房間密碼' });
+    fireEvent.change(screen.getByLabelText('房間密碼'), { target: { value: '1234' } });
+    fireEvent.click(button('確認'));
+    await arrived(router);
+    await screen.findByRole('heading', { name: '隊伍房間' });
+  }
+  await submit();
+  act(() => {
+    FakeSocket.last.accept();
+  });
+  const place = 'party:' + party(2).id;
+  await waitFor(() => {
+    expect(FakeSocket.last.rooms('subscribe')).toContain(place);
+  });
+  const { viewer } = party(2);
+  state.party = { ...state.party, viewer };
+  read.mockClear();
+  act(() => {
+    FakeSocket.last.emit('subscription.revoked', { room: place }, 'account:1');
+  });
+  expect(await screen.findByText('驗證已失效，請重新輸入密碼。')).toBeTruthy();
+  expect(router.state.location.pathname).toBe('/');
+  expect(router.state.location.search).toEqual({ type: 'TRAINING' });
+  await submit();
+  fireEvent.click(button('離開房間'));
+  await waitFor(() => {
+    expect(router.state.location.pathname).toBe('/');
+  });
+  expect(router.state.location.search).toEqual({ type: 'TRAINING' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

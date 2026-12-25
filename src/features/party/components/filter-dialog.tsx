@@ -3,6 +3,7 @@ import { type ReactNode, useId } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { components } from '../../../contract/openapi.gen';
 import { errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
+import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
 import { control as inputStyle, Field, FieldError, hint } from '../../../shared/ui/field';
@@ -197,7 +198,7 @@ export function FilterDialog({
               disabled={jobs.isFetching || jobSeconds > 0}
               onClick={() => void jobs.refetch()}
             >
-              {jobSeconds ? lobbyCopy.retryIn(jobSeconds) : lobbyCopy.reload}
+              {jobSeconds ? commonCopy.retryIn(jobSeconds) : lobbyCopy.reload}
             </Button>
           </div>
         )}

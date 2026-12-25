@@ -33,6 +33,16 @@ export function fitsSlot(
   );
 }
 
+/** 本人在這支隊伍而且可以離隊的角色。隊長不能離隊。 */
+export function leavableCharacters<T extends Pick<Character, 'id'>>(
+  characters: T[],
+  slots: Pick<Slot, 'member'>[],
+) {
+  return characters.filter(({ id }) =>
+    slots.some(({ member }) => member?.character?.id === id && member.role !== 'LEADER'),
+  );
+}
+
 /** 房間密碼以 Unicode 碼位計算字數，前後空白也算。 */
 export function isPasswordTooLong(password: string) {
   return Array.from(password).length > MAX_PASSWORD_LENGTH;

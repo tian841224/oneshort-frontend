@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
 import { commonCopy } from '../../../shared/i18n/common-copy';
 import { useOnline } from '../../../shared/ui/connectivity';
+import { reveal } from '../../../shared/ui/reveal';
 import { SettingsDialog } from '../../../shared/ui/theme-settings';
 import { Initial } from '../../../shared/ui/initial';
 import { identityCopy as copy, linkCopy, pinCopy } from '../copy';
@@ -11,7 +12,7 @@ import { useRoleActions } from '../hooks/use-role-actions';
 import { useLogout } from '../queries';
 import { UnlinkDiscordDialog } from './discord-link-dialog';
 import { AddRoleDialog, EditRoleDialog, PlayerCodeDialog } from './member-role-dialog';
-import { CurrentRole, Forward, type Me, MemberRoles, reveal, type RoleInfo } from './menu-roles';
+import { CurrentRole, Forward, type Me, MemberRoles, type RoleInfo } from './menu-roles';
 import { PinDialog } from './pin-dialog';
 import { RoleDialog } from './role-dialog';
 

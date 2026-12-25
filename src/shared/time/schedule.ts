@@ -1,4 +1,5 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
+const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 const timeZone = 'Asia/Taipei';
 const date = new Intl.DateTimeFormat('zh-TW', { timeZone, month: 'numeric', day: 'numeric' });
 const time = new Intl.DateTimeFormat('zh-TW', {
@@ -22,6 +23,12 @@ export function formatPast(iso: string, now = new Date()) {
   const at = new Date(iso);
   const day = date.format(at);
   return (day === date.format(now) ? '' : day + ' ') + time.format(at);
+}
+
+/** 轉成日期時間欄位的內容，以臺灣時間表示，不含秒數。 */
+export function toTaipei(iso: string) {
+  // 臺灣沒有日光節約時間，固定比 UTC 早 8 小時。
+  return new Date(Date.parse(iso) + TAIPEI_OFFSET_MS).toISOString().slice(0, 16);
 }
 
 /** 日期時間欄位的內容視為臺灣時間，轉成帶時區的 ISO 8601。內容不完整時為 undefined。 */

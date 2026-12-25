@@ -7,7 +7,10 @@ const looks = {
   kick: 'min-w-14 bg-kick text-kick-text',
 };
 
-/** 席位與申請右側的小按鈕。外觀高 32px，可點範圍仍有 44px。label 要能分辨是哪一列的按鈕。 */
+/**
+ * 席位與申請右側的小按鈕。外觀高 32px，可點範圍仍有 44px。label 要能分辨是哪一列的按鈕。
+ * relative 讓按鈕疊在整列的招募開關上方。
+ */
 export function SlotAction({
   label,
   look,
@@ -18,7 +21,7 @@ export function SlotAction({
     <button
       type="button"
       aria-label={label}
-      className="group flex h-11 shrink-0 items-center"
+      className="group relative flex h-11 shrink-0 items-center"
       {...props}
     >
       <span

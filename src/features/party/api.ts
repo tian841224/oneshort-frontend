@@ -43,6 +43,42 @@ export async function closeParty(partyId: string, key: string) {
   await api.DELETE('/parties/{partyId}', { params: writeTo(partyId, key) });
 }
 
+/**
+ * 房間設定與席位的修改成功後，一律以重讀的詳情更新畫面，不使用回應。
+ * 標頭已經說明結果，所以不讀內容，傳到一半斷線也不會當成失敗。
+ */
+const withoutBody = { parseAs: 'stream' } as const;
+
+export async function updateParty(
+  partyId: string,
+  body: Schemas['PartyUpdatePartyRequest'],
+  key: string,
+) {
+  await api.PATCH('/parties/{partyId}', { ...withoutBody, params: writeTo(partyId, key), body });
+}
+
+/** 一次儲存所有席位。名單在編輯期間變動過就整筆失敗。 */
+export async function replaceSlots(
+  partyId: string,
+  body: Schemas['PartyReplacePartyRequest'],
+  key: string,
+) {
+  await api.PUT('/parties/{partyId}', { ...withoutBody, params: writeTo(partyId, key), body });
+}
+
+export async function updateSlot(
+  partyId: string,
+  slotId: string,
+  body: Schemas['PartySlotEditRequest'],
+  key: string,
+) {
+  await api.PATCH('/parties/{partyId}/slots/{slotId}', {
+    ...withoutBody,
+    params: { path: { partyId, slotId }, header: { 'Idempotency-Key': key } },
+    body,
+  });
+}
+
 /** 本人在這間房的待審申請。 */
 export async function getPendingApplications(partyId: string, signal: AbortSignal) {
   const { data } = await api.GET('/me/applications', {

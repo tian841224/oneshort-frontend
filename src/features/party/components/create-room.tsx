@@ -4,9 +4,10 @@ import { ApiError, errorMessage } from '../../../shared/api';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import { type OwnCharacter, useOwnCharacters } from '../../identity';
 import { createCopy as copy, entryCopy, seatCopy } from '../copy';
-import { type Basics, createRequest, emptyBasics, emptySeat, MAX_SLOTS, type Seat } from '../draft';
+import { type Basics, createRequest, emptyBasics, emptySeat, type Seat } from '../draft';
 import { useCreateParty, usePartyLimits } from '../queries';
-import { BasicsFields } from './basics-fields';
+import { MAX_SLOTS } from '../room';
+import { BasicsFields, markInvalid } from './basics-fields';
 import { CharacterInfo, CharacterOptions, type Choice } from './character-options';
 import { ConditionDialog } from './condition-dialog';
 import { SeatEditor } from './seat-editor';
@@ -15,16 +16,6 @@ type View =
   | { name: 'basics' | 'seats' | 'batch' }
   | { name: 'condition' | 'choose'; order: number }
   | { name: 'remove'; order: number; character: OwnCharacter };
-
-/** 後端的欄位名稱對應第一步的欄位。target 依房間類型決定，另外處理。 */
-const basicsFields: Partial<Record<string, keyof Basics>> = {
-  title: 'title',
-  type: 'type',
-  scheduled_at: 'time',
-  channel: 'channel',
-  note: 'note',
-  password: 'password',
-};
 
 /**
  * 建立房間的視窗。關閉後保留內容，再次開啟時接著填，卸載才清空。
@@ -90,19 +81,11 @@ export default function CreateRoom({
   }
 
   function report(error: unknown) {
-    const errors = error instanceof ApiError ? error.errors : [];
-    let marked = false;
-    for (const { field, message } of errors) {
-      const target = form.getValues('type') === 'TRAINING' ? 'map' : 'raid';
-      const name = field === 'target' ? target : basicsFields[field];
-      if (!name) continue;
-      form.setError(name, { type: 'server', message: message ?? errorMessage(error) });
-      marked = true;
-    }
-    if (marked) {
+    if (markInvalid(form, error)) {
       show({ name: 'basics' });
       return;
     }
+    const errors = error instanceof ApiError ? error.errors : [];
     const seat = errors.find(({ field }) => field.startsWith('slots['));
     const order = Number(/^slots\[(\d+)\]/.exec(seat?.field ?? '')?.[1]) + 1;
     setFailure(
@@ -274,11 +257,11 @@ export default function CreateRoom({
           }}
           onCancel={backToSeats}
         >
-          <div className="grid gap-3.5 text-md leading-5.5">
+          <div className="grid gap-3 text-md leading-5.5">
+            <p className="text-danger">{seatCopy.removeQuestion}</p>
             <div className="flex min-h-16 items-center gap-3 rounded-row bg-current-role p-2.5">
               <CharacterInfo {...view.character} seat={seatCopy.order(view.order)} />
             </div>
-            <p>{seatCopy.removeQuestion}</p>
           </div>
         </FormDialog>
       );

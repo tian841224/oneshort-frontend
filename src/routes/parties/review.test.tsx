@@ -508,8 +508,22 @@ describe('房主移出成員', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(kick.mock.calls).toEqual([[target.member?.member_id, expect.stringMatching(KEY)]]);
-    expect(seats()[1]).toBe('02開放職業與等級不限青嵐符合此空位加入申請');
+    expect(seats()[1]).toBe('02開放職業與等級不限加入隊伍調整條件');
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: '隊伍房間' }));
+  });
+
+  it('失敗原因與確認句依序顯示在角色上方', async () => {
+    serveMember();
+    const { kick } = serveParty(hosted([seatedMori(), slot(5)]));
+    kick.mockImplementationOnce(() => problem(409, 'PARTY_CONCURRENT_CHANGE'));
+    await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: '踢出森野' }));
+    expect(screen.getByRole('dialog').textContent).toMatch(/確定要將森野踢出隊伍嗎？.*第 2 席/);
+    fireEvent.click(dialog('踢出隊員').getByRole('button', { name: '踢出' }));
+    await dialog('踢出隊員').findByRole('alert');
+    expect(screen.getByRole('dialog').textContent).toMatch(
+      /房間剛有變動，請再試一次。.*確定要將森野踢出隊伍嗎？.*第 2 席/,
+    );
   });
 
   it('移除分身只讓該角色離隊', async () => {

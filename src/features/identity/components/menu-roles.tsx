@@ -6,6 +6,7 @@ import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { Initial } from '../../../shared/ui/initial';
+import { reveal } from '../../../shared/ui/reveal';
 import { catalogName, useJobClasses } from '../../catalog';
 import { guestCopy, identityCopy as copy, roleCopy } from '../copy';
 import type { useRoleActions } from '../hooks/use-role-actions';
@@ -17,11 +18,6 @@ export type Me = components['schemas']['IdentityMeResponse'];
 export type RoleInfo = Pick<Role, 'id' | 'name' | 'player_code' | 'job_class_id' | 'level'>;
 
 export const statusStyle = 'px-2.5 py-3 text-sm leading-5 text-muted';
-
-// 矮螢幕的選單需要捲動，新出現的訊息可能在可視範圍外。
-export function reveal(node: HTMLElement | null) {
-  node?.scrollIntoView({ block: 'nearest' });
-}
 
 export function Forward() {
   return <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-muted" />;

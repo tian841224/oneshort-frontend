@@ -11,6 +11,9 @@ export type OwnApplication = components['schemas']['PartyMyApplicationResponse']
 /** 管理者看到的待審申請。 */
 export type Application = components['schemas']['PartyPendingApplicationResponse'];
 
+/** 一間房的席位上限。 */
+export const MAX_SLOTS = 6;
+
 /** 在房間頁看不到內容而退回大廳的房間。 */
 export interface BlockedRoom {
   id: string;
@@ -34,6 +37,14 @@ export function joinMethod(
 
 export function departure({ scheduled_at }: Pick<Room, 'scheduled_at'>, immediate = copy.now) {
   return scheduled_at === null ? immediate : formatSchedule(scheduled_at);
+}
+
+/**
+ * 房主讓自己的其他角色加入時不用申請，也不受空位的條件限制。
+ * 只有公開房間可以加入，管理者就是房主。公會房間的管理者可能是幹部，不適用。
+ */
+export function needsApplication({ requires_approval, viewer }: Party) {
+  return requires_approval && !viewer.is_manager;
 }
 
 /** 啟用中而且不在這支隊伍的角色。 */

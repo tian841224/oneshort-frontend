@@ -322,11 +322,49 @@ export function serveParty(
       ),
     ),
   );
+  const editSlot = vi.fn<
+    (slotId: string, body: Schemas['PartySlotEditRequest'], key: string | null) => Reply
+  >((slotId, { character_id, ...changes }) => {
+    const slots = character_id
+      ? place((item) => item.id === slotId, character_id)
+      : state.party.slots.map((item) =>
+          item.id === slotId ? { ...item, ...(changes as Partial<Slot>) } : item,
+        );
+    update(state.party.viewer, slots);
+    return HttpResponse.json(slots.find(({ id }) => id === slotId));
+  });
+  const replace = vi.fn<(body: Schemas['PartyReplacePartyRequest'], key: string | null) => Reply>(
+    ({ revision, slots }) => {
+      if (revision !== state.party.revision) return problem(409, 'PARTY_REVISION_CONFLICT');
+      update(
+        state.party.viewer,
+        slots.map(({ id, ...changes }, index) => ({
+          ...(state.party.slots.find((item) => item.id === id) ??
+            slot(index + 1, { id: crypto.randomUUID() })),
+          ...(changes as Partial<Slot>),
+          slot_order: index + 1,
+        })),
+      );
+      return HttpResponse.json(state.party);
+    },
+  );
+  const edit = vi.fn<(body: Schemas['PartyUpdatePartyRequest'], key: string | null) => Reply>(
+    (body) => {
+      state.party = { ...state.party, ...(body as Partial<Party>), password: null };
+      update(state.party.viewer);
+      return HttpResponse.json(state.party);
+    },
+  );
   const url = base + '/parties/' + initial.id;
   const key = (request: Request) => request.headers.get('Idempotency-Key');
   server.use(
     http.get(url, () => read()),
     http.delete(url, ({ request }) => close(key(request))),
+    http.patch(url, async ({ request }) => edit((await request.json()) as never, key(request))),
+    http.put(url, async ({ request }) => replace((await request.json()) as never, key(request))),
+    http.patch(url + '/slots/:slotId', async ({ params, request }) =>
+      editSlot(String(params.slotId), (await request.json()) as never, key(request)),
+    ),
     http.put(url + '/visitors/me', async ({ request }) =>
       visit((await request.json()) as never, key(request)),
     ),
@@ -360,5 +398,21 @@ export function serveParty(
       }),
     ),
   );
-  return { state, read, visit, exit, join, leave, apply, close, withdraw, list, review, kick };
+  return {
+    state,
+    read,
+    visit,
+    exit,
+    join,
+    leave,
+    apply,
+    close,
+    withdraw,
+    list,
+    review,
+    kick,
+    editSlot,
+    replace,
+    edit,
+  };
 }

@@ -29,7 +29,10 @@ import {
   leaveParty,
   leaveVisit,
   quickJoin,
+  replaceSlots,
   reviewApplication,
+  updateParty,
+  updateSlot,
   visitParty,
   withdrawApplication,
 } from './api';
@@ -187,7 +190,8 @@ function entrant({ characterId, password }: Entrant) {
 }
 
 /**
- * 進房、入席、離隊，以及申請的送出、取消與審核。成功時等房間重讀完才結束，接著顯示的就是最新內容。
+ * 進房、入席、離隊、申請的送出與審核，以及房間設定與席位的修改。成功時等房間重讀完才結束，
+ * 接著顯示的就是最新內容。
  * 失敗時立即回報，重讀在背景進行。
  */
 export function usePartyWrites() {
@@ -262,6 +266,27 @@ export function usePartyWrites() {
     review: (target: Target, applicationId: string, action: 'accept' | 'reject') =>
       write(target, ['review', applicationId, action], (key) =>
         reviewApplication(target.partyId, applicationId, action, key),
+      ),
+    /** password 是新的房間密碼，不出現在 changes。 */
+    update: (
+      target: Target,
+      changes: Omit<Parameters<typeof updateParty>[1], 'password'>,
+      password: Password | undefined,
+    ) =>
+      write(target, ['update', JSON.stringify(changes), password?.id], (key) =>
+        updateParty(
+          target.partyId,
+          { ...changes, ...(password && { password: password.value }) },
+          key,
+        ),
+      ),
+    replaceSlots: (target: Target, body: Parameters<typeof replaceSlots>[1]) =>
+      write(target, ['replace', JSON.stringify(body)], (key) =>
+        replaceSlots(target.partyId, body, key),
+      ),
+    updateSlot: (target: Target, slotId: string, changes: Parameters<typeof updateSlot>[2]) =>
+      write(target, ['slot', slotId, JSON.stringify(changes)], (key) =>
+        updateSlot(target.partyId, slotId, changes, key),
       ),
   };
 }

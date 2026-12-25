@@ -1,4 +1,10 @@
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type APIResponse,
+  expect,
+  type Page,
+  test,
+} from '@playwright/test';
 import type { components } from '../src/contract/openapi.gen';
 import { localConnection } from '../scripts/local-https';
 import { signIn } from './member';
@@ -531,6 +537,155 @@ test('@party @realtime 房主在房間審核申請，之後踢出隊員', async 
   await kick.getByRole('button', { name: '踢出' }).click();
   await expect(kick).toHaveCount(0);
   await expect(seat).toContainText('開放');
+  await checkPolicy(page);
+});
+
+test('@party @realtime 房主切換招募並調整空位，剛有人加入時保留成員與修改', async ({
+  page,
+  context,
+}) => {
+  const id = await openRoom(context, uniqueTarget(), {
+    title: '邊打邊補人',
+    slots: [{}, { job_class_ids: [232], min_level: 120, note: '需要祈禱' }, open, open],
+  });
+  await visit(page, '/parties/' + id);
+  const seat = page.getByRole('list', { name: '隊伍成員' }).getByRole('listitem');
+  const dialog = page.getByRole('dialog');
+  const alert = dialog.getByRole('alert');
+  await expect(seat.nth(1)).toContainText('主教 Lv.120+');
+
+  // 第一次開啟時才下載編輯視窗，關閉後焦點仍要回到按鈕。
+  const settings = page.getByRole('button', { name: '編輯房間' });
+  await settings.focus();
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(settings).toBeFocused();
+
+  // 鍵盤操作整列，切換後焦點留在同一列。
+  await seat
+    .nth(1)
+    .getByRole('button', { name: /按下後關閉招募/ })
+    .focus();
+  await page.keyboard.press('Enter');
+  const shut = seat.nth(1).getByRole('button', { name: '第 2 席已關閉，按下後開放招募' });
+  await expect(shut).toBeFocused();
+  await expect(seat.nth(1)).toHaveText('關閉調整條件');
+  await verifyPage(page);
+
+  // 關閉中仍能修改條件，重新開放才顯示。
+  await page.getByRole('button', { name: '調整條件，第 2 席' }).click();
+  await dialog.getByLabel('最低等級').fill('180');
+  await dialog.getByLabel('最高等級').fill('140');
+  await expect(dialog.getByText('等級下限不可大於上限。')).toBeVisible();
+  await verifyPage(page);
+  await dialog.getByLabel('最低等級').fill('140');
+  await dialog.getByLabel('最高等級').fill('180');
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(seat.nth(1)).toHaveText('關閉調整條件');
+  // 點列中沒有按鈕的位置也能切換。
+  await seat.nth(1).getByText('關閉', { exact: true }).click({ force: true });
+  await expect(seat.nth(1)).toContainText('主教 Lv.140–180需要祈禱');
+
+  // 刪除第 3 席並修改第 4 席，送出途中有人加入第 3 席。
+  const { slots } = (await (
+    await leader.request.get(api + '/parties/' + id)
+  ).json()) as Schemas['PartyDetailResponse'];
+  let joined: APIResponse | undefined;
+  await page.route(api + '/parties/' + id, async (route) => {
+    if (route.request().method() === 'PUT' && !joined) {
+      joined = await leader.request.post(api + '/parties/' + id + '/members', {
+        headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+        data: {
+          character_id: await currentCharacter(leader.request),
+          slot_id: slots[2]?.id ?? '',
+        } satisfies Schemas['PartyJoinRequest'],
+      });
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: '調整空位' }).click();
+  await dialog.getByRole('button', { name: '刪除，第 3 席' }).click();
+  await dialog.getByRole('button', { name: '設條件，第 3 席' }).click();
+  await dialog.getByLabel('最低等級').fill('100');
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(alert).toHaveText('第 3 席剛有人加入，請確認後再儲存。', { timeout: 10_000 });
+  expect(joined?.ok()).toBe(true);
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(seat).toHaveCount(4);
+  await expect(seat.nth(2)).toContainText('踢出');
+  await expect(seat.nth(3)).toContainText('Lv.100+');
+
+  // 後端已存好新增的空位但回應遺失，重送後只多一席。
+  let lost = false;
+  await page.route(api + '/parties/' + id, async (route) => {
+    if (route.request().method() !== 'PUT' || lost) return route.fallback();
+    lost = true;
+    expect((await route.fetch()).ok()).toBe(true);
+    return route.abort();
+  });
+  await page.getByRole('button', { name: '調整空位' }).click();
+  await dialog.getByRole('button', { name: '新增空位' }).click();
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(alert).toHaveText('沒有收到儲存結果，再按一次「儲存」才能修改。');
+  await expect(dialog.getByRole('button', { name: '新增空位' })).toBeDisabled();
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(seat).toHaveCount(5);
+  await checkPolicy(page);
+});
+
+test('@party @realtime 房主把審核改成密碼，待審申請隨之取消', async ({ page, context }) => {
+  const id = await openRoom(context, uniqueTarget(), {
+    title: '缺一主教',
+    requires_approval: true,
+    slots: [{}, open],
+  });
+  const applied = await leader.request.post(api + '/parties/' + id + '/applications', {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: {
+      character_id: await currentCharacter(leader.request),
+    } satisfies Schemas['PartyApplyRequest'],
+  });
+  expect(applied.status(), await applied.text()).toBe(201);
+  await visit(page, '/parties/' + id);
+  await expect(page.getByRole('button', { name: '待審申請 1' })).toBeVisible();
+
+  // 自訂的挑戰目標不在選單的主檔中，仍要能沿用。
+  const dialog = page.getByRole('dialog', { name: '編輯房間' });
+  await page.getByRole('button', { name: '編輯房間' }).click();
+  await expect(dialog.getByLabel('出發時間')).toHaveCount(0);
+  await dialog.getByLabel('房間名稱').fill('缺一主教，要密碼');
+  await dialog.getByRole('button', { name: '密碼' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('儲存後，1 筆待審申請會取消。');
+  await dialog.getByLabel('房間密碼').fill('mushroom');
+  await verifyPage(page);
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '缺一主教，要密碼' })).toBeVisible();
+  await expect(page.getByText('需密碼')).toBeVisible();
+  await expect(page.getByRole('button', { name: /待審申請/ })).toHaveCount(0);
+
+  // 密碼留空時沿用原本的密碼，知道密碼的人仍能加入。
+  await page.getByRole('button', { name: '編輯房間' }).click();
+  await expect(dialog.getByLabel('房間密碼')).toHaveValue('');
+  await dialog.getByLabel('遊戲頻道').fill('12');
+  await dialog.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('12 頻')).toBeVisible();
+  const entered = await leader.request.post(api + '/parties/' + id + '/members', {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: {
+      character_id: await currentCharacter(leader.request),
+      password: 'mushroom',
+    } satisfies Schemas['PartyJoinRequest'],
+  });
+  expect(entered.ok(), await entered.text()).toBe(true);
   await checkPolicy(page);
 });
 

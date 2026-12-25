@@ -161,6 +161,32 @@ export const pageCopy = {
   closeQuestion: '確定要關閉這間房嗎？關閉後無法重新開啟。',
 };
 
+/** 房主修改房間設定與空位。 */
+export const editCopy = {
+  settings: '編輯房間',
+  slot: '調整條件',
+  vacancies: '調整空位',
+  unavailable: '無法開啟視窗，請重新整理頁面後再試。',
+  shut: '關閉',
+  /** 整列都是按鈕，名稱要說明是哪一席、目前的狀態與按下後的結果。 */
+  toggle: (order: number, open: boolean) =>
+    `第 ${String(order)} 席${open ? '開放中，按下後關閉招募' : '已關閉，按下後開放招募'}`,
+  slotTitle: (order: number) => `調整第 ${String(order)} 席`,
+  slotTaken: (order: number) => `第 ${String(order)} 席剛有人加入，條件沒有儲存。`,
+  showMembers: '查看名單',
+  count: '空位',
+  remove: '刪除',
+  add: '新增空位',
+  joined: (orders: number[]) => `第 ${orders.join('、')} 席剛有人加入，請確認後再儲存。`,
+  outdated: '名單剛有變動，請確認後再儲存。',
+  keepPassword: '不變更',
+  willCancel: (count: number) => `儲存後，${String(count)} 筆待審申請會取消。`,
+  unsettled: '沒有收到儲存結果，再按一次「儲存」才能修改。',
+  /** 沒收到儲存結果時不知道有沒有送出，unsent 為 false。 */
+  stopped: (closed: boolean, unsent: boolean) =>
+    `${closed ? '房間已關閉' : '你已不是房主'}${unsent ? '，這次修改沒有送出' : ''}。`,
+};
+
 /** 席位右側的操作與確認視窗。 */
 export const memberCopy = {
   kick: '踢出',

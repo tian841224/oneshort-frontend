@@ -522,7 +522,7 @@ describe('密碼房', () => {
   it('密碼被限流後取消，其他操作可用，重開視窗仍倒數', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { visit, router } = await ask();
-    visit.mockImplementationOnce(() => limited('REQUEST_RATE_LIMITED', 600));
+    visit.mockImplementationOnce(() => limited('REQUEST_RATE_LIMITED', 60));
     type('9999');
     fireEvent.click(confirm());
     await dialog('請輸入房間密碼').findByRole('alert');
@@ -538,10 +538,10 @@ describe('密碼房', () => {
 
     enter();
     await screen.findByRole('dialog', { name: '請輸入房間密碼' });
-    expect(confirm().textContent).toMatch(/^(600|59\d) 秒後可重試$/);
+    expect(confirm().textContent).toMatch(/^(60|5\d) 秒後可重試$/);
     type('1234');
     expect(confirm().disabled).toBe(true);
-    await advance(600_000);
+    await advance(60_000);
     expect(confirm().textContent).toBe('確認');
     fireEvent.click(confirm());
     await arrived(router);
@@ -981,13 +981,17 @@ describe('換帳號', () => {
           return gates[keys.length - 1]?.promise ?? joined();
         }),
       );
-      const { router } = await openPreview();
+      const { client, router } = await openPreview();
       fireEvent.click(button('快速加入'));
       await waitFor(() => {
         expect(keys).toHaveLength(1);
       });
       identity.me = other;
       changed();
+      // 新的身分讀到之前按鈕就會出現，這時按下會先核對身分。
+      await waitFor(() => {
+        expect(client.getQueryData(['identity', 'me'])).toEqual(other);
+      });
       fireEvent.click(await screen.findByRole('button', { name: '快速加入' }));
       await waitFor(() => {
         expect(keys).toHaveLength(2);
@@ -1119,6 +1123,73 @@ describe('從預覽加入', () => {
       [{ character_id: hoshino.id, preferred_slot_id: slotId(6) }, expect.stringMatching(KEY)],
     ]);
     expect(join).not.toHaveBeenCalled();
+  });
+
+  it('自己的審核房以其他角色直接加入，不用申請也不受條件限制', async () => {
+    serveMember();
+    const own = { ...hoshino, player_code: null };
+    serveRoom({ requires_approval: true, leader: own }, [vacancy(6, [312], 190)]);
+    const { apply, join, editSlot } = serveParty(
+      {
+        ...party(2, { requires_approval: true }),
+        viewer: {
+          is_member: true,
+          is_manager: true,
+          is_visitor: false,
+          has_pending_application: false,
+        },
+        slots: [
+          slot(1, { member: seated(own, { role: 'LEADER' }) }),
+          slot(6, { job_class_ids: [312], min_level: 190 }),
+        ],
+      },
+      { characters: [hoshino, aoi] },
+    );
+    const { router } = await openPreview();
+    fireEvent.click(await preview().findByRole('button', { name: '加入隊伍，第 6 席' }));
+    await arrived(router);
+    expect(editSlot.mock.calls).toEqual([
+      [slotId(6), { character_id: aoi.id }, expect.stringMatching(KEY)],
+    ]);
+    expect(apply).not.toHaveBeenCalled();
+    expect(join).not.toHaveBeenCalled();
+  });
+
+  it('自己的房間沒有其他角色可以加入時不顯示加入按鈕', async () => {
+    serveMember({ items: [hoshino] });
+    serveRoom({ leader: { ...hoshino, player_code: null } }, [vacancy(6)]);
+    await openPreview();
+    expect(await preview().findByText('職業與等級不限')).toBeTruthy();
+    expect(preview().queryByRole('button', { name: /加入/ })).toBeNull();
+  });
+
+  it('自己的角色都已在隊時，空位不顯示加入按鈕', async () => {
+    serveMember();
+    const vacancies = [vacancy(6)];
+    const members = [hoshino, aoi].map(({ name, level, job_class_id, player_code }, index) => ({
+      slot_order: index + 1,
+      name,
+      level,
+      job_class_id,
+      player_code,
+      is_leader: index === 0,
+    }));
+    const state = serveRoom({}, vacancies);
+    state.rooms.push(
+      room(3, '自己的房間', {
+        leader: hoshino,
+        preview: { members, vacancies, vacancy_count: 1 },
+      }),
+    );
+    await openPreview();
+    // 其他人的房間顯示按鈕時，本人的角色已經讀到。
+    await preview().findByRole('button', { name: '加入隊伍，第 6 席' });
+    fireEvent.pointerEnter(screen.getByRole('button', { name: /自己的房間/ }), {
+      pointerType: 'mouse',
+    });
+    await preview().findByRole('heading', { name: '自己的房間' });
+    expect(preview().getByText('職業與等級不限')).toBeTruthy();
+    expect(preview().queryByRole('button', { name: /加入/ })).toBeNull();
   });
 
   it('送出申請時已有角色在其他即時隊伍，留在大廳說明原因', async () => {

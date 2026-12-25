@@ -15,7 +15,7 @@ const methodColors = {
 
 function Occupancy({ room, full }: { room: Room; full: boolean }) {
   return (
-    <span aria-hidden="true" className="hidden gap-1 lg:flex">
+    <span aria-hidden="true" className="hidden gap-1 xl:flex">
       {Array.from({ length: room.slot_count }, (_, index) => (
         <span
           key={index}
@@ -54,24 +54,9 @@ export function RoomCard({
             <MethodTag method={method} />
           </span>
         </span>
-        <span className="flex min-w-0 items-center text-xs lg:gap-4 lg:text-md">
+        <span className="flex min-w-0 text-xs lg:text-md">
           <span className="truncate">{room.target_name}</span>
-          <span
-            className={
-              'flex shrink-0 items-center lg:gap-1.5 ' +
-              (room.scheduled_at ? '' : 'lg:text-recruiting')
-            }
-          >
-            <Clock size={15} aria-hidden="true" className="hidden lg:block" />
-            <Dot />
-            {time}
-          </span>
-          {room.channel !== null && (
-            <span className="shrink-0 lg:ml-3 lg:text-recruiting">
-              <Dot />
-              {copy.channel(room.channel)}
-            </span>
-          )}
+          <span className="shrink-0 whitespace-pre lg:hidden">{' · ' + time}</span>
         </span>
         {room.leader && (
           <span className="hidden min-w-0 items-center gap-1.75 text-sm text-muted lg:flex">
@@ -80,24 +65,36 @@ export function RoomCard({
           </span>
         )}
       </span>
-      <span className="flex h-17 shrink-0 flex-col items-end justify-between lg:h-auto lg:gap-3">
+      <span className="flex h-17 shrink-0 flex-col items-end justify-between lg:h-20">
         <span
           className={
-            'text-md font-bold lg:text-prominent lg:font-normal ' +
-            (full ? 'text-muted' : 'text-title')
+            'hidden items-center gap-1.5 text-md lg:flex ' +
+            (room.scheduled_at ? '' : 'text-recruiting')
           }
         >
-          {copy.count(room.member_count, room.slot_count)}
+          <Clock size={15} aria-hidden="true" />
+          {time}
         </span>
+        <span className="flex items-center gap-3 lg:order-last">
+          <Occupancy room={room} full={full} />
+          <span
+            className={
+              'text-md font-bold lg:text-prominent lg:font-normal ' +
+              (full ? 'text-muted' : 'text-title')
+            }
+          >
+            {copy.count(room.member_count, room.slot_count)}
+          </span>
+        </span>
+        {room.channel !== null && (
+          <span className="text-sm font-bold text-notice lg:text-md">
+            {copy.channel(room.channel)}
+          </span>
+        )}
         <span className={'text-xs font-bold lg:hidden ' + methodColors[method]}>
           {joinCopy[method]}
         </span>
-        <Occupancy room={room} full={full} />
       </span>
     </button>
   );
-}
-
-function Dot() {
-  return <span className="whitespace-pre lg:hidden">{' · '}</span>;
 }

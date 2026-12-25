@@ -499,3 +499,12 @@
 - 未完成／已知限制：登入後回到原房間只由元件測試涵蓋，真正的 Discord 須部署到 Demo 後驗收。看房中正在使用帳號選單的視窗（例如變更 PIN）時，密碼視窗會疊在上面，已輸入的內容不會遺失。網路或伺服器錯誤仍使用獨立畫面，因為需要重新載入的按鈕。
 - 做了哪些小型決定：擁有者定案登入視窗的時機，按了需要登入的按鈕每次都開啟，登入狀態改變時開啟一次，沒登入時直接開啟密碼房的網址每次都開啟，見[找房與加入](../flows/party-join.md)。隊長不能離隊的規則移到 `rules.ts`，見[房內管理](../flows/party-room.md)。離線與倒數文案移到 `src/shared/i18n/common-copy.ts` 共用，見[功能模組](../conventions/feature-module.md)。
 - 下一步：合併後核對 F3.3 建房與 F3.4 審核的設計。
+
+## 2026-12-25 — F3.3 建立房間、空位備註與關閉房間
+- 分支／PR：`feat/F3.3-create-party` → `develop`。
+- 完成：大廳可以建立一般隊伍與快速隊伍，選擇開放、密碼或審核，設定立即出發或預約時間。練功的地圖可以輸入名稱搜尋。一般隊伍可設定 1 到 6 席，逐席或批次設定職業、等級與備註，並放入自己的其他角色。建立失敗時內容保留，重送不會建立兩間。房間頁顯示空位備註，房主可以關閉房間。套用篩選後，「快速加入」「建立房間」「篩選」都留在原位。頻道改用黃色並固定在房間卡右欄中間，桌機的出發時間移到右欄最上方，方便比較。
+- 驗證：單元與元件測試 1055 項通過，首頁 JavaScript 約 191 KB（gzip，上限 200 KB），建房視窗另外下載。以後端 `5c537a2` 和一次性 HTTPS、PostgreSQL、Redis 環境執行端對端測試，桌機、Android 與 iPhone 各 32 項，共 96 項通過。五款主題的無障礙檢查沒有違規。
+- 實作截圖：以固定資料重現核准畫面。大廳（[手機](f3.3/lobby-mobile.png)、[桌機](f3.3/lobby-desktop.png)）、套用篩選後的大廳（[手機](f3.3/filtered-mobile.png)、[桌機](f3.3/filtered-desktop.png)）、建立房間（[手機](f3.3/basics-mobile.png)、[桌機](f3.3/basics-desktop.png)）、密碼與預約時間（[手機](f3.3/password-mobile.png)、[桌機](f3.3/password-desktop.png)）、搜尋地圖（[手機](f3.3/map-search-mobile.png)、[桌機](f3.3/map-search-desktop.png)）、地圖清單（[手機](f3.3/map-list-mobile.png)、[桌機](f3.3/map-list-desktop.png)）、快速隊伍（[手機](f3.3/quick-mobile.png)、[桌機](f3.3/quick-desktop.png)）、設定空位（[手機](f3.3/seats-mobile.png)、[桌機](f3.3/seats-desktop.png)）、放入分身（[手機](f3.3/alts-mobile.png)、[桌機](f3.3/alts-desktop.png)）、選擇分身（[手機](f3.3/choose-mobile.png)、[桌機](f3.3/choose-desktop.png)）、移除分身（[手機](f3.3/remove-mobile.png)、[桌機](f3.3/remove-desktop.png)）、設定條件（[手機](f3.3/condition-mobile.png)、[桌機](f3.3/condition-desktop.png)）、等級範圍有誤（[手機](f3.3/condition-invalid-mobile.png)、[桌機](f3.3/condition-invalid-desktop.png)）、批次設定（[手機](f3.3/batch-mobile.png)、[桌機](f3.3/batch-desktop.png)）、已有角色在其他隊伍（[手機](f3.3/conflict-mobile.png)、[桌機](f3.3/conflict-desktop.png)）、房主的房間頁（[手機](f3.3/host-mobile.png)、[桌機](f3.3/host-desktop.png)）、關閉房間（[手機](f3.3/close-mobile.png)、[桌機](f3.3/close-desktop.png)）、看房者的房間頁（[手機](f3.3/visitor-mobile.png)、[桌機](f3.3/visitor-desktop.png)）。
+- 未完成／已知限制：審核房可以建立，但隊長審核申請的畫面由 F3.4 開發，完成前不宜更新 Demo。編輯房間與調整席位由 F3.5 開發。日期欄位使用瀏覽器原生外觀，與設計圖的圖示不同。視窗寬 1024 px 時房間卡的房名仍會被擠掉。改版稿尚未同步回 Penpot。
+- 做了哪些小型決定：擁有者核准關閉房間從 F3.6 提前、快速隊伍一起開發、批次設定直接點選席位，以及頻道顏色、房間卡版面與地圖搜尋，見[設計規範](../conventions/design.md#f33-建立房間與關閉房間)。欄位限制、分身與失敗處理見[建房與房內管理](../flows/party-room.md)，視窗的保留與清除方式見[隊伍模組](../modules/party.md)。建房視窗在手機使用置中視窗，不使用全螢幕，見[介面技術決策](../decisions/ui-stack-mobile-first.md)。
+- 下一步：合併後核對 F3.4 審核申請、取消申請與踢人的設計。

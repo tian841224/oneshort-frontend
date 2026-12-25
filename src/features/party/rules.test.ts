@@ -4,11 +4,16 @@ import { roles } from '../identity/fixtures';
 import { seated, slot } from './fixtures';
 import {
   fitsSlot,
+  isChannel,
+  isLevelRange,
   isLevelText,
+  isNote,
   isPartyId,
   isPassword,
   isPasswordTooLong,
   isTarget,
+  isTitle,
+  isUpcoming,
   leavableCharacters,
   lobbyFilters,
   lobbySearch,
@@ -146,6 +151,46 @@ describe('房間密碼', () => {
   it('21 個英數字不能送出', () => {
     expect(isPassword('a'.repeat(21))).toBe(false);
     expect(isPasswordTooLong('a'.repeat(21))).toBe(true);
+  });
+});
+
+describe('建立房間的欄位', () => {
+  it.each(['炎', ' 炎魔 ', '魔'.repeat(64), '😀'.repeat(64)])('房間名稱可以填「%s」', (title) => {
+    expect(isTitle(title)).toBe(true);
+  });
+  it.each(['', '  ', '魔'.repeat(65)])('房間名稱不能填「%s」', (title) => {
+    expect(isTitle(title)).toBe(false);
+  });
+
+  it.each(['1', '0012', '9999'])('頻道可以填 %s', (channel) => {
+    expect(isChannel(channel)).toBe(true);
+  });
+  it.each(['', '12345', 'A1', '-1', '１２'])('頻道不能填「%s」', (channel) => {
+    expect(isChannel(channel)).toBe(false);
+  });
+
+  it('備註最多 500 字', () => {
+    expect(isNote('')).toBe(true);
+    expect(isNote('😀'.repeat(500))).toBe(true);
+    expect(isNote('字'.repeat(501))).toBe(false);
+  });
+
+  it.each([
+    [160, 140, false],
+    [140, 160, true],
+    [140, 140, true],
+    [160, null, true],
+    [null, 140, true],
+    [null, null, true],
+  ])('等級下限 %s、上限 %s 能否儲存：%s', (min, max, valid) => {
+    expect(isLevelRange(min, max)).toBe(valid);
+  });
+
+  it('預約時間必須晚於現在', () => {
+    const now = Date.parse('2026-12-25T13:30:00Z');
+    expect(isUpcoming('2026-12-25T21:31:00+08:00', now)).toBe(true);
+    expect(isUpcoming('2026-12-25T21:30:00+08:00', now)).toBe(false);
+    expect(isUpcoming('2026-12-25T21:29:00+08:00', now)).toBe(false);
   });
 });
 

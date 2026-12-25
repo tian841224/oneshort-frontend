@@ -18,6 +18,8 @@ import {
 import { pendingIdentityRead, useMe, useReadMeState } from '../identity';
 import {
   applyToParty,
+  closeParty,
+  createParty,
   getParties,
   getParty,
   getPendingApplications,
@@ -246,6 +248,58 @@ export function useLeaveVisit(partyId: string) {
       client.invalidateQueries({ queryKey: partyKeys.detail(partyId), refetchType: 'none' }),
     onError: (error) => {
       rememberLimit(client, partyKeys.writeRetryAt(), error);
+    },
+  });
+}
+
+/** 建立房間並回傳編號。沒收到結果時列表也要重讀，房間可能已經建立。 */
+export function useCreateParty() {
+  const client = useQueryClient();
+  const refreshLists = useRefreshLists();
+  const keyed = useIntentKey();
+  const send = useSecretMutation(
+    ({ body, password }: { body: Parameters<typeof createParty>[0]; password?: Password }) =>
+      // 密碼不參與比對，以 password.id 分辨是否改過。
+      keyed(JSON.stringify([body, password?.id]), (key) =>
+        createParty({ ...body, ...(password && { password: password.value }) }, key),
+      ),
+  );
+  return async (...room: Parameters<typeof send>) => {
+    try {
+      return await send(...room);
+    } catch (error) {
+      rememberLimit(client, partyKeys.writeRetryAt(), error);
+      throw error;
+    } finally {
+      refreshLists();
+    }
+  };
+}
+
+/** 關閉後畫面會回到大廳，不重讀這間房。失敗時資格可能已經改變，重讀後顯示實際狀態。 */
+export function useCloseParty(partyId: string) {
+  const client = useQueryClient();
+  const refreshLists = useRefreshLists();
+  const keyed = useIntentKey();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async () => {
+      try {
+        await keyed(partyId, (key) => closeParty(partyId, key));
+      } catch (error) {
+        // 已在其他裝置或因閒置關閉，結果和這次關閉成功相同。
+        if (!(error instanceof ApiError && error.code === 'PARTY_NOT_FOUND')) throw error;
+      }
+    },
+    onError: (error) => {
+      rememberLimit(client, partyKeys.writeRetryAt(), error);
+    },
+    onSettled: (_, error) => {
+      refreshLists();
+      void client.invalidateQueries({
+        queryKey: partyKeys.detail(partyId),
+        refetchType: error ? 'active' : 'none',
+      });
     },
   });
 }

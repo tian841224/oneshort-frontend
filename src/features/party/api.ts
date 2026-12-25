@@ -29,6 +29,20 @@ export async function getParty(partyId: string, signal: AbortSignal) {
   return party;
 }
 
+/** 回應含密碼明文，只取房間編號。 */
+export async function createParty(body: Schemas['PartyCreatePartyRequest'], key: string) {
+  const { data } = await api.POST('/parties', {
+    params: { header: { 'Idempotency-Key': key } },
+    body,
+  });
+  if (!data) throw new Error('建立房間缺少回應內容');
+  return data.id;
+}
+
+export async function closeParty(partyId: string, key: string) {
+  await api.DELETE('/parties/{partyId}', { params: writeTo(partyId, key) });
+}
+
 /** 本人在這間房的待審申請。 */
 export async function getPendingApplications(partyId: string, signal: AbortSignal) {
   const { data } = await api.GET('/me/applications', {

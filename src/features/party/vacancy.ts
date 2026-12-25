@@ -13,7 +13,7 @@ export function isLimited({ job_class_ids, min_level, max_level }: Condition) {
   return job_class_ids.length > 0 || min_level !== null || max_level !== null;
 }
 
-function jobText(ids: number[], jobs: Jobs) {
+export function jobText(ids: number[], jobs: Jobs) {
   if (!ids.length) return copy.anyJob;
   if (!jobs) return copy.unknownJob;
   const names = ids.map((id) => catalogName(jobs, id));
@@ -21,7 +21,11 @@ function jobText(ids: number[], jobs: Jobs) {
   return names.length ? `${names.join('、')}或${last}` : last;
 }
 
-function levelText({ min_level: min, max_level: max }: Condition) {
+/** 沒有等級條件時為空字串。 */
+export function levelText({
+  min_level: min,
+  max_level: max,
+}: Pick<Condition, 'min_level' | 'max_level'>) {
   if (min === null) return max === null ? '' : copy.atMost(max);
   if (max === null) return copy.atLeast(min);
   return copy.range(min === max ? String(min) : `${String(min)}–${String(max)}`);

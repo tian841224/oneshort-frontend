@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../../../shared/api';
 import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
 import { type OwnCharacter, useMe, useOwnCharacters, useRequestIdentity } from '../../identity';
-import { entryCopy as copy, lobbyCopy } from '../copy';
+import { createCopy, entryCopy as copy, lobbyCopy } from '../copy';
 import {
   type Password,
   usePartyLimits,
@@ -281,6 +281,19 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
         // 使用者原本開啟的是房間頁，前往 Discord 登入後回到同一間房。
         blocked && '/parties/' + partyId,
       );
+    },
+    /** 建立房間前先確認身分，有目前角色才呼叫 open。open 失敗時說明無法開啟。 */
+    create: (open: () => Promise<void>) => {
+      setFailure(undefined);
+      request(({ account, character }) => {
+        if (character) {
+          open().catch(() => {
+            report(account.id, undefined, createCopy.unavailable);
+          });
+        } else {
+          report(account.id, undefined, ERROR_MESSAGES.IDENTITY_CURRENT_CHARACTER_REQUIRED);
+        }
+      });
     },
     /** 由後端依篩選條件挑選房間並入席。 */
     quickJoin: (filters: LobbyFilters) => {

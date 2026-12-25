@@ -50,11 +50,6 @@ export function RoomPreview({
   }, [entered]);
   const method = joinMethod(room);
   const full = method === 'full';
-  const facts = [
-    departure(room, copy.departNow),
-    full ? copy.full : joinCopy[method],
-    room.channel !== null && copy.channel(room.channel),
-  ];
   return (
     // 可以聚焦，點選文字時焦點才會留在預覽內。
     <section
@@ -90,7 +85,17 @@ export function RoomPreview({
           <h3 className="text-prominent font-bold text-title [overflow-wrap:anywhere] lg:font-normal">
             {room.title}
           </h3>
-          <p className="mt-2 text-sm">{facts.filter(Boolean).join(' · ')}</p>
+          <p className="mt-2 text-sm">
+            {departure(room, copy.departNow)} · {full ? copy.full : joinCopy[method]}
+            {room.channel !== null && (
+              <>
+                {' · '}
+                <span className="font-bold text-notice lg:font-normal">
+                  {copy.channel(room.channel)}
+                </span>
+              </>
+            )}
+          </p>
         </div>
       </div>
       {room.preview && (

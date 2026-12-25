@@ -158,6 +158,16 @@ describe('還沒進房', () => {
     expect(seats()[1]).toBe('02已保留');
   });
 
+  it('空位的備註顯示在條件下方，符合條件的說明再接在後面', async () => {
+    serveMember();
+    serveParty(
+      as({ is_visitor: true }, {}, [slot(5, { min_level: 140, note: '需要祈禱技能' }), slot(6)]),
+    );
+    await openApp(path);
+    await screen.findByRole('button', { name: '加入隊伍，第 5 席' });
+    expect(seats()[1]).toMatch(/^05開放職業不限 Lv\.140\+需要祈禱技能星野凜.*符合此空位加入隊伍$/);
+  });
+
   it('按進入房間後顯示看房中，右上改為離開房間', async () => {
     serveMember();
     const { visit } = serveParty(party(2), { characters: [hoshino] });
@@ -675,6 +685,133 @@ describe('離開', () => {
   });
 });
 
+describe('關閉房間', () => {
+  const lead = slot(1, mine(hoshino, { role: 'LEADER' }));
+
+  /** 以隊長身分開啟房間。 */
+  async function openAsLeader(overrides: Partial<Party> = {}) {
+    serveMember();
+    const served = serveParty({
+      ...as({ is_member: true, is_manager: true }, overrides),
+      slots: [lead, slot(5)],
+    });
+    const app = await openApp(path);
+    await screen.findByText('（你的角色）');
+    return { ...served, ...app };
+  }
+
+  function confirmClose() {
+    fireEvent.click(button('關閉房間'));
+    fireEvent.click(dialog('關閉房間').getByRole('button', { name: '關閉房間' }));
+  }
+
+  it('隊長確認後關閉一次，回到大廳；取消時不送出', async () => {
+    const { close, router } = await openAsLeader();
+    fireEvent.click(button('關閉房間'));
+    expect(dialog('關閉房間').getByText('確定要關閉這間房嗎？關閉後無法重新開啟。')).toBeTruthy();
+    fireEvent.click(dialog('關閉房間').getByRole('button', { name: '取消' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    confirmClose();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    expect(close.mock.calls).toEqual([[expect.stringMatching(KEY)]]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('隊長的其他角色也在隊時，離開隊伍與關閉房間都能使用', async () => {
+    serveMember();
+    serveParty({
+      ...as({ is_member: true, is_manager: true }),
+      slots: [lead, slot(5, mine(aoi))],
+    });
+    await openApp(path);
+    expect(await screen.findByRole('button', { name: '離開隊伍' })).toBeTruthy();
+    expect(button('關閉房間')).toBeTruthy();
+  });
+
+  it.each([
+    ['一般隊員', { is_member: true }, {}],
+    ['已關閉的房間', { is_member: true, is_manager: true }, { status: 'CLOSED' }],
+  ] as const)('%s不顯示關閉房間', async (_, viewer, overrides) => {
+    serveMember();
+    serveParty(as(viewer, overrides, [slot(5, mine(hoshino))]));
+    await openApp(path);
+    await screen.findByText('（你的角色）');
+    expect(screen.queryByRole('button', { name: '關閉房間' })).toBeNull();
+  });
+
+  it('連線中斷後重送沿用冪等鍵，視窗說明原因', async () => {
+    const { close, router } = await openAsLeader();
+    close.mockImplementationOnce(() => HttpResponse.error());
+    confirmClose();
+    expect((await dialog('關閉房間').findByRole('alert')).textContent).toBe(
+      '無法連線到伺服器，請確認網路後再試',
+    );
+    expect(router.state.location.pathname).toBe(path);
+    fireEvent.click(dialog('關閉房間').getByRole('button', { name: '關閉房間' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(close.mock.calls[1]).toEqual(close.mock.calls[0]);
+  });
+
+  it('確認時房間已經在別處關閉，直接回到大廳，不說明失敗', async () => {
+    const { close, state, router } = await openAsLeader();
+    close.mockImplementationOnce(() => {
+      // 關閉時仍在隊的成員，之後還能讀到已關閉的房間。
+      state.party = { ...state.party, status: 'CLOSED' };
+      return problem(404, 'PARTY_NOT_FOUND');
+    });
+    confirmClose();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/已關閉/)).toBeNull();
+  });
+
+  it('操作太頻繁時倒數，期間不能再送出', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { close } = await openAsLeader();
+    close.mockImplementationOnce(() => limited('REQUEST_RATE_LIMITED', 30));
+    confirmClose();
+    const wait = await dialog('關閉房間').findByRole<HTMLButtonElement>('button', {
+      name: '30 秒後可重試',
+    });
+    expect(wait.disabled).toBe(true);
+    fireEvent.click(dialog('關閉房間').getByRole('button', { name: '取消' }));
+    expect(button('關閉房間').disabled).toBe(true);
+    await advance(30_000);
+    expect(button('關閉房間').disabled).toBe(false);
+  });
+
+  it('送出期間收到房間關閉的事件時不重讀，回到大廳後不顯示房間已關閉', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { close, read, router } = await openAsLeader();
+    const gate = pendingResponse();
+    close.mockImplementationOnce(() => gate.promise);
+    socket();
+    await advance(100);
+    const before = read.mock.calls.length;
+    read.mockImplementation(() => problem(404, 'PARTY_NOT_FOUND'));
+    confirmClose();
+    await dialog('關閉房間').findByRole('button', { name: '處理中…' });
+    emit('party.closed', { party_id: id, revision: 2 });
+    await advance(100);
+    expect(read).toHaveBeenCalledTimes(before);
+    gate.resolve(new HttpResponse(null, { status: 204 }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    expect(screen.queryByText(/已關閉/)).toBeNull();
+  });
+});
+
 describe('讀不到房間', () => {
   it('網址不是有效的房間編號時顯示 404，不送出請求', async () => {
     const read = vi.fn(() => problem(422, 'REQUEST_VALIDATION_FAILED'));
@@ -1074,6 +1211,26 @@ describe('讀不到房間', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(passwordDialog()).toBeNull();
     fireEvent.click(button('關閉'));
+    expect(await screen.findByRole('dialog', { name: '請輸入房間密碼' })).toBeTruthy();
+  });
+
+  it('重讀身分期間已開啟建立房間，關閉後才要求密碼', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { state: identity } = serveMember();
+    serveParty(party(2, { requires_password: true }), { password: '1234' });
+    server.use(
+      http.get(base + '/catalog/raid-targets', () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    );
+    const { finish } = holdIdentity(() => HttpResponse.json(identity.me));
+    await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: '建立房間' }));
+    finish();
+    expect(await screen.findByRole('dialog', { name: '建立房間' })).toBeTruthy();
+    await advance(1000);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(dialog('建立房間').getByRole('button', { name: '取消' }));
     expect(await screen.findByRole('dialog', { name: '請輸入房間密碼' })).toBeTruthy();
   });
 

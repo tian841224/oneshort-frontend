@@ -145,15 +145,20 @@ function Vacancy({
   return (
     <>
       <span className={tagStyle + ' bg-live text-recruiting'}>{joinCopy.open}</span>
-      <span className="min-w-0 flex-1">
+      <span className={'min-w-0 flex-1 ' + (slot.note && note ? 'py-1' : '')}>
         <span
           className={
             'block leading-4.75 font-bold text-title lg:text-md lg:font-normal ' +
-            (note ? 'text-sm' : 'text-md')
+            (slot.note || note ? 'text-sm' : 'text-md')
           }
         >
           {conditionText(slot, jobs)}
         </span>
+        {slot.note && (
+          <span className="block text-xs leading-4.25 whitespace-pre-line [overflow-wrap:anywhere]">
+            {slot.note}
+          </span>
+        )}
         {note && <span className="block text-xs leading-4.25">{note}</span>}
       </span>
       {action}

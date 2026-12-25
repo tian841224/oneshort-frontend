@@ -1,9 +1,6 @@
-import { ChevronDown } from 'lucide-react';
-import { type ReactNode, useId } from 'react';
+import { useId } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { components } from '../../../contract/openapi.gen';
-import { errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
-import { commonCopy } from '../../../shared/i18n/common-copy';
 import { Button } from '../../../shared/ui/button';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
 import { control as inputStyle, Field, FieldError, hint } from '../../../shared/ui/field';
@@ -11,6 +8,8 @@ import { useJobClasses, useMaps, useRaidTargets } from '../../catalog';
 import { useMe } from '../../identity';
 import { filterCopy as copy, lobbyCopy, partyTypes } from '../copy';
 import { hasConditions, isLevelText, isTarget, type LobbyFilters, lobbyFilters } from '../rules';
+import { CatalogError } from './catalog-error';
+import { Select, selectStyle } from './select';
 
 type PartyType = components['schemas']['PartyType'];
 
@@ -53,7 +52,6 @@ export function FilterDialog({
   const id = useId();
   const me = useMe();
   const jobs = useJobClasses();
-  const jobSeconds = useRetrySeconds(retryDeadline(jobs.error, jobs.errorUpdatedAt));
   const character = hasConditions(filters) ? undefined : me.data?.character;
   const { control, register, handleSubmit, getValues, setValue, formState } = useForm<Fields>({
     mode: 'onChange',
@@ -188,20 +186,7 @@ export function FilterDialog({
           </Field>
           {errors.level && <FieldError id={id + '-level'}>{errors.level.message}</FieldError>}
         </div>
-        {jobs.isError && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p role="alert" className="text-sm text-danger">
-              {errorMessage(jobs.error)}
-            </p>
-            <Button
-              variant="secondary"
-              disabled={jobs.isFetching || jobSeconds > 0}
-              onClick={() => void jobs.refetch()}
-            >
-              {jobSeconds ? commonCopy.retryIn(jobSeconds) : lobbyCopy.reload}
-            </Button>
-          </div>
-        )}
+        <CatalogError query={jobs} />
         <div>
           <label className={checkStyle}>
             <input type="checkbox" className="size-4.5 accent-primary" {...register('now')} />
@@ -221,18 +206,4 @@ export function FilterDialog({
   );
 }
 
-const selectStyle = inputStyle + ' appearance-none pr-9 disabled:text-muted';
 const checkStyle = 'flex min-h-11 items-center gap-2.25 text-sm';
-
-function Select({ children }: { children: ReactNode }) {
-  return (
-    <div className="relative">
-      {children}
-      <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted"
-        aria-hidden="true"
-        size={16}
-      />
-    </div>
-  );
-}

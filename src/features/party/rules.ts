@@ -3,6 +3,8 @@ import type { components } from '../../contract/openapi.gen';
 
 const MAX_TARGET_LENGTH = 64;
 const MAX_PASSWORD_LENGTH = 20;
+const MAX_TITLE_LENGTH = 64;
+const MAX_NOTE_LENGTH = 500;
 
 function isLevel(level: number) {
   return Number.isInteger(level) && level >= 1 && level <= 200;
@@ -16,6 +18,31 @@ export function isLevelText(text: string) {
 /** 字數依後端規則以 Unicode 碼位計算，前後空白不計。只有空白代表不篩選，也算有效。 */
 export function isTarget(target: string) {
   return Array.from(target.trim()).length <= MAX_TARGET_LENGTH && !target.includes('\0');
+}
+
+/** 房間名稱必填，字數以 Unicode 碼位計算，前後空白不計。 */
+export function isTitle(title: string) {
+  const { length } = Array.from(title.trim());
+  return length > 0 && length <= MAX_TITLE_LENGTH;
+}
+
+export function isChannel(channel: string) {
+  return /^\d{1,4}$/.test(channel);
+}
+
+/** 招募備註與空位備註的字數以 Unicode 碼位計算，前後空白也算。 */
+export function isNote(note: string) {
+  return Array.from(note).length <= MAX_NOTE_LENGTH;
+}
+
+/** 等級下限不可大於上限，null 表示不限。 */
+export function isLevelRange(min: number | null, max: number | null) {
+  return min === null || max === null || min <= max;
+}
+
+/** 預約時間必須晚於現在。 */
+export function isUpcoming(iso: string, now = Date.now()) {
+  return Date.parse(iso) > now;
 }
 
 type Slot = components['schemas']['PartySlotResponse'];

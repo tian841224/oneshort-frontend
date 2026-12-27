@@ -32,7 +32,7 @@ doc_type: flow
 
 ## Failure modes
 
-- 私訊與線上成員路由尚未開放（契約標 `x-oneshort-mounted: false`）→ F3 先顯示 `messaging` 匯出的入口插槽，F5.2 後端開放後才接上。
+- 私訊與線上成員路由尚未開放（契約標 `x-oneshort-mounted: false`）→ 開放前不顯示私訊入口，於 F5.2 加入。
 
 ## Unverified
 

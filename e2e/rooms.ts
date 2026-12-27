@@ -38,6 +38,18 @@ export async function openRoom(
   return id;
 }
 
+/** 隊長踢出第 2 席的隊員。 */
+export async function kickSecond({ request }: { request: APIRequestContext }, id: string) {
+  const { slots } = (await (
+    await request.get(api + '/parties/' + id)
+  ).json()) as components['schemas']['PartyDetailResponse'];
+  const kicked = await request.delete(
+    `${api}/parties/${id}/members/${slots[1]?.member?.member_id ?? ''}`,
+    { headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() } },
+  );
+  expect(kicked.ok(), await kicked.text()).toBe(true);
+}
+
 export async function closeRoom(request: APIRequestContext, id: string) {
   await request.delete(api + '/parties/' + id, {
     headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },

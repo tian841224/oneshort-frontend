@@ -49,6 +49,8 @@ export const partyKeys = {
   all: () => ['party'] as const,
   lists: () => ['party', 'list'] as const,
   list: (filters: LobbyFilters) => [...partyKeys.lists(), filters] as const,
+  /** 帳號在隊的房間。 */
+  joined: () => ['party', 'joined'] as const,
   detail: (partyId: string) => ['party', 'detail', partyId] as const,
   /** 這間房的所有申請，包含本人送出的與 queue。 */
   applications: (partyId: string) => ['party', 'applications', partyId] as const,
@@ -86,7 +88,7 @@ function accountOf(me: ReturnType<typeof useMe>['data']) {
  * 讀取內容因人而異的資料。重試或等待回應期間可能換人，這時的結果屬於別人，
  * 不論成功或失敗都丟棄，不記到原本的帳號。
  */
-function useReadAs() {
+export function useReadAs() {
   const client = useQueryClient();
   const readMe = useReadMeState();
   return async <T>(account: string | null | undefined, read: () => Promise<T>) => {
@@ -198,10 +200,12 @@ export function useApplicationQueue(partyId: string, account: string | undefined
   });
 }
 
+/** 重讀大廳的列表與帳號在隊的房間。 */
 export function useRefreshLists() {
   const client = useQueryClient();
   return () => {
     void client.invalidateQueries({ queryKey: partyKeys.lists() });
+    void client.invalidateQueries({ queryKey: partyKeys.joined() });
   };
 }
 

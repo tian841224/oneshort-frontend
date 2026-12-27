@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { errorMessage, onSessionEvent } from '../../../shared/api';
 import { sendChat } from '../../../shared/realtime';
 import { chatCopy } from '../copy';
-import { lastLobbyMessage, LOBBY, rereadLobby, updateLobby } from '../queries';
+import { type Channel, lastMessage, rereadChat, updateChat } from '../queries';
 import { addMessage, type ChatMessage } from '../rules';
 
 type Sender = ChatMessage['sender'];
@@ -21,10 +21,11 @@ export interface Pending {
 }
 
 /**
- * 送出大廳訊息，並保留還沒有結果的訊息。
+ * 送出聊天室的訊息，並保留還沒有結果的訊息。
  * 無法送出時以 onReturn 交回文字與原因。身分或目前角色改變時也會交回，避免以另一個身分送出。
  */
 export function useOutbox(
+  channel: Channel,
   sender: Sender | null | undefined,
   onReturn: (body: string, reason: string) => void,
 ) {
@@ -41,7 +42,7 @@ export function useOutbox(
 
   function deliver(message: Pending) {
     const { id, body } = message;
-    const cancel = sendChat({ room: LOBBY, client_msg_id: id, body }, (error, ack) => {
+    const cancel = sendChat({ room: channel.room, client_msg_id: id, body }, (error, ack) => {
       if (error?.retryAfterSeconds) {
         const ms = error.retryAfterSeconds * 1000;
         setLockedUntil(Date.now() + ms);
@@ -57,8 +58,12 @@ export function useOutbox(
         return;
       }
       remove(id);
-      if (ack) updateLobby(client, addMessage, { ...ack, body, sender: message.sender });
-      else if (error?.code === 'MESSAGING_CHAT_CLIENT_ID_CONFLICT') void rereadLobby(client);
+      if (ack) updateChat(client, channel, addMessage, { ...ack, body, sender: message.sender });
+      else if (error?.code === 'MESSAGING_CHAT_CLIENT_ID_CONFLICT')
+        void rereadChat(client, channel);
+      // 帳號看得到這支隊伍的聊天，但目前角色不在隊時不能發言。
+      else if (channel.party && error?.code === 'ACCESS_FORBIDDEN')
+        onReturn(body, chatCopy.outsider);
       else if (error) onReturn(body, errorMessage(error));
     });
     active.set(id, cancel);
@@ -90,7 +95,8 @@ export function useOutbox(
     lockedUntil,
     send(body: string, from: Sender) {
       const id = crypto.randomUUID();
-      const message = { id, body, sender: from, after: lastLobbyMessage(client), limited: false };
+      const after = lastMessage(client, channel);
+      const message = { id, body, sender: from, after, limited: false };
       setPending((list) => [...list, message]);
       deliver(message);
     },

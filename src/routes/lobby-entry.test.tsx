@@ -25,7 +25,7 @@ import {
 } from '../features/party/fixtures';
 import { advance, button, dialog, openApp, setWidth } from '../mocks/app';
 import { FakeSocket } from '../mocks/fake-socket';
-import { server } from '../mocks/server';
+import { publicRooms, server } from '../mocks/server';
 import { notifySessionChanged } from '../shared/api';
 
 const title = '菇菇練等，歡迎新手';
@@ -56,9 +56,7 @@ type Room = ReturnType<typeof room>;
 /** 大廳只列出這一間房，與 party(2) 是同一間。 */
 function serveRoom(overrides: Partial<Room> = {}, vacancies = [vacancy(5), vacancy(6)]) {
   const state = { rooms: [room(2, title, { type: 'TRAINING', ...overrides }, vacancies)] };
-  server.use(
-    http.get(base + '/parties', () => HttpResponse.json({ items: state.rooms, next_cursor: null })),
-  );
+  server.use(publicRooms(() => HttpResponse.json({ items: state.rooms, next_cursor: null })));
   return state;
 }
 

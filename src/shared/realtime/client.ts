@@ -50,6 +50,17 @@ interface Outgoing {
   timer?: number;
 }
 
+type Revoked = components['schemas']['RealtimeSubscriptionRevoked'];
+
+/** 撤銷的範圍是否包含這個房間。 */
+export function isRevoked({ room, rooms, room_prefixes }: Revoked, name: string) {
+  return (
+    room === name ||
+    (rooms?.includes(name) ?? false) ||
+    (room_prefixes?.some((prefix) => name.startsWith(prefix)) ?? false)
+  );
+}
+
 export function createRealtimeClient({
   url,
   createSocket,
@@ -225,15 +236,9 @@ export function createRealtimeClient({
     for (const listener of joinedListeners) listener(subscription.room);
   }
 
-  function revoke(data: components['schemas']['RealtimeSubscriptionRevoked']) {
+  function revoke(data: Revoked) {
     for (const room of rooms.keys()) {
-      if (
-        data.room === room ||
-        data.rooms?.includes(room) ||
-        data.room_prefixes?.some((prefix) => room.startsWith(prefix))
-      ) {
-        rooms.delete(room);
-      }
+      if (isRevoked(data, room)) rooms.delete(room);
     }
   }
 

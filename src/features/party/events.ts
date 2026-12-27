@@ -14,7 +14,7 @@ function refetchType() {
 }
 
 /** 回傳有變動時呼叫的函式。連續變動時合併重讀，最多每 2 秒一次。 */
-function useThrottledReread(queryKey: QueryKey) {
+export function useThrottledReread(queryKey: QueryKey) {
   const client = useQueryClient();
   const changed = useRef(false);
   const timer = useRef<number>(undefined);

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { base, guest, pendingResponse, problem } from '../features/identity/fixtures';
 import { jobs, room, vacancy } from '../features/party/fixtures';
 import { FakeSocket } from '../mocks/fake-socket';
-import { server } from '../mocks/server';
+import { publicRooms, server } from '../mocks/server';
 import { routeTree } from '../routeTree.gen';
 import { createQueryClient } from '../shared/api';
 
@@ -64,7 +64,7 @@ function setWidth(width: number) {
 function serve(respond: (query: URLSearchParams) => Room[] | Response) {
   const reads: string[] = [];
   server.use(
-    http.get(base + '/parties', ({ request }) => {
+    publicRooms(({ request }) => {
       const query = new URL(request.url).searchParams;
       query.delete('limit');
       reads.push(decodeURIComponent(query.toString()));
@@ -275,7 +275,7 @@ describe('房間列表', () => {
     let failing = true;
     const cursors: (string | null)[] = [];
     server.use(
-      http.get(base + '/parties', ({ request }) => {
+      publicRooms(({ request }) => {
         const cursor = new URL(request.url).searchParams.get('cursor');
         cursors.push(cursor);
         if (!cursor) return HttpResponse.json({ items: [zakum], next_cursor: 'a+b=/' });
@@ -298,7 +298,7 @@ describe('房間列表', () => {
     const gate = pendingResponse();
     const cursors: (string | null)[] = [];
     server.use(
-      http.get(base + '/parties', ({ request }) => {
+      publicRooms(({ request }) => {
         const cursor = new URL(request.url).searchParams.get('cursor');
         cursors.push(cursor);
         if (!cursor) {
@@ -331,7 +331,7 @@ describe('房間列表', () => {
   it('下一頁讀取失敗後，列表重讀也失敗時改為說明列表的失敗', async () => {
     let status = 200;
     server.use(
-      http.get(base + '/parties', ({ request }) => {
+      publicRooms(({ request }) => {
         if (new URL(request.url).searchParams.has('cursor') || status !== 200) {
           return problem(400, 'REQUEST_VALIDATION_FAILED');
         }
@@ -415,7 +415,7 @@ describe('即時更新', () => {
     const aborted = vi.fn();
     let slow = false;
     server.use(
-      http.get(base + '/parties', async ({ request }) => {
+      publicRooms(async ({ request }) => {
         if (slow) {
           request.signal.addEventListener('abort', aborted);
           await new Promise<void>((resolve) => pending.push(resolve));

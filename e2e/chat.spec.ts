@@ -1,7 +1,7 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
-import { closeRooms, openRoom } from './rooms';
+import { closeRooms, kickSecond, openRoom } from './rooms';
 
 // trace 會記錄 Cookie 與 Set-Cookie。
 test.use({ trace: 'off' });
@@ -10,9 +10,15 @@ test.afterEach(closeRooms);
 
 /** 手機要先切到「聊天」，桌機固定顯示在右側。 */
 async function showChat(page: Page) {
-  const entry = page.getByRole('button', { name: '聊天', exact: true });
-  if (await entry.isVisible()) await entry.click();
+  // 依寬度判斷，不看按鈕是否已出現。剛載入時畫面可能還沒畫出來。
+  if ((page.viewportSize()?.width ?? 0) < 1024) await chatTab(page).click();
 }
+
+/** 有未讀訊息時，名稱前面會加上則數。 */
+const chatTab = (page: Page) =>
+  page
+    .getByRole('navigation', { name: '主要導覽' })
+    .getByRole('button', { name: /^(\d+ 則未讀)? ?聊天$/ });
 
 async function openChat(page: Page) {
   await signIn(page.context());
@@ -31,18 +37,22 @@ async function openOther(browser: Browser, page: Page) {
   return otherPage;
 }
 
-const log = (page: Page) => page.getByRole('log', { name: '大廳聊天訊息' });
-const input = (page: Page) => page.getByRole('textbox', { name: '傳訊息到大廳' });
-const row = (page: Page, text: string) => log(page).getByRole('listitem').filter({ hasText: text });
+const log = (page: Page, place = '大廳') => page.getByRole('log', { name: place + '聊天訊息' });
+const input = (page: Page, place = '大廳') =>
+  page.getByRole('textbox', { name: '傳訊息到' + place });
+const row = (page: Page, text: string, place = '大廳') =>
+  log(page, place).getByRole('listitem').filter({ hasText: text });
+/** 切換聊天室的清單。 */
+const rooms = (page: Page) => page.getByRole('list', { name: '聊天室' });
 
 /** 每個案例與裝置共用同一個大廳，內容不能重複。 */
 function unique(text: string) {
   return text + ' ' + crypto.randomUUID().slice(0, 8);
 }
 
-async function send(page: Page, text: string) {
-  await input(page).fill(text);
-  await input(page).press('Enter');
+async function send(page: Page, text: string, place = '大廳') {
+  await input(page, place).fill(text);
+  await input(page, place).press('Enter');
 }
 
 test('@realtime 兩個瀏覽器互收大廳訊息，太頻繁時鎖定並自動重送', async ({ page, browser }) => {
@@ -149,4 +159,93 @@ test('@realtime 沒有登入時看得到大廳訊息，送出時要先登入，�
   await expect(input(page)).toHaveValue('晚點見');
   await verifyPage(page);
   await checkPolicy(page);
+});
+
+test('@realtime 隊員在各自的頁面互收隊伍訊息，沒在看時顯示未讀，被踢與關房後移除', async ({
+  page,
+  browser,
+  isMobile,
+}) => {
+  test.slow();
+  const title = unique('炎魔兩場');
+  await openChat(page);
+  const other = await openOther(browser, page);
+  await expect(rooms(page)).toHaveCount(0);
+  const id = await openRoom(page, '殘暴炎魔', {
+    title,
+    slots: [{}, { is_open: true }, { is_open: true }],
+  });
+  // 房間不是在這個畫面建立的，重新整理後才會出現。
+  await visit(page, '/');
+  if (isMobile) await expect(rooms(page)).toHaveCount(0);
+  else await expect(rooms(page).getByRole('button')).toHaveText(['大廳聊天', title]);
+
+  // 看房時看不到隊伍聊天，入隊後自動切換。
+  await visit(other, '/parties/' + id);
+  const join = other.getByRole('button', { name: '加入隊伍，第 2 席' });
+  await expect(join).toBeVisible();
+  await expect(rooms(other)).toHaveCount(0);
+  await join.click();
+  await expect(other.getByText('已入隊')).toBeVisible();
+  await showChat(other);
+  await expect(input(other, '隊伍')).toBeVisible();
+  await expect(other.getByRole('button', { name: '送出', exact: true })).toBeEnabled();
+  const [hello, reply] = [unique('我到入口了'), unique('馬上到')];
+  await send(other, hello, '隊伍');
+  await expect(row(other, hello, '隊伍').getByRole('time')).toBeVisible();
+
+  // 隊長在大廳，還沒開啟隊伍聊天。
+  if (isMobile) await expect(chatTab(page)).toHaveAccessibleName(/^1 則未讀/);
+  await showChat(page);
+  const entry = rooms(page).getByRole('button', { name: title });
+  await expect(entry).toHaveAccessibleName(/1 則未讀$/);
+  await expect(row(page, hello)).toHaveCount(0);
+  await verifyPage(page);
+  await entry.click();
+  await expect(row(page, hello, '隊伍')).toBeInViewport();
+  await expect(row(page, hello, '隊伍')).not.toContainText('Lv.');
+  await expect(page.getByText('則未讀')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '送出', exact: true })).toBeEnabled();
+  await send(page, reply, '隊伍');
+  await expect(row(other, reply, '隊伍')).toBeVisible();
+  await verifyPage(page);
+  await verifyPage(other);
+
+  // 重新整理後從後端讀回隊伍的紀錄，不算未讀。
+  await visit(page, '/parties/' + id);
+  await showChat(page);
+  await expect(row(page, reply, '隊伍')).toBeVisible();
+  await expect(row(page, hello, '隊伍')).toHaveCount(1);
+  await expect(page.getByText('則未讀')).toHaveCount(0);
+
+  // 切換聊天室與切換招募後，草稿與捲動位置都不變。
+  await send(page, '長訊息'.repeat(500), '隊伍');
+  await expect(row(page, '長訊息長訊息', '隊伍').getByRole('time')).toBeVisible();
+  const position = () => log(page, '隊伍').evaluate((element) => element.scrollTop);
+  await log(page, '隊伍').evaluate((element) => {
+    element.scrollTop = 40;
+  });
+  await input(page, '隊伍').fill('等等集合');
+  await rooms(page).getByRole('button', { name: '大廳' }).click();
+  await expect(log(page, '隊伍')).toBeHidden();
+  await rooms(page).getByRole('button', { name: title }).click();
+  await expect(input(page, '隊伍')).toHaveValue('等等集合');
+  expect(await position()).toBe(40);
+  if (isMobile) await page.getByRole('button', { name: '房間', exact: true }).click();
+  await page.getByRole('button', { name: /第 3 席.*按下後關閉招募/ }).click();
+  await expect(page.getByRole('button', { name: /第 3 席已關閉/ })).toBeVisible();
+  await showChat(page);
+  await expect(input(page, '隊伍')).toHaveValue('等等集合');
+  expect(await position()).toBe(40);
+
+  await kickSecond(page, id);
+  await expect(rooms(other)).toHaveCount(0, { timeout: 10_000 });
+  await expect(log(other, '隊伍')).toHaveCount(0);
+  await expect(input(other)).toBeVisible();
+  await closeRooms();
+  await expect(rooms(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect(input(page)).toBeVisible();
+  await checkPolicy(page);
+  await checkPolicy(other);
+  await other.context().close();
 });

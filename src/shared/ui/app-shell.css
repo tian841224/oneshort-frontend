@@ -72,7 +72,7 @@
   min-height: calc(var(--tab-height) + var(--safe-bottom));
   border-top: 1px solid var(--divider);
 }
-.workspace > nav button {
+.workspace > nav > button {
   flex: 1;
   min-height: 44px;
   display: flex;
@@ -85,7 +85,7 @@
   font-weight: 700;
   outline-offset: -4px;
 }
-.workspace > nav button:enabled {
+.workspace > nav > button:enabled {
   color: var(--accent);
 }
 @media (width < 1024px) {
@@ -102,7 +102,7 @@
     position: relative;
     background: var(--canvas);
   }
-  .workspace > nav button:not([aria-current]):enabled {
+  .workspace > nav > button:not([aria-current]):enabled {
     color: var(--body);
   }
 }
@@ -142,7 +142,7 @@
     background: var(--nav);
     overflow: auto;
   }
-  .workspace > nav button {
+  .workspace > nav > button {
     flex: none;
     flex-direction: row;
     justify-content: flex-start;
@@ -150,11 +150,11 @@
     padding-inline: 16px;
     font-size: var(--text-base);
   }
-  .workspace > nav button:first-child {
+  .workspace > nav > button:first-child {
     background: var(--selected);
     border-radius: var(--radius-lg);
   }
-  .workspace > nav button:last-child {
+  .workspace > nav > button:last-of-type {
     display: none;
   }
 }

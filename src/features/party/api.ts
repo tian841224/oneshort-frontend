@@ -20,6 +20,16 @@ export async function getParties(
   return data;
 }
 
+/** 帳號在隊的房間。後端會一併列出 72 小時內關閉的，因此排除。同時在隊的房間很少，只讀第一頁。 */
+export async function getJoinedParties(signal: AbortSignal) {
+  const { data } = await api.GET('/parties', {
+    signal,
+    params: { query: { mine: true, limit: PAGE_SIZE } },
+  });
+  if (!data) throw new Error('在隊的房間缺少回應內容');
+  return data.items.filter(({ status }) => status !== 'CLOSED');
+}
+
 export async function getParty(partyId: string, signal: AbortSignal) {
   const { data } = await api.GET('/parties/{partyId}', { signal, params: { path: { partyId } } });
   if (!data) throw new Error('房間詳情缺少回應內容');

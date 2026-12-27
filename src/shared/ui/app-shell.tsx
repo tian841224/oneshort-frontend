@@ -98,6 +98,15 @@ export function SidePanel({ onClose, children }: { onClose: () => void; children
   return panel?.slot && createPortal(children, panel.slot);
 }
 
+export interface PanelProps {
+  /** 右側欄目前看得見。 */
+  visible: boolean;
+  /** 桌機左側選單的下方。 */
+  nav: HTMLElement | null;
+  /** 手機「聊天」分頁的圖示右上角。 */
+  tab: HTMLElement | null;
+}
+
 export function AppShell({
   children,
   panel,
@@ -106,7 +115,8 @@ export function AppShell({
   onHome,
 }: {
   children: ReactNode;
-  panel: ReactNode;
+  /** 右側欄原本的內容，手機在「聊天」顯示。一直保持掛載，切換頁面或旋轉螢幕時狀態不會遺失。 */
+  panel: (props: PanelProps) => ReactNode;
   account?: ReactNode;
   status?: ReactNode;
   /** 主畫面已經顯示時再按「房間」。 */
@@ -115,10 +125,9 @@ export function AppShell({
   const [chatSelected, setChatSelected] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [cover, setCover] = useState<PanelCover | null>(null);
+  const [nav, setNav] = useState<HTMLElement | null>(null);
+  const [tab, setTab] = useState<HTMLElement | null>(null);
   const isDesktop = useIsDesktop();
-  /** 手機開啟聊天後才載入，之後保持掛載，切換頁面或旋轉螢幕時不會遺失輸入中的文字。 */
-  const [panelNeeded, setPanelNeeded] = useState(isDesktop);
-  if (isDesktop && !panelNeeded) setPanelNeeded(true);
   const showChat = !isDesktop && chatSelected;
   const covered = cover !== null && !showChat;
   const mainCovered = covered && !isDesktop;
@@ -152,16 +161,19 @@ export function AppShell({
               aria-current={label === (showChat ? '聊天' : '房間') ? 'page' : undefined}
               onClick={() => {
                 setChatSelected(label === '聊天');
-                if (label === '聊天') setPanelNeeded(true);
                 if (label !== '房間') return;
                 if (cover && !isDesktop) cover.close();
                 else if (!showChat) onHome?.();
               }}
             >
-              <Icon size={20} aria-hidden="true" />
+              <span className="relative">
+                <Icon size={20} aria-hidden="true" />
+                {label === '聊天' && <span ref={setTab} className="absolute -top-2 left-3" />}
+              </span>
               {label}
             </button>
           ))}
+          <div ref={setNav} />
         </nav>
         <PanelContext value={panelContext}>
           <main tabIndex={0} inert={mainCovered} data-scroll-restoration-id="main">
@@ -170,7 +182,7 @@ export function AppShell({
         </PanelContext>
         <aside aria-label="社群" tabIndex={0}>
           <div hidden={covered} className="h-full">
-            {panelNeeded && panel}
+            {panel({ visible: isDesktop ? !covered : showChat, nav, tab })}
           </div>
           <div ref={setSlot} hidden={!covered} className="grid min-h-full grid-cols-1" />
         </aside>

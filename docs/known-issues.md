@@ -21,7 +21,7 @@
 ## 切換角色沒收到結果，或在其他分頁切換過角色，聊天可能以另一個自己的角色發言
 
 - 等級：Medium
-- 位置：`src/features/messaging/components/lobby-chat.tsx` 的 `LobbyChat`
+- 位置：`src/features/messaging/components/conversation.tsx` 的 `Conversation`
 - 觸發情境：會員按下切換角色，後端已經切換，但回應遺失，重讀 `/me` 完成前就送出訊息。或在其他分頁切換角色後，回到原本的分頁送出訊息。
 - 影響：後端以收到訊息當下的目前角色發言，訊息會以另一個自己的角色公開。畫面收到即時事件後才改成實際發言的角色。後端將在 `chat.send` 核對發言角色，同步契約後由前端附上畫面顯示的角色，不一致時拒絕並把文字放回輸入框。
 - 發現日期：2026-12-27

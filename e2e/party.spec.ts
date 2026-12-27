@@ -9,7 +9,7 @@ import type { components } from '../src/contract/openapi.gen';
 import { localConnection } from '../scripts/local-https';
 import { signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
-import { closeRoom, closeRooms, currentCharacter, opened, openRoom } from './rooms';
+import { closeRoom, closeRooms, currentCharacter, kickSecond, opened, openRoom } from './rooms';
 
 type Schemas = components['schemas'];
 
@@ -43,18 +43,6 @@ async function review(id: string, action: Schemas['PartyReviewAction']) {
     data: { action } satisfies Schemas['PartyReviewRequest'],
   });
   expect(reviewed.ok(), await reviewed.text()).toBe(true);
-}
-
-/** 隊長踢出第 2 席的隊員。 */
-async function kickSecond(id: string) {
-  const { slots } = (await (
-    await leader.request.get(api + '/parties/' + id)
-  ).json()) as Schemas['PartyDetailResponse'];
-  const kicked = await leader.request.delete(
-    `${api}/parties/${id}/members/${slots[1]?.member?.member_id ?? ''}`,
-    { headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() } },
-  );
-  expect(kicked.ok(), await kicked.text()).toBe(true);
 }
 
 /** 讓目前的會員直接加入第 2 席。 */
@@ -306,7 +294,7 @@ test('@party @realtime 密碼房輸入正確的密碼後才能進入，被踢出
 
   await page.getByRole('button', { name: '加入隊伍，第 2 席' }).click();
   await expect(page.getByText('已入隊')).toBeVisible();
-  await kickSecond(id);
+  await kickSecond(leader, id);
   await expect(page.getByText('你已被移出這支隊伍。')).toBeVisible({ timeout: 10_000 });
   await expect(page).toHaveURL(filters);
   await expect(dialog).toHaveCount(0);
@@ -369,7 +357,7 @@ test('@party 設定空位與分身後建立房間，關閉後回到大廳', asyn
 
   await expect(inRoom(page)).toBeVisible();
   opened.push([context.request, new URL(page.url()).pathname.split('/').at(-1) ?? '']);
-  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name: title })).toBeVisible();
   await expect(page.getByText('12 頻')).toBeVisible();
   await expect(page.getByText('需密碼')).toBeVisible();
   const members = page.getByRole('list', { name: '隊伍成員' }).getByRole('listitem');
@@ -469,7 +457,7 @@ test('@party @realtime 申請後可以取消，被婉拒、接受與踢出時都
   await expect(page.getByRole('alert')).toHaveCount(0);
   await review(id, 'accept');
   await expect(page.getByText('已入隊')).toBeVisible({ timeout: 10_000 });
-  await kickSecond(id);
+  await kickSecond(leader, id);
   await expect(page.getByRole('alert')).toHaveText('星野凜已被踢出這支隊伍。', { timeout: 10_000 });
   await expect(page.getByRole('heading', { name: '隊伍詳情' })).toBeVisible();
   await checkPolicy(page);
@@ -644,7 +632,9 @@ test('@party @realtime 房主把審核改成密碼，待審申請隨之取消', 
   await verifyPage(page);
   await dialog.getByRole('button', { name: '儲存' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: '缺一主教，要密碼' })).toBeVisible();
+  await expect(
+    page.getByRole('main').getByRole('heading', { name: '缺一主教，要密碼' }),
+  ).toBeVisible();
   await expect(page.getByText('需密碼')).toBeVisible();
   await expect(page.getByRole('button', { name: /待審申請/ })).toHaveCount(0);
 

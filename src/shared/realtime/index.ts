@@ -1,3 +1,4 @@
+export { isRevoked } from './client';
 export {
   sendChat,
   useRealtimeConnection,

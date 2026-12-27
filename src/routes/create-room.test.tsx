@@ -15,7 +15,7 @@ import {
 } from '../features/identity/fixtures';
 import { maps, party, raidTargets, room, serveParty } from '../features/party/fixtures';
 import { advance, button, dialog, openApp } from '../mocks/app';
-import { server } from '../mocks/server';
+import { publicRooms, server } from '../mocks/server';
 import { notifySessionChanged } from '../shared/api';
 
 type CreateParty = components['schemas']['PartyCreatePartyRequest'];
@@ -39,7 +39,7 @@ beforeEach(() => {
       HttpResponse.json({ items: raidTargets, next_cursor: null }),
     ),
     http.get(base + '/catalog/maps', () => HttpResponse.json({ items: maps, next_cursor: null })),
-    http.get(base + '/parties', () => HttpResponse.json({ items: [], next_cursor: null })),
+    publicRooms(() => HttpResponse.json({ items: [], next_cursor: null })),
     http.post(base + '/parties', async ({ request }) =>
       create((await request.json()) as CreateParty, request.headers.get('Idempotency-Key')),
     ),
@@ -139,9 +139,7 @@ async function submit() {
 describe('大廳的按鈕', () => {
   it('套用篩選後，快速加入、建立房間與篩選仍在原位', async () => {
     server.use(
-      http.get(base + '/parties', () =>
-        HttpResponse.json({ items: [room(3, '拉圖斯')], next_cursor: null }),
-      ),
+      publicRooms(() => HttpResponse.json({ items: [room(3, '拉圖斯')], next_cursor: null })),
     );
     await openApp('/?level=156');
     await screen.findByRole('list', { name: '篩選條件' });
@@ -799,9 +797,7 @@ describe('送出', () => {
   it('建房被限流後關閉視窗，大廳的快速加入與建立房間也停用', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     server.use(
-      http.get(base + '/parties', () =>
-        HttpResponse.json({ items: [room(3, '拉圖斯')], next_cursor: null }),
-      ),
+      publicRooms(() => HttpResponse.json({ items: [room(3, '拉圖斯')], next_cursor: null })),
     );
     create.mockImplementationOnce(() => limited('REQUEST_RATE_LIMITED', 30));
     await openSeats();

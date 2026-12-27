@@ -24,6 +24,7 @@ doc_type: module
 | 密碼與看房 | `POST /parties/{partyId}/password-checks`、`PUT`／`DELETE /parties/{partyId}/visitors/me` | 進房的 operationId 仍為 `partyEnterQuickParty`，適用範圍見 [party-join](../flows/party-join.md) |
 | 申請與成員 | `GET`／`POST /parties/{partyId}/applications`、`PATCH`／`DELETE /parties/{partyId}/applications/{applicationId}`、`POST /parties/{partyId}/members`、`DELETE /parties/{partyId}/members/me`、`DELETE /parties/{partyId}/members/{memberId}` | — |
 | 狀態與個人 | `POST /parties/{partyId}/liveness`、`GET /me/applications`、`GET /me/party-history` | — |
+| 通知 | `GET /me/notifications` | 只用來找閒置提醒。通知中心（F2.3）完成後改由 [messaging](messaging.md) 提供 |
 | 即時事件 | `parties.changed`、`party.updated`、`party.status_changed`、`party.closed`、`party.member_joined`、`party.member_left`、`party.application_created`、`party.application_cancelled`、`party.idle_warning`、`notification.created`、`subscription.revoked` | 訂閱 `parties:public`、`party:{id}` |
 
 ## Flow
@@ -34,12 +35,13 @@ doc_type: module
 - 席位上的操作：離隊、移除分身、踢出與取消申請共用 `components/member-dialog.tsx` 的確認視窗，審核使用 `components/review-dialog.tsx`。操作結果與進房共用房間頁的同一則說明，只顯示最近一次
 - 建房：同樣由 `use-party-entry.ts` 確認身分與目前角色，再開啟 `components/create-room.tsx`。視窗在開啟時才下載，避免增加首頁的 JavaScript。大廳自行載入，不使用 `React.lazy`，下載失敗時才能留在大廳說明原因並再試一次。送出內容由 `draft.ts` 的 `createRequest()` 組成
 - 編輯：`components/room-editor.tsx` 包含編輯房間、單席條件與整隊編輯三種視窗，和建房視窗一樣在開啟時才下載，下載失敗時留在房間頁說明。下載期間不停用按鈕，否則瀏覽器會移走焦點，視窗關閉後無法回到原本的按鈕。期間改按其他操作時，下載完成後不再開啟。欄位、席位列表與條件視窗和建房共用 `basics-fields.tsx`、`seat-row.tsx`、`condition-dialog.tsx`。送出內容由 `draft.ts` 的 `updateRequest()`、`conditionRequest()` 與 `replaceRequest()` 組成
+- 閒置確認：`components/idle-prompt.tsx` 掛在根版面，不論在哪個頁面都能跳出。`idle.ts` 從個人通知取出每間房最新的提醒，`useIdleWarnings()` 再讀取房間，只留下仍因閒置而隱藏的。視窗開著時訂閱 `party:{id}`，與房間頁共用 `usePartyChanges()` 判斷要不要重讀
 - 快速加入：同樣由 `use-party-entry.ts` 提供，與進房共用送出中狀態與失敗原因（快速加入的失敗不屬於任何房間）。由後端挑選房間，因此不論成敗都讓 `['party', ...]` 全部失效，進入房間頁時重讀詳情
 
 ## Shared state
 
 - 大廳的篩選條件放在 `/` 的搜尋參數，欄位名稱與契約相同，由 `rules.ts` 的 `lobbySearch` 驗證。手機開啟中的預覽以瀏覽紀錄的 `partyPreview` 記錄房間 ID，不放網址。從大廳進入房間時以 `lobby` 記錄篩選條件，「回到大廳」有這個值就用瀏覽器返回。看不到房間而退回大廳時，以 `partyBlocked` 記錄房間 ID 與原因：`closed`、`removed`（本人被踢出或移出）與 `private`（需要密碼，但使用者沒有登入，也不是剛直接開啟網址）由大廳顯示通知，`locked`（還沒驗證）與 `expired`（曾經看得到）由大廳等身分讀完後接著要求輸入密碼。大廳掛載後就取出並從瀏覽紀錄清除，後續由 `useBlockedRoom()` 處理，每次退回只處理一次，並等使用者在大廳的操作結束。從登入頁或 Discord 返回時以 `fromLogin` 記錄，房間頁同樣取出後清除，據此判斷不是剛直接開啟網址。退回大廳後的失敗原因不記在房間上，游標移到房間卡時仍保留。
-- 查詢鍵 `['party', 'list', filters]`、`['party', 'detail', partyId, accountId]`、`['party', 'applications', partyId, accountId]`（本人送出的）、`['party', 'applications', partyId, 'queue', accountId]`（管理者要審核的）、`['party', 'mine', params]`。詳情含本人的資格，依帳號分開保存：未登入時 `accountId` 為 `null`；身分未知（`/me` 讀取中或失敗）時為 `'unknown'`，沒有畫面使用後立即丟棄（`gcTime: 0`），身分確認後不沿用。詳情與兩種待審申請在送出讀取前與收到回應後，都先等到身分變動的通知都已送達，且 `/me` 沒有進行中的重讀（含暫停或被新的重讀取代），再確認目前身分仍是 `accountId`。帳號不同，或等待後又收到新的換人通知，就丟棄結果，錯誤回應也一樣，因此離開畫面後才完成的重讀也不會存到別人的鍵。已知限制：契約沒有標明回應屬於哪個帳號，分頁沒收到換人通知，而且在 `/me` 讀完後才換人或 `/me` 重讀失敗時，無法辨識換人，後端仍依實際登入的帳號授權。讓詳情失效時省略 `accountId`；`guild` 生成配對後讓 `['party', ...]` 失效。
+- 查詢鍵 `['party', 'list', filters]`、`['party', 'detail', partyId, accountId]`、`['party', 'applications', partyId, accountId]`（本人送出的）、`['party', 'applications', partyId, 'queue', accountId]`（管理者要審核的）、`['party', 'idle-warnings', accountId]`（閒置提醒）、`['party', 'mine', params]`。詳情含本人的資格，依帳號分開保存：未登入時 `accountId` 為 `null`；身分未知（`/me` 讀取中或失敗）時為 `'unknown'`，沒有畫面使用後立即丟棄（`gcTime: 0`），身分確認後不沿用。詳情、閒置提醒與兩種待審申請在送出讀取前與收到回應後，都先等到身分變動的通知都已送達，且 `/me` 沒有進行中的重讀（含暫停或被新的重讀取代），再確認目前身分仍是 `accountId`。帳號不同，或等待後又收到新的換人通知，就丟棄結果，錯誤回應也一樣，因此離開畫面後才完成的重讀也不會存到別人的鍵。已知限制：契約沒有標明回應屬於哪個帳號，分頁沒收到換人通知，而且在 `/me` 讀完後才換人或 `/me` 重讀失敗時，無法辨識換人，後端仍依實際登入的帳號授權。讓詳情失效時省略 `accountId`；`guild` 生成配對後讓 `['party', ...]` 失效。
 - 寫入的限流期限記在 QueryClient，分成一般寫入（`['party', 'write-retry-at']`）與送出密碼（`['party', 'password-retry-at']`），關閉視窗或換頁後仍保留。元件以 `usePartyLimits()` 讀取剩餘秒數，停用範圍見 [party-join](../flows/party-join.md)。
 - 帳號在隊期間由 `messaging` 的跨頁訂閱元件持續訂閱 `party:{id}:chat`。
 
@@ -66,6 +68,12 @@ doc_type: module
 - 只有公開房間可以加入，因此 `needsApplication()` 與 `use-party-entry.ts` 以 `viewer.is_manager` 判斷是不是房主。公會房間開放加入時要改成比對隊長，後端不接受幹部直接放入自己的角色。
 - `draft.ts` 只由延後下載的視窗使用。首頁會用到的常數與函式放在 `room.ts`，避免增加首頁的 JavaScript。
 - 建房時固定保留六席的條件，縮減人數只改變送出與顯示的席數，加回來時恢復原本的條件。第一席是房主，送出空物件。
+- 閒置提醒的通知在房間恢復或關閉後仍會留著，因此不能只看通知，要以詳情的 `status` 與 `hidden_reason` 判斷是否仍有效。通知只讀最新的 100 則，並略過比其中最新一則早 2 小時以上的提醒，因為房間最久閒置 2 小時就會關閉。不和裝置的時間比較，因為裝置的時間可能不準，快 2 小時以上時會完全不詢問。
+- 按過「稍後」的提醒以通知編號記在 `IdlePrompt` 的狀態，不寫入瀏覽器儲存空間，重新整理後會再詢問。
+- 閒置確認可能疊在其他視窗上，因此 `dialog.tsx` 關閉視窗時，還有其他視窗開著就保留背景的捲動鎖定。
+- 關閉房間收到 `PARTY_NOT_FOUND` 時，`useCloseParty()` 直接重讀房間而不放進快取，避免畫面在回到大廳之前先變成已關閉的樣子。
+- 已關閉的房間和開放中的房間使用同一個元件。若拆成兩個元件，房間在使用中關閉時會重新掛載，「房間已關閉，這次修改沒有送出。」等說明就會消失。
+- 離開房主隱藏的房間後，重讀會收到 `PARTY_NOT_FOUND`，和房間關閉相同。因閒置而隱藏時，離隊會讓房間恢復公開，重讀讀得到。房間頁記下本人剛離隊，下一次讀取就看不到時直接回到大廳，讀得到就清除這個記錄。
 - 關閉房間送出期間與成功後，房間頁不處理該房的即時事件，避免比關閉結果先收到 `party.closed`，把自己的操作當成房間被關閉。
 - 手機的預覽會讓主畫面設為 `inert`，密碼與選角視窗因此掛在 `document.body`。
 
@@ -84,7 +92,7 @@ doc_type: module
 | F3.3 | 建房視窗（含設定空位、放入分身）、空位備註、關閉房間 | `OS-4` | `OS-29`（已完成）、`OS-31`（已實作） |
 | F3.4 | 審核、取消申請與踢人 | `OS-7`～`OS-9` | `OS-33`（已實作）、`OS-40`（已完成） |
 | F3.5 | 編輯房間、招募開關、單席／批次條件、整隊編輯與 409、房主的其他角色直接加入 | `OS-8`、`OS-10` | `OS-33`（已實作） |
-| F3.6 | 閒置確認、隱藏、72 小時唯讀詳情 | `OS-11`、`OS-13` | — |
+| F3.6 | 閒置確認、隱藏與重新公開、已關閉的房間頁 | `OS-11`、`OS-13` | — |
 | F3.7 | 隊聊整合（串接 `messaging`） | `OS-12` | `OS-30`（已實作） |
 | F3.8 | 我的隊伍、我的申請、參與歷史 | `OS-7`、`OS-11` | — |
 | F4.6 | 個人行事曆 | `OS-35` | — |

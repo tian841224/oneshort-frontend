@@ -721,6 +721,70 @@ describe('關閉房間', () => {
     expect(screen.queryByText(/已關閉/)).toBeNull();
   });
 
+  it('確認時房間已經看不到，視為已關閉並回到大廳', async () => {
+    const { close, read, router } = await openAsLeader();
+    close.mockImplementationOnce(() => {
+      read.mockImplementation(() => problem(404, 'PARTY_NOT_FOUND'));
+      return problem(404, 'PARTY_NOT_FOUND');
+    });
+    confirmClose();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    expect(screen.queryByText(/已關閉/)).toBeNull();
+  });
+
+  it('確認時已經不是房主，房間還開著時不當成已關閉', async () => {
+    const { close, state, router } = await openAsLeader();
+    close.mockImplementationOnce(() => {
+      state.party = { ...state.party, viewer: as({ is_member: true }).viewer };
+      return problem(404, 'PARTY_NOT_FOUND');
+    });
+    confirmClose();
+    expect((await screen.findByRole('alert')).textContent).toBe('你已不是房主。');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(router.state.location.pathname).toBe(path);
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '關閉房間' })).toBeNull();
+    });
+    // 之後仍會收到房間的變動。
+    socket();
+    state.party = { ...state.party, status: 'HIDDEN', revision: 9 };
+    emit('party.updated', { party_id: id, revision: 9 });
+    expect(await screen.findByText('閒置')).toBeTruthy();
+  });
+
+  it('公開的房間確認時已經不是房主，也關閉視窗並說明', async () => {
+    const { close, state, router } = await openAsLeader();
+    close.mockImplementationOnce(() => {
+      state.party = { ...state.party, viewer: as({ is_member: true }).viewer };
+      return problem(403, 'ACCESS_FORBIDDEN');
+    });
+    confirmClose();
+    expect((await screen.findByRole('alert')).textContent).toBe('你已不是房主。');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(router.state.location.pathname).toBe(path);
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '關閉房間' })).toBeNull();
+    });
+  });
+
+  it('關閉被拒絕後讀不到房間的現況時留在視窗，可以再試一次', async () => {
+    const { close, read, router } = await openAsLeader();
+    close.mockImplementationOnce(() => {
+      read.mockImplementationOnce(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
+      return problem(404, 'PARTY_NOT_FOUND');
+    });
+    confirmClose();
+    await dialog('關閉房間').findByRole('alert');
+    expect(router.state.location.pathname).toBe(path);
+    fireEvent.click(dialog('關閉房間').getByRole('button', { name: '關閉房間' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
   it('操作太頻繁時倒數，期間不能再送出', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { close } = await openAsLeader();
@@ -1277,8 +1341,7 @@ describe('讀不到房間', () => {
     serveMember();
     serveParty(as({}, { status: 'CLOSED' }, [slot(5, mine(hoshino)), slot(6)]));
     await openApp(path);
-    await shown('隊伍詳情');
-    expect(screen.getByText('已關閉')).toBeTruthy();
+    await screen.findByRole('heading', { name: '隊伍已關閉' });
     await screen.findByText('（你的角色）');
     for (const name of [/加入/, '進入房間', '離開隊伍', '離開房間'])
       expect(screen.queryByRole('button', { name })).toBeNull();
@@ -1775,12 +1838,12 @@ describe('頁面操作', () => {
     for (const text of ['暫無空位', '招募中', '開放']) expect(screen.queryByText(text)).toBeNull();
   });
 
-  it('隱藏的房間對隊員顯示隱藏中', async () => {
+  it('隱藏的房間對隊員顯示閒置', async () => {
     serveMember();
     serveParty(as({ is_member: true }, { status: 'HIDDEN' }, [slot(5, mine(hoshino))]));
     await openApp(path);
     await shown('隊伍房間');
-    expect(screen.getByText('隱藏中')).toBeTruthy();
+    expect(screen.getByText('閒置')).toBeTruthy();
     expect(screen.queryByText('已入隊')).toBeNull();
   });
 

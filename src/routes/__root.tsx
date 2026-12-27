@@ -1,6 +1,6 @@
 import { createRootRoute, Outlet, useRouterState } from '@tanstack/react-router';
 import { IdentityEntry, IdentityProvider } from '../features/identity';
-import { useBackToLobby } from '../features/party';
+import { IdlePrompt, useBackToLobby } from '../features/party';
 import { OnlineCount } from '../features/stats';
 import { useRealtimeConnection } from '../shared/realtime';
 import { AppShell } from '../shared/ui/app-shell';
@@ -35,6 +35,7 @@ function RootLayout() {
       >
         <Outlet />
       </AppShell>
+      <IdlePrompt />
     </IdentityProvider>
   );
 }

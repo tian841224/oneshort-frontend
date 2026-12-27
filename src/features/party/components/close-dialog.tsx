@@ -1,15 +1,18 @@
-import { errorMessage } from '../../../shared/api';
+import { ApiError, errorMessage } from '../../../shared/api';
 import { FormDialog } from '../../../shared/ui/form-dialog';
-import { entryCopy, pageCopy as copy } from '../copy';
+import { editCopy, entryCopy, pageCopy as copy } from '../copy';
 import { type useCloseParty, usePartyLimits } from '../queries';
 
 export function CloseDialog({
   close: { error, isPending, mutate, reset },
   onClosed,
+  onLost,
   onCancel,
 }: {
   close: ReturnType<typeof useCloseParty>;
   onClosed: () => void;
+  /** 房間還開著，但本人已經不是房主。 */
+  onLost: (reason: string) => void;
   onCancel: () => void;
 }) {
   const { seconds } = usePartyLimits();
@@ -24,7 +27,18 @@ export function CloseDialog({
       pending={isPending}
       seconds={seconds}
       onSubmit={() => {
-        mutate(undefined, { onSuccess: onClosed });
+        mutate(undefined, {
+          onSuccess: onClosed,
+          onError: (reason) => {
+            if (
+              !(reason instanceof ApiError) ||
+              (reason.code !== 'PARTY_NOT_FOUND' && reason.code !== 'ACCESS_FORBIDDEN')
+            )
+              return;
+            reset();
+            onLost(editCopy.stopped(false, false));
+          },
+        });
       }}
       onCancel={() => {
         reset();

@@ -810,7 +810,7 @@ describe('處理結果的說明', () => {
       const { read, state } = await openMember();
       state.party = { ...state.party, status: 'CLOSED', revision: 2 };
       emit('party.closed', { party_id: id, revision: 2 });
-      await screen.findByText('已關閉');
+      await screen.findByRole('heading', { name: '隊伍已關閉' });
       read.mockImplementation(() => problem(404, 'PARTY_NOT_FOUND'));
       revoke();
       expect(await screen.findByText('這間房已關閉或不再公開。')).toBeTruthy();

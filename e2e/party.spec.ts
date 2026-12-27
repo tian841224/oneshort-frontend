@@ -93,6 +93,18 @@ async function kickSecond(id: string) {
   expect(kicked.ok(), await kicked.text()).toBe(true);
 }
 
+/** 讓目前的會員直接加入第 2 席。 */
+async function joinSecond(request: APIRequestContext, id: string) {
+  const { slots } = (await (
+    await leader.request.get(api + '/parties/' + id)
+  ).json()) as Schemas['PartyDetailResponse'];
+  const joined = await request.post(api + '/parties/' + id + '/members', {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: { character_id: await currentCharacter(request), slot_id: slots[1]?.id ?? '' },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+}
+
 /** 每個案例用不同的目標名稱，只看得到自己建立的房間。 */
 function uniqueTarget() {
   return '測試目標' + crypto.randomUUID().slice(0, 8);
@@ -686,6 +698,101 @@ test('@party @realtime 房主把審核改成密碼，待審申請隨之取消', 
     } satisfies Schemas['PartyJoinRequest'],
   });
   expect(entered.ok(), await entered.text()).toBe(true);
+  await checkPolicy(page);
+});
+
+test('@party 房主隱藏房間後其他人看不到，重新公開後恢復', async ({ page, context }) => {
+  const id = await openRoom(context, uniqueTarget(), { title: '一起打王', slots: [{}, open] });
+  const readByOther = async () => (await leader.request.get(api + '/parties/' + id)).status();
+  await visit(page, '/parties/' + id);
+  await expect(inRoom(page)).toBeVisible();
+  await page.getByRole('button', { name: '隱藏房間' }).click();
+  await expect(page.getByText('閒置')).toBeVisible();
+  expect(await readByOther()).toBe(404);
+  await verifyPage(page);
+  await page.getByRole('button', { name: '重新公開' }).click();
+  await expect(page.getByText('已入隊')).toBeVisible();
+  expect(await readByOther()).toBe(200);
+  await checkPolicy(page);
+});
+
+test('@party @realtime 離開隱藏的房間時直接回到大廳', async ({ page, context }) => {
+  const id = await openRoom(leader, uniqueTarget(), { title: '一起打王', slots: [{}, open] });
+  await joinSecond(context.request, id);
+  await visit(page, '/parties/' + id);
+  await expect(page.getByText('已入隊')).toBeVisible();
+  const hidden = await leader.request.patch(api + '/parties/' + id, {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: { hidden: true } satisfies Schemas['PartyUpdatePartyRequest'],
+  });
+  expect(hidden.ok(), await hidden.text()).toBe(true);
+  await expect(page.getByText('閒置')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: '離開隊伍' }).click();
+  await page
+    .getByRole('dialog', { name: '離開隊伍' })
+    .getByRole('button', { name: '離開隊伍' })
+    .click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { name: '所有房間' })).toBeVisible();
+  await expect(page.getByText('這間房已關閉或不再公開。')).toHaveCount(0);
+});
+
+test('@party @realtime 房主關閉房間後，隊員仍能查看原因與成員', async ({ page, context }) => {
+  const id = await openRoom(leader, uniqueTarget(), {
+    title: '一起打王',
+    slots: [{}, open, open],
+  });
+  await joinSecond(context.request, id);
+  await visit(page, '/parties/' + id);
+  await expect(page.getByText('已入隊')).toBeVisible();
+  await closeRoom(leader.request, id);
+  const ended = page.getByRole('heading', { name: '隊伍已關閉' });
+  await expect(ended).toBeVisible({ timeout: 10_000 });
+  await expect(ended).toBeFocused();
+  await expect(page.getByText('房主已關閉房間。')).toBeVisible();
+  await expect(page.getByRole('list', { name: '隊伍成員' }).getByRole('listitem')).toHaveCount(2);
+  await verifyPage(page);
+  await page.reload();
+  await expect(ended).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: '回到大廳' }).click();
+  await expect(page).toHaveURL('/');
+  await checkPolicy(page);
+});
+
+test('@party 房間因閒置而隱藏時，在大廳詢問是否還在', async ({ page, context }) => {
+  const id = await openRoom(context, uniqueTarget(), { title: '一起打王', slots: [{}, open] });
+  // 後端要閒置一小時才會提醒，只替換讀到的提醒與房間狀態，確認仍送到後端。
+  let idle = true;
+  await page.route(api + '/me/notifications*', async (route) => {
+    const response = await route.fetch();
+    const item = {
+      id: crypto.randomUUID(),
+      type: 'party.idle_warning',
+      actor: null,
+      created_at: new Date().toISOString(),
+      read_at: null,
+      data: { party_id: id, stage: 'FINAL_WARNED' },
+    } satisfies Schemas['MessagingNotificationItem'];
+    await route.fulfill({ response, json: { items: [item], next_cursor: null } });
+  });
+  await page.route(api + '/parties/' + id, async (route) => {
+    const response = await route.fetch();
+    const party = (await response.json()) as Schemas['PartyDetailResponse'];
+    await route.fulfill({
+      response,
+      json: idle ? { ...party, status: 'HIDDEN', hidden_reason: 'IDLE' } : party,
+    });
+  });
+  await visit(page, '/');
+  const prompt = page.getByRole('dialog', { name: '你還在隊伍裡嗎？' });
+  await expect(prompt.getByText('一起打王')).toBeVisible();
+  await expect(prompt.getByRole('timer')).toHaveText(/^房間將在 0[45]:\d\d 後關閉。$/);
+  await verifyPage(page);
+  const confirmed = page.waitForResponse(`${api}/parties/${id}/liveness`);
+  idle = false;
+  await prompt.getByRole('button', { name: '我還在' }).click();
+  expect((await confirmed).status()).toBe(204);
+  await expect(prompt).toHaveCount(0);
   await checkPolicy(page);
 });
 

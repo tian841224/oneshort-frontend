@@ -62,7 +62,9 @@ export function ResponsiveDialog({
     document.documentElement.classList.add('modal-open');
     return () => {
       element.close();
-      document.documentElement.classList.remove('modal-open');
+      // 可能疊在其他視窗上，還有視窗開著時背景仍不能捲動。
+      if (!document.querySelector('dialog[open]'))
+        document.documentElement.classList.remove('modal-open');
       if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
     };
   }, [open]);

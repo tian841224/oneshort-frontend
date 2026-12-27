@@ -68,7 +68,7 @@ export function seats() {
     });
 }
 
-export async function shown(heading: '隊伍詳情' | '隊伍房間') {
+export async function shown(heading: '隊伍詳情' | '隊伍房間' | '隊伍已關閉') {
   await screen.findByRole('heading', { name: heading });
 }
 

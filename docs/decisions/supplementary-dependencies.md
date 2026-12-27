@@ -24,7 +24,7 @@ doc_type: decision
 
 - **React Hook Form** 沿用技術棧選定的表單工具，負責欄位狀態、驗證提示及送出流程。型別取自契約，預檢呼叫功能的 `rules.ts`，請求與重試交給 TanStack Query。
 - **Valibot**：只用在 TanStack Router 的 `validateSearch`，無效值改用預設值。Valibot 1.x 實作 Standard Schema，可直接傳給 `validateSearch`，體積小且可 tree-shake。
-- **TanStack Virtual**：用於可能超過一百筆的列表，與 TanStack Query 的游標分頁搭配。
+- **TanStack Virtual**：用於筆數沒有上限的列表，與 TanStack Query 的游標分頁搭配。
 - **@axe-core/playwright**：在端對端測試中檢查主要頁面，從 F0 起每個里程碑都跑。
 
 ## Alternatives
@@ -32,11 +32,11 @@ doc_type: decision
 - **另外維護表單 schema** 會重複定義契約的限制，且仍須另外處理主檔選項與後端欄位錯誤。
 - **手寫搜尋參數驗證函式**：每個路由各寫一套，容易漏掉型別轉換與預設值，且沒有型別推導。不採用。
 - **Zod**：同樣支援 Standard Schema，但完整版體積較大；本專案只用來驗證搜尋參數，選較小的 Valibot。
-- **不做虛擬捲動、只靠分頁**：聊天要保留往上捲的歷史，分頁載入越多 DOM 越大，仍會卡頓。不採用。
+- **不做虛擬捲動、只靠分頁**：房間列表與線上成員分頁載入越多，DOM 越大，仍會卡頓。不採用。
 - **只在 F6 以人工檢查無障礙**：問題發現得太晚。不採用。
 
 ## Consequences
 
 - Valibot 的用途限定在搜尋參數。表單使用 React Hook Form 內建規則，遇到 Unicode 字數等特殊限制時由 `validate` 呼叫共用預檢函式。
-- 虛擬捲動的列表要處理動態高度與「新訊息時保持在底部」的捲動行為，F2.4 實作時一併測試。
+- 大廳與隊伍聊天不使用虛擬捲動。後端的歷史最多 100 則且不能翻頁，前端最多保留 300 則，DOM 不會持續變大。訊息高度不固定，還要維持在最下方，使用虛擬捲動反而要處理測量高度後的位移。公會聊天與私訊能翻頁，實作時再評估。
 - 端對端測試多一項 axe 檢查；違規項目在該里程碑內修正，不累積到 F6。

@@ -4,10 +4,13 @@ export type RealtimeEvent = components['schemas']['RealtimeEvent'];
 export type RealtimeEventType = RealtimeEvent['type'];
 export type RealtimeEventOf<T extends RealtimeEventType> = Extract<RealtimeEvent, { type: T }>;
 
-type Operation =
-  components['schemas']['RealtimeSubscribeOp'] | components['schemas']['RealtimeUnsubscribeOp'];
+type Operation = components['schemas']['RealtimeClientOp'];
 type Reply =
   components['schemas']['RealtimeAckFrame'] | components['schemas']['RealtimeErrorFrame'];
+export type ChatMessage = components['schemas']['MessagingSendChatRequest'];
+export type ChatAck = components['schemas']['MessagingMessageAck'];
+export type ChatReply =
+  components['schemas']['RealtimeChatSendAck'] | components['schemas']['RealtimeErrorFrame'];
 
 const SESSION_REVOKED = 4401;
 const FIRST_RETRY_MS = 1000;
@@ -24,6 +27,8 @@ interface Options {
   onExpired: () => void;
   isOnline: () => boolean;
   isVisible: () => boolean;
+  /** 身分已變更，但連線還沒換新。這時不送出訊息，避免以另一個身分發言。 */
+  isIdentityChanging: () => boolean;
   random?: () => number;
 }
 
@@ -35,16 +40,28 @@ interface Subscription {
   joined: boolean;
 }
 
+/** 還沒有結果的訊息，以物件本身辨識。 */
+interface Outgoing {
+  message: ChatMessage;
+  onReply: (reply: ChatReply) => void;
+  /** 已經送出過，後端可能收下了但結果沒有送到。 */
+  sent: boolean;
+  /** 等待重送的計時器。 */
+  timer?: number;
+}
+
 export function createRealtimeClient({
   url,
   createSocket,
   onExpired,
   isOnline,
   isVisible,
+  isIdentityChanging,
   random = Math.random,
 }: Options) {
   const rooms = new Map<string, Subscription>();
-  const pending = new Map<string, Subscription>();
+  const outbox = new Set<Outgoing>();
+  const pending = new Map<string, (reply: Reply) => void>();
   const handlers = new Map<string, Set<(event: never) => void>>();
   const refreshListeners = new Set<() => void>();
   const joinedListeners = new Set<(room: string) => void>();
@@ -71,15 +88,43 @@ export function createRealtimeClient({
     socket?.send(JSON.stringify(frame));
   }
 
-  function sendSubscribe(subscription: Subscription) {
+  function request(frame: Operation, onReply: (reply: Reply) => void) {
     const ref = String(++lastRef);
-    pending.set(ref, subscription);
-    send({ op: 'subscribe', ref, room: subscription.room });
+    pending.set(ref, onReply);
+    send({ ...frame, ref });
+  }
+
+  function sendSubscribe(subscription: Subscription) {
+    request({ op: 'subscribe', room: subscription.room }, (reply) => {
+      subscribed(subscription, reply);
+    });
+  }
+
+  function sendMessage(outgoing: Outgoing) {
+    window.clearTimeout(outgoing.timer);
+    if (isIdentityChanging()) return;
+    const resent = outgoing.sent;
+    outgoing.sent = true;
+    request({ op: 'chat.send', ...outgoing.message }, (reply) => {
+      if (!outbox.has(outgoing)) return;
+      // 後端先扣發言額度才辨識重送，因此重送會被自己上一次的額度擋下，不代表使用者傳送太頻繁。
+      if (
+        'code' in reply &&
+        reply.retry_after &&
+        (resent || reply.code !== 'REQUEST_RATE_LIMITED')
+      ) {
+        outgoing.timer = window.setTimeout(() => {
+          if (openedAt !== null) sendMessage(outgoing);
+        }, reply.retry_after * 1000);
+        return;
+      }
+      outbox.delete(outgoing);
+      outgoing.onReply(reply as ChatReply);
+    });
   }
 
   // 後端對已訂閱的房間重複訂閱不會出錯，因此不分公開或私密房間一律重送。
   function subscribeAll() {
-    pending.clear();
     for (const subscription of rooms.values()) sendSubscribe(subscription);
   }
 
@@ -114,6 +159,8 @@ export function createRealtimeClient({
       expired = false;
       setPaused(false);
       subscribeAll();
+      // 後端以 client_msg_id 辨識重送，已收下的訊息不會重複。
+      for (const outgoing of outbox) sendMessage(outgoing);
       if (missed) scheduleRefresh();
     });
     current.addEventListener('message', ({ data }) => {
@@ -144,7 +191,10 @@ export function createRealtimeClient({
     const frame = parse(data);
     if (!frame) return;
     if ('op' in frame) {
-      settle(frame);
+      const ref = frame.ref ?? '';
+      const onReply = pending.get(ref);
+      pending.delete(ref);
+      onReply?.(frame);
       return;
     }
     if (frame.type === 'subscription.revoked') revoke(frame.data);
@@ -155,10 +205,7 @@ export function createRealtimeClient({
     for (const handler of handlers.get(frame.type) ?? []) handler(frame as never);
   }
 
-  function settle(reply: Reply) {
-    const subscription = pending.get(reply.ref ?? '');
-    if (!subscription) return;
-    pending.delete(reply.ref ?? '');
+  function subscribed(subscription: Subscription, reply: Reply) {
     if (reply.op === 'ack') {
       join(subscription);
       return;
@@ -241,6 +288,20 @@ export function createRealtimeClient({
         if (mine.users > 0 || rooms.get(room) !== mine) return;
         rooms.delete(room);
         if (openedAt !== null) send({ op: 'unsubscribe', room });
+      };
+    },
+    /**
+     * 送出聊天訊息。沒有收到結果就斷線，或後端要求稍後再試時，以同一個 client_msg_id 重送。
+     * 只有第一次送出就被限流時才通知呼叫端，由呼叫端決定何時再送。
+     * 回傳的函式放棄等待，之後不再重送或通知結果。身分改變時由呼叫端放棄。
+     */
+    sendChat(message: ChatMessage, onReply: (reply: ChatReply) => void) {
+      const outgoing: Outgoing = { message, onReply, sent: false };
+      outbox.add(outgoing);
+      if (openedAt !== null) sendMessage(outgoing);
+      return () => {
+        window.clearTimeout(outgoing.timer);
+        outbox.delete(outgoing);
       };
     },
     on<T extends RealtimeEventType>(type: T, handler: (event: RealtimeEventOf<T>) => void) {

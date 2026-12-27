@@ -25,7 +25,7 @@ doc_type: module
 
 ## Shared state
 
-- 查詢鍵 `['catalog', 'job-classes']`、`['catalog', 'maps']`、`['catalog', 'raid-targets']`，被 `identity`、`party`、`guild`、`stats` 引用。
+- 查詢鍵 `['catalog', 'job-classes']`、`['catalog', 'maps']`、`['catalog', 'raid-targets']`，被 `identity`、`party`、`guild`、`messaging`、`stats` 引用。
 
 ## Invariants and gotchas
 

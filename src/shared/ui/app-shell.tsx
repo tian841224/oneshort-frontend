@@ -116,6 +116,9 @@ export function AppShell({
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [cover, setCover] = useState<PanelCover | null>(null);
   const isDesktop = useIsDesktop();
+  /** 手機開啟聊天後才載入，之後保持掛載，切換頁面或旋轉螢幕時不會遺失輸入中的文字。 */
+  const [panelNeeded, setPanelNeeded] = useState(isDesktop);
+  if (isDesktop && !panelNeeded) setPanelNeeded(true);
   const showChat = !isDesktop && chatSelected;
   const covered = cover !== null && !showChat;
   const mainCovered = covered && !isDesktop;
@@ -149,6 +152,7 @@ export function AppShell({
               aria-current={label === (showChat ? '聊天' : '房間') ? 'page' : undefined}
               onClick={() => {
                 setChatSelected(label === '聊天');
+                if (label === '聊天') setPanelNeeded(true);
                 if (label !== '房間') return;
                 if (cover && !isDesktop) cover.close();
                 else if (!showChat) onHome?.();
@@ -165,7 +169,9 @@ export function AppShell({
           </main>
         </PanelContext>
         <aside aria-label="社群" tabIndex={0}>
-          <div hidden={covered}>{panel}</div>
+          <div hidden={covered} className="h-full">
+            {panelNeeded && panel}
+          </div>
           <div ref={setSlot} hidden={!covered} className="grid min-h-full grid-cols-1" />
         </aside>
       </div>

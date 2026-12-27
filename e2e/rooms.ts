@@ -1,0 +1,50 @@
+import { type APIRequestContext, expect } from '@playwright/test';
+import { localConnection } from '../scripts/local-https';
+import type { components } from '../src/contract/openapi.gen';
+
+type CreateParty = components['schemas']['PartyCreatePartyRequest'];
+
+const { frontend, backend } = localConnection(process.env);
+const api = backend + '/api/v3';
+
+/** 案例中開的房間，由 closeRooms 關閉。 */
+export const opened: [APIRequestContext, string][] = [];
+
+export async function currentCharacter(request: APIRequestContext) {
+  const me = (await (await request.get(api + '/me')).json()) as { character: { id: string } };
+  return me.character.id;
+}
+
+/** 目前的會員開房。即時隊伍同時只能有一間，要開多間時以 scheduled_at 錯開。 */
+export async function openRoom(
+  { request }: { request: APIRequestContext },
+  target: string,
+  room: Partial<CreateParty>,
+) {
+  const response = await request.post(api + '/parties', {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: {
+      kind: 'STANDARD',
+      scope: 'PUBLIC',
+      type: 'BOSS',
+      leader_character_id: await currentCharacter(request),
+      target_custom_name: target,
+      ...room,
+    } satisfies CreateParty,
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  const { id } = (await response.json()) as { id: string };
+  opened.push([request, id]);
+  return id;
+}
+
+export async function closeRoom(request: APIRequestContext, id: string) {
+  await request.delete(api + '/parties/' + id, {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+  });
+}
+
+/** 在 afterEach 呼叫，關閉案例中開的房間。 */
+export async function closeRooms() {
+  await Promise.all(opened.splice(0).map((room) => closeRoom(...room)));
+}

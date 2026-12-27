@@ -18,6 +18,7 @@ export { useSecretMutation } from './secret-mutation';
 export {
   isSessionEventPending,
   notifySessionChanged,
+  notifySessionExpired,
   onSessionEvent,
   sessionEventSettled,
   type SessionListener,

@@ -9,6 +9,7 @@ const empty = { items: [], next_cursor: null };
 export const server = setupServer(
   http.get(base + '/stats/online', () => HttpResponse.json({ online_count: 0 })),
   http.get(base + '/parties', () => HttpResponse.json(empty)),
+  http.get(base + '/lobby/messages', () => HttpResponse.json(empty)),
   http.get(base + '/catalog/job-classes', () => HttpResponse.json(empty)),
   http.get(base + '/me/notifications', () => HttpResponse.json(empty)),
 );

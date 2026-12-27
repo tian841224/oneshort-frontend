@@ -8,6 +8,7 @@ function setup({
   random = 0.5,
   isOnline = () => true,
   isVisible = () => true,
+  isIdentityChanging = () => false,
 }: Partial<Options> = {}) {
   const onExpired = vi.fn();
   const client = createRealtimeClient({
@@ -17,6 +18,7 @@ function setup({
     random: () => random,
     isOnline,
     isVisible,
+    isIdentityChanging,
   });
   return { client, onExpired };
 }
@@ -25,6 +27,7 @@ interface Options {
   random: number;
   isOnline: () => boolean;
   isVisible: () => boolean;
+  isIdentityChanging: () => boolean;
 }
 
 /** 連續失敗指定次數，每次都等到下一次重連。 */
@@ -546,5 +549,161 @@ describe('連線網址', () => {
   it('取自環境變數，沒有設定時直接報錯', () => {
     expect(wsUrlFrom({ VITE_WS_URL: url })).toBe(url);
     expect(() => wsUrlFrom({})).toThrow('VITE_WS_URL');
+  });
+});
+
+describe('聊天訊息', () => {
+  const message = {
+    room: 'lobby',
+    client_msg_id: '01a23ecd-0001-7000-8000-000000000001',
+    body: '嗨',
+  };
+  const ack = { message_id: '7', created_at: '2026-12-24T08:00:00Z' };
+
+  function reply(frame: { ref?: string } | undefined, body: object) {
+    FakeSocket.last.receive({ ref: frame?.ref, ...body });
+  }
+
+  it('送出後以 ref 對應結果，只通知一次', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const first = vi.fn();
+    const second = vi.fn();
+    client.sendChat(message, first);
+    client.sendChat({ ...message, client_msg_id: '2', body: '在嗎' }, second);
+    const [one, two] = FakeSocket.last.chats;
+    expect(one).toEqual({ op: 'chat.send', ref: one?.ref, ...message });
+    reply(two, { op: 'error', code: 'REQUEST_RATE_LIMITED', message: '', retry_after: 4 });
+    expect(first).not.toHaveBeenCalled();
+    expect(second.mock.lastCall?.[0]).toMatchObject({ op: 'error', retry_after: 4 });
+    reply(one, { op: 'ack', data: ack });
+    reply(one, { op: 'ack', data: ack });
+    expect(first).toHaveBeenCalledOnce();
+    expect(first.mock.lastCall?.[0]).toMatchObject({ op: 'ack', data: ack });
+  });
+
+  it('還沒連上時先保留，連上後才送出', () => {
+    const { client } = setup();
+    client.start();
+    client.sendChat(message, vi.fn());
+    expect(FakeSocket.last.sent).toEqual([]);
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.chats).toMatchObject([message]);
+  });
+
+  it('沒有收到結果就斷線時，重連後以同一個 ID 重送，已有結果的不重送', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const done = vi.fn();
+    const waiting = vi.fn();
+    client.sendChat({ ...message, client_msg_id: '2' }, done);
+    client.sendChat(message, waiting);
+    const stale = FakeSocket.last;
+    const [first, second] = stale.chats;
+    reply(first, { op: 'ack', data: ack });
+    stale.drop();
+    vi.advanceTimersByTime(1000);
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.chats).toMatchObject([message]);
+    stale.receive({ op: 'ack', ref: second?.ref, data: ack });
+    expect(waiting).not.toHaveBeenCalled();
+    reply(FakeSocket.last.chats[0], { op: 'ack', data: ack });
+    expect(waiting).toHaveBeenCalledOnce();
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it('重連後的重送因先前已送出而被限流時，等待後再重送，不通知呼叫端', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const result = vi.fn();
+    client.sendChat(message, result);
+    FakeSocket.last.drop();
+    vi.advanceTimersByTime(1000);
+    FakeSocket.last.accept();
+    const limited = { op: 'error', code: 'REQUEST_RATE_LIMITED', message: '', retry_after: 4 };
+    reply(FakeSocket.last.chats[0], limited);
+    expect(result).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3999);
+    expect(FakeSocket.last.chats).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.last.chats).toMatchObject([message, message]);
+    reply(FakeSocket.last.chats[1], { op: 'ack', data: ack });
+    expect(result).toHaveBeenCalledOnce();
+    expect(result.mock.lastCall?.[0]).toMatchObject({ op: 'ack', data: ack });
+  });
+
+  it('後端暫時無法確認身分時，等待後以同一個 ID 重送。之後被限流也繼續等待', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const result = vi.fn();
+    const cancel = client.sendChat(message, result);
+    const verifying = { op: 'error', code: 'SYSTEM_SESSION_VERIFYING', message: '' };
+    reply(FakeSocket.last.chats[0], { ...verifying, retry_after: 1 });
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.last.chats).toMatchObject([message, message]);
+    const limited = { op: 'error', code: 'REQUEST_RATE_LIMITED', message: '', retry_after: 4 };
+    reply(FakeSocket.last.chats[1], limited);
+    expect(result).not.toHaveBeenCalled();
+    cancel();
+    vi.advanceTimersByTime(10_000);
+    expect(FakeSocket.last.chats).toHaveLength(2);
+  });
+
+  it('等待重送期間重連時立即重送，之後不會再多送一次', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    client.sendChat(message, vi.fn());
+    const verifying = { op: 'error', code: 'SYSTEM_SESSION_VERIFYING', message: '' };
+    reply(FakeSocket.last.chats[0], { ...verifying, retry_after: 10 });
+    FakeSocket.last.drop();
+    vi.advanceTimersByTime(1000);
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.chats).toHaveLength(1);
+    vi.advanceTimersByTime(10_000);
+    expect(FakeSocket.last.chats).toHaveLength(1);
+  });
+
+  it('後端要求重新同步時，仍收得到先前送出的結果', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    client.subscribe('lobby');
+    const result = vi.fn();
+    client.sendChat(message, result);
+    FakeSocket.last.emit('system.resync');
+    reply(FakeSocket.last.chats[0], { op: 'ack', data: ack });
+    expect(result).toHaveBeenCalledOnce();
+  });
+
+  it('放棄等待後不再重送，也不再通知結果', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const result = vi.fn();
+    const cancel = client.sendChat(message, result);
+    cancel();
+    reply(FakeSocket.last.chats[0], { op: 'ack', data: ack });
+    expect(result).not.toHaveBeenCalled();
+    client.reconnect();
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.chats).toEqual([]);
+  });
+
+  it('身分正在更換時先保留，換好連線後才送出', () => {
+    let changing = true;
+    const { client } = setup({ isIdentityChanging: () => changing });
+    client.start();
+    FakeSocket.last.accept();
+    client.sendChat(message, vi.fn());
+    expect(FakeSocket.last.chats).toEqual([]);
+    changing = false;
+    client.reconnect();
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.chats).toMatchObject([message]);
   });
 });

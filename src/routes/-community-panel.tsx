@@ -1,0 +1,42 @@
+import { useQuery } from '@tanstack/react-query';
+import { useMe, useOwnCharacters } from '../features/identity';
+import { Button } from '../shared/ui/button';
+
+/**
+ * 大廳顯示後才下載聊天等內容，避免首次載入變慢。開著的分頁在網站更新後會找不到舊的檔案，
+ * 以查詢下載可以在失敗時說明並重試，不影響大廳。
+ */
+export function CommunityPanel() {
+  // 在這裡讀取身分並傳入。等內容下載後才讀取，會多送一次 /me 請求。
+  const { data: me } = useMe();
+  const own = useOwnCharacters();
+  const {
+    data: Community,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
+    queryKey: ['community'],
+    queryFn: async () => (await import('./-community')).Community,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  if (Community) return <Community me={me} own={own} />;
+  if (!isError) {
+    return (
+      <div aria-busy="true" className="h-full animate-pulse rounded-lg bg-surface">
+        <p className="sr-only">正在載入聊天</p>
+      </div>
+    );
+  }
+  return (
+    <div className="grid justify-items-start gap-3">
+      <p role="alert" className="text-md text-danger">
+        無法載入聊天，請重試或重新整理頁面。
+      </p>
+      <Button variant="secondary" disabled={isFetching} onClick={() => void refetch()}>
+        重試
+      </Button>
+    </div>
+  );
+}

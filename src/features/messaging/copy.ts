@@ -1,0 +1,16 @@
+export const chatCopy = {
+  title: '大廳聊天',
+  messages: '大廳聊天訊息',
+  loading: '正在載入聊天訊息',
+  empty: '尚無聊天訊息',
+  reload: '重試',
+  role: (level: number, job: string) => `Lv. ${String(level)} ${job}`,
+  sending: '傳送中',
+  unsent: '未送出',
+  newer: '新訊息',
+  input: '傳訊息到大廳',
+  send: '送出',
+  limited: '傳送太頻繁，請稍後再傳送',
+  limitedFor: (seconds: number) => `傳送太頻繁，${String(seconds)} 秒後可再傳送`,
+  identityChanged: '身分已變更，請確認後重新傳送。',
+};

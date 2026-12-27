@@ -19,6 +19,19 @@ if (typeof Element !== 'undefined' && !('scrollIntoView' in Element.prototype)) 
   Object.assign(Element.prototype, { scrollIntoView: () => undefined });
 }
 
+// jsdom 沒有排版，不會有尺寸變動。
+if (typeof window !== 'undefined' && !('ResizeObserver' in window)) {
+  Object.assign(window, {
+    ResizeObserver: function ResizeObserver() {
+      return {
+        observe: () => undefined,
+        unobserve: () => undefined,
+        disconnect: () => undefined,
+      };
+    },
+  });
+}
+
 // 測試一律不建立真正的即時連線。每個測試前替換，才能蓋過 MSW 載入時安裝的攔截器。
 beforeEach(() => {
   FakeSocket.opened = [];

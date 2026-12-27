@@ -37,9 +37,9 @@ none
 
 - 查詢鍵格式 `[功能, 資源, ...參數]`，由各模組 `index.ts` 匯出查詢鍵工廠供其他模組讓快取失效。
 - 跨模組協作：
-  - `catalog` 被 `identity`、`party`、`guild`、`stats` 唯讀引用。
+  - `catalog` 被 `identity`、`party`、`guild`、`messaging`、`stats` 唯讀引用。
   - `identity` 提供目前帳號與角色的查詢，以及開啟登入對話框的介面。
-  - `messaging` 提供右欄聊天／私訊切換介面與聊天面板元件，由 `party`、`guild`、`stats` 組合使用。
+  - `messaging` 目前提供大廳聊天元件，由 `src/routes/-community.tsx` 使用。右欄聊天／私訊切換介面與隊伍聊天於 F3.7、F5.2 加入，供 `party`、`guild`、`stats` 組合使用。
   - `party` 的個人行事曆與 `guild` 的公會行事曆共用無業務依賴的週曆元件（`src/shared/ui/`）。
 
 ## Invariants and gotchas

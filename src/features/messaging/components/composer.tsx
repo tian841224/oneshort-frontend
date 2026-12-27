@@ -4,6 +4,7 @@ import { useOnline } from '../../../shared/ui/connectivity';
 import { chatCopy as copy } from '../copy';
 
 export function Composer({
+  label,
   draft,
   error,
   seconds,
@@ -11,6 +12,7 @@ export function Composer({
   onChange,
   onSend,
 }: {
+  label: string;
   draft: string;
   error: string | undefined;
   /** 傳送太頻繁時，還要等幾秒才能再輸入與送出。 */
@@ -44,8 +46,8 @@ export function Composer({
       <div className="flex items-center gap-2 rounded-row bg-secondary py-0.75 pr-0.75 pl-3.75 has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-accent">
         <input
           ref={input}
-          aria-label={copy.input}
-          placeholder={copy.input + '…'}
+          aria-label={label}
+          placeholder={label + '…'}
           autoComplete="off"
           enterKeyHint="send"
           // 以唯讀鎖定，倒數結束後焦點仍在輸入框。

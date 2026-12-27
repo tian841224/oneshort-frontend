@@ -5,7 +5,7 @@ import { base, problem, type roles } from '../features/identity/fixtures';
 import { jobs, party, room, seated } from '../features/party/fixtures';
 import { setWidth } from './app';
 import { FakeSocket } from './fake-socket';
-import { server } from './server';
+import { publicRooms, server } from './server';
 
 export type Party = ReturnType<typeof party>;
 
@@ -31,9 +31,7 @@ export function setUpPartyPage() {
       http.get(base + '/catalog/job-classes', () =>
         HttpResponse.json({ items: jobs, next_cursor: null }),
       ),
-      http.get(base + '/parties', () =>
-        HttpResponse.json({ items: [room(2, party(2).title)], next_cursor: null }),
-      ),
+      publicRooms(() => HttpResponse.json({ items: [room(2, party(2).title)], next_cursor: null })),
     );
   });
 

@@ -27,7 +27,7 @@ function RootLayout() {
         account={<IdentityEntry />}
         status={<OnlineCount />}
         onHome={backToLobby}
-        panel={<CommunityPanel />}
+        panel={(props) => <CommunityPanel {...props} />}
       >
         <Outlet />
       </AppShell>

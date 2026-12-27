@@ -1,1 +1,1 @@
-export { LobbyChat } from './components/lobby-chat';
+export { ChatPanel } from './components/chat-panel';

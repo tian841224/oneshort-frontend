@@ -1,8 +1,20 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { server } from '../mocks/server';
+import { publicRooms, server } from '../mocks/server';
 import { advance, button, openApp, setWidth } from '../mocks/app';
+import {
+  accept,
+  input,
+  LIMITED,
+  log,
+  receive,
+  reconnect,
+  reply,
+  rows,
+  send,
+  type,
+} from '../mocks/chat';
 import { FakeSocket } from '../mocks/fake-socket';
 import { base, guest, problem, roles, serveMember } from '../features/identity/fixtures';
 import { historyUrl, said } from '../features/messaging/fixtures';
@@ -10,8 +22,6 @@ import type { ChatMessage } from '../features/messaging/rules';
 import { jobs, room } from '../features/party/fixtures';
 import { emitSessionEvent } from '../shared/api/session-events';
 import './-community';
-
-const LIMITED = { op: 'error', code: 'REQUEST_RATE_LIMITED', message: '', retry_after: 4 };
 
 beforeEach(() => {
   vi.useFakeTimers({
@@ -51,24 +61,6 @@ function serveLimited() {
   return read;
 }
 
-const input = () => screen.getByRole<HTMLInputElement>('textbox', { name: '傳訊息到大廳' });
-const log = () => screen.getByRole('log', { name: '大廳聊天訊息' });
-
-/** 每一列的文字，依畫面順序，不含頭像等裝飾。 */
-function rows() {
-  return within(log())
-    .queryAllByRole('listitem')
-    .map((item) => {
-      const copy = item.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll('[aria-hidden]').forEach((decoration) => {
-        decoration.remove();
-      });
-      return Array.from(copy.querySelectorAll('span, time, p'), (part) => part.textContent).join(
-        '｜',
-      );
-    });
-}
-
 /** 開啟大廳並連上即時連線。 */
 async function openLobby() {
   const app = await openApp('/');
@@ -81,42 +73,6 @@ async function openLobby() {
     FakeSocket.last.accept();
   });
   return app;
-}
-
-function receive(message: ChatMessage, room = 'lobby') {
-  act(() => {
-    FakeSocket.last.emit('chat.message_created', message, room);
-  });
-}
-
-function type(text: string) {
-  fireEvent.change(input(), { target: { value: text } });
-}
-
-function send(text?: string) {
-  if (text !== undefined) type(text);
-  fireEvent.click(button('送出'));
-}
-
-/** 後端對第 index 則送出的訊息的回覆，預設為最後一則。 */
-function reply(frame: object, index = -1) {
-  act(() => {
-    FakeSocket.last.receive({ ref: FakeSocket.last.chats.at(index)?.ref, ...frame });
-  });
-}
-
-function accept(id: number, index?: number) {
-  reply({ op: 'ack', data: { message_id: String(id), created_at: '2026-12-24T12:50:00Z' } }, index);
-}
-
-async function reconnect() {
-  act(() => {
-    FakeSocket.last.drop();
-  });
-  await advance(1000);
-  act(() => {
-    FakeSocket.last.accept();
-  });
 }
 
 describe('讀取訊息', () => {
@@ -702,6 +658,27 @@ describe('聊天面板', () => {
     expect(input().value).toBe('還沒打完');
   });
 
+  it('手機沒有登入時，開啟聊天後才下載', async () => {
+    setWidth(390);
+    server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
+    const loaded = vi.fn();
+    vi.doMock('./-community', (importOriginal) => {
+      loaded();
+      return importOriginal();
+    });
+    await openApp('/');
+    await screen.findByRole('heading', { name: '所有房間' });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '登入中' })).toBeNull();
+    });
+    await advance(1000);
+    expect(loaded).not.toHaveBeenCalled();
+    fireEvent.click(button('聊天'));
+    expect(await screen.findByRole('log', { name: '大廳聊天訊息' })).toBeTruthy();
+    expect(loaded).toHaveBeenCalledOnce();
+    vi.doUnmock('./-community');
+  });
+
   it('旋轉螢幕而切換成手機或桌機版面時，輸入中的文字與等待中的訊息仍在', async () => {
     await openLobby();
     send('第一則');
@@ -722,9 +699,7 @@ describe('聊天面板', () => {
     // jsdom 沒有排版。給定捲動容器的高度，虛擬捲動才會算出可見的房間。
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800);
     server.use(
-      http.get(base + '/parties', () =>
-        HttpResponse.json({ items: [room(1, '炎魔速刷')], next_cursor: null }),
-      ),
+      publicRooms(() => HttpResponse.json({ items: [room(1, '炎魔速刷')], next_cursor: null })),
     );
     await openLobby();
     send('第一則');

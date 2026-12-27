@@ -21,11 +21,16 @@ const NEAR_BOTTOM = 24;
 
 /** 記憶化後，輸入文字時不必重新繪製整份清單。 */
 export const MessageList = memo(function MessageList({
+  label,
+  roles,
   messages,
   own,
   pending,
   limited,
 }: {
+  label: string;
+  /** 名稱旁顯示等級與職業。 */
+  roles: boolean;
   /** 讀取失敗而沒有內容時為 undefined。 */
   messages: ChatMessage[] | undefined;
   own: OwnCharacter[] | undefined;
@@ -34,9 +39,12 @@ export const MessageList = memo(function MessageList({
   limited: boolean;
 }) {
   const { data: jobs } = useJobClasses();
+  function role({ level, job_class_id }: ChatMessage['sender']) {
+    return roles ? copy.role(level, catalogName(jobs, job_class_id)) : undefined;
+  }
   let day: string | undefined;
   return (
-    <Scroller latest={messages?.at(-1)?.message_id} sent={pending.at(-1)?.id}>
+    <Scroller label={label} latest={messages?.at(-1)?.message_id} sent={pending.at(-1)?.id}>
       {messages?.length === 0 && pending.length === 0 && (
         <p className="text-md text-muted">{copy.empty}</p>
       )}
@@ -53,7 +61,7 @@ export const MessageList = memo(function MessageList({
               )}
               <Row
                 sender={sender}
-                job={catalogName(jobs, sender.job_class_id)}
+                role={role(sender)}
                 own={own?.some(({ id }) => id === sender.id) ?? false}
                 body={body}
               >
@@ -70,7 +78,7 @@ export const MessageList = memo(function MessageList({
             <Row
               key={item.id}
               sender={item.sender}
-              job={catalogName(jobs, item.sender.job_class_id)}
+              role={role(item.sender)}
               own
               body={item.body}
               faded={!unsent}
@@ -90,14 +98,15 @@ export const MessageList = memo(function MessageList({
 
 function Row({
   sender,
-  job,
+  role,
   own,
   body,
   faded = false,
   children,
 }: {
   sender: ChatMessage['sender'];
-  job: string;
+  /** 等級與職業。 */
+  role: string | undefined;
   own: boolean;
   body: string | undefined;
   /** 傳送中。 */
@@ -113,9 +122,9 @@ function Row({
           <span className={'truncate text-md font-bold ' + (own ? 'text-accent' : 'text-title')}>
             {sender.name}
           </span>
-          <span className="shrink-0 rounded-sm bg-secondary px-2 text-xs leading-5">
-            {copy.role(sender.level, job)}
-          </span>
+          {role && (
+            <span className="shrink-0 rounded-sm bg-secondary px-2 text-xs leading-5">{role}</span>
+          )}
           <div className="ml-auto shrink-0 text-xs text-muted">{children}</div>
         </div>
         <p
@@ -132,10 +141,12 @@ function Row({
 
 /** 停在最下方時跟著新訊息捲動。往上看舊訊息時保持位置，並提供回到最下方的按鈕。 */
 function Scroller({
+  label,
   latest,
   sent,
   children,
 }: {
+  label: string;
   /** 最新一則訊息，改變時代表有新訊息。 */
   latest: string | undefined;
   /** 自己最後送出、還沒有結果的訊息。送出時一律回到最下方。 */
@@ -174,7 +185,7 @@ function Scroller({
       <div
         ref={box}
         role="log"
-        aria-label={copy.messages}
+        aria-label={label}
         tabIndex={0}
         onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
           const atBottom = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM;

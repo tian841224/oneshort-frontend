@@ -17,7 +17,7 @@ doc_type: flow
 
 - 找房：大廳 > `GET /parties`（篩選參數）> 房間卡 > 預覽（桌機右欄／手機點選）；`parties.changed` > 節流讓列表失效，最多每 2 秒重讀一次
 - 大廳「快速加入」> `POST /parties/quick-join`（`OS-32`）> 進入 `/parties/$partyId`，或留在大廳提示
-- 「進入房間」> 需要身分時先走 [訪客或登入流程](identity-session.md) > 重讀詳情 > 已是隊員、管理者、看房者或待審者就直接進頁，否則 `PUT /parties/{partyId}/visitors/me`（`character_id`，密碼房首次進房一併帶 `password`）> 重讀詳情並依[隊聊權限](chat.md)訂閱
+- 「進入房間」> 需要身分時先走 [訪客或登入流程](identity-session.md) > 重讀詳情 > 已是隊員、管理者、看房者或待審者就直接進頁，否則 `PUT /parties/{partyId}/visitors/me`（`character_id`，密碼房首次進房一併帶 `password`）> 重讀詳情並訂閱房間狀態。[隊伍聊天](chat.md)在入隊後才讀取與訂閱
 - 預覽或房間頁的空位「加入隊伍」> 決定角色 > `POST /parties/{partyId}/members`（`character_id`、`slot_id`）> 成功回 204，重讀詳情。從預覽加入時先讀詳情取得席位 ID，密碼房再先完成進房驗證
 - 審核房的空位「加入申請」> `POST /parties/{partyId}/applications` > 房主收到 `party.application_created`，重讀 `GET /parties/{partyId}/applications`
 - 審核：房主在房間頁按「待審申請」> 視窗逐筆按「接受」或「婉拒」> `PATCH /parties/{partyId}/applications/{applicationId}` > 重讀詳情與待審申請。申請人收到個人通知後重讀房間

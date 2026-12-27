@@ -39,7 +39,7 @@ none
 - 跨模組協作：
   - `catalog` 被 `identity`、`party`、`guild`、`messaging`、`stats` 唯讀引用。
   - `identity` 提供目前帳號與角色的查詢，以及開啟登入對話框的介面。
-  - `messaging` 目前提供大廳聊天元件，由 `src/routes/-community.tsx` 使用。右欄聊天／私訊切換介面與隊伍聊天於 F3.7、F5.2 加入，供 `party`、`guild`、`stats` 組合使用。
+  - `messaging` 提供大廳與隊伍聊天的元件，由 `src/routes/-community.tsx` 組合 `party` 提供的在隊房間。私訊切換介面於 F5.2 加入，供 `party`、`guild`、`stats` 組合使用。
   - `party` 的個人行事曆與 `guild` 的公會行事曆共用無業務依賴的週曆元件（`src/shared/ui/`）。
 
 ## Invariants and gotchas

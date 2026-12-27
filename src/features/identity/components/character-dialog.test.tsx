@@ -66,7 +66,7 @@ async function setup(me: typeof member = member, withShell = false) {
     <QueryClientProvider client={client}>
       <IdentityProvider>
         {withShell ? (
-          <AppShell panel={null} account={<IdentityEntry />}>
+          <AppShell panel={() => null} account={<IdentityEntry />}>
             {null}
           </AppShell>
         ) : (

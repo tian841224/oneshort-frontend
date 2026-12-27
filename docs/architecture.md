@@ -67,7 +67,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
   - `member-required`：使用者觸發的寫入，或加上 `asUserAction` 的讀取回 403 `ACCESS_MEMBER_REQUIRED`。身分沒有改變，不讓 `/me` 失效，也不重建 WebSocket，只開啟快速登入說明需要會員身分。只有目前讀到的身分仍是會員時，才先重讀 `/me` 核對。
   - `identity` 查詢 `GET /me` 使用 `src/shared/api` 的 `withoutSessionEvents`，這次請求不再發出 session 事件。只有 401 `ACCESS_SESSION_REQUIRED` 轉成代表未登入的 `null`，其他 401 保留錯誤碼。
   - 接續操作或送出建角時，`identity` 會即時檢查查詢和 `isSessionEventPending()`（只計算 `changed` 與 `expired`）。事件還在合併、查詢重讀或因離線暫停時，先前的身分與期間抵達的舊回應都不能用來授權操作。讀取因人而異的資料時，先以 `sessionEventSettled()` 等通知送達再比對帳號，不當成讀取失敗。重新確認後仍以後端判斷為準。
-  - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）只在 `/me` 已成功確認身分時啟用。未登入的 `null` 和尚未取得或正在重新確認身分的 `undefined` 都不啟用。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。唯一例外是直接開啟密碼房的網址，會回到大廳並開啟登入對話框（[party-join](flows/party-join.md)）。
+  - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）只在 `/me` 已成功確認身分時啟用。未登入的 `null` 和尚未取得或正在重新確認身分的 `undefined` 都不啟用。隊伍聊天在重新確認身分期間同樣不讀取，但保留訂閱並隱藏內容，仍是同一個帳號時才能恢復輸入中的文字。這時的訂閱由後端依連線的身分判斷。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。唯一例外是直接開啟密碼房的網址，會回到大廳並開啟登入對話框（[party-join](flows/party-join.md)）。
   - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：`changed` 與 `expired` 都讓 `/me` 查詢失效；`expired` 與 `member-required` 開啟登入對話框。
   - `src/shared/realtime` 的 `useRealtimeConnection()` 掛在同一處，訂閱 `changed` 與 `expired` 重建 WebSocket。
 - 業務規則與功能流程寫在 `docs/flows/`；`docs/modules/` 只寫模組定位、契約範圍與技術限制。
@@ -75,7 +75,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - 功能目錄名稱與後端模組一致；跨兩個以上功能都要用、且與業務無關的程式才放 `src/shared/`。
 - 錯誤碼的使用者文案放 `src/shared/i18n/`，以後端錯誤碼為鍵；沒有錯誤碼可查時（網路失敗、閘道錯誤）的通用文案也放這裡；多個功能共用的狀態文案（離線、限流倒數）放同目錄的 `common-copy.ts`；功能專屬的處理流程（例如 409 重讀）留在該功能。
 - 測試檔與被測檔放同目錄，命名 `*.test.ts(x)`；端對端測試放 `e2e/`；多個測試共用的 MSW handler 放 `src/mocks/`，正式程式不引用它。
-- 跨頁持續訂閱（例如帳號在隊期間持續訂閱 `party:{id}:chat`）由對應功能匯出無畫面元件或 hook，掛在 `src/routes/__root.tsx` 內，不放進 `src/shared/realtime`。
+- 跨頁持續訂閱（例如帳號在隊期間持續訂閱 `party:{id}:chat`）由對應功能匯出元件或 hook，在 `src/routes/__root.tsx` 底下一直保持掛載，不放進 `src/shared/realtime`。隊伍聊天的訂閱由右欄的 `ChatPanel` 負責。
 - 監控（Faro）由 `src/shared/monitoring/` 初始化，於 `src/routes/__root.tsx`（或 `src/main.tsx`）啟動一次。
 
 ## Routes
@@ -85,13 +85,13 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 路由與互動模型以 Penpot 設計 A.4 為準（[conventions/design](conventions/design.md)）：
 
 - **原畫面彈窗（不新增路由）**：建立與編輯房間、單席與批次空位條件調整、房間篩選、房間密碼驗證、我的角色管理、建立公會、公會配對偏好、設定（主題切換），一律在原畫面開啟視窗（版面見 [ui-stack-mobile-first](decisions/ui-stack-mobile-first.md)），完成時原地更新、不切成功頁。
-- **桌機右欄持久面板**：大廳聊天、隊聊、公會聊天、一對一私訊與房間卡即時預覽統一掛載於 `src/routes/__root.tsx` 的右側持久面板；在房內切換空位開關、調整條件或切換視圖時保留目前對話、草稿與捲動位置。手機版以底部的「聊天」切換並共用同一份草稿狀態，第一次開啟時才載入。因此桌機每一頁都會訂閱 `lobby`。
+- **桌機右欄持久面板**：大廳聊天、隊聊、公會聊天、一對一私訊與房間卡即時預覽統一掛載於 `src/routes/__root.tsx` 的右側持久面板；在房內切換空位開關、調整條件或切換視圖時保留目前對話、草稿與捲動位置。手機版以底部的「聊天」切換並共用同一份草稿狀態，大廳聊天第一次開啟時才載入。因此桌機每一頁都會訂閱 `lobby`，帳號在隊期間每一頁都會訂閱各隊伍的 `party:{id}:chat`。
 
 | 路由 | 內容 | 存取 | 訂閱的房間 |
 |---|---|---|---|
 | `/` | 組隊大廳（所有房間）：房間列表、篩選彈窗、跨房快速加入、建房視窗、在線人數、跑馬燈、最新公告彈窗；桌機右欄即時預覽與大廳聊天 | public | `lobby`、`broadcast`、`parties:public` |
 | `/calendar` | 個人行事曆：彙整已入隊的各公會與一般預約隊伍（共用週曆元件） | session | — |
-| `/parties/$partyId` | 隊伍房間：詳情與 viewer 遮罩、看房／進房、單席招募開關、調整條件彈窗、申請與審核、成員操作（私訊／踢出／移除分身）、隱藏、關團；右欄切換本房隊聊 | public／session | `party:{id}`、`party:{id}:chat` |
+| `/parties/$partyId` | 隊伍房間：詳情與 viewer 遮罩、看房／進房、單席招募開關、調整條件彈窗、申請與審核、成員操作（私訊／踢出／移除分身）、隱藏、關團；入隊後右欄切換到本房的隊伍聊天 | public／session | `party:{id}` |
 | `/me` | 帳號設定與安全：PIN、Discord 綁定與解除（角色管理與主題設定另可於原畫面彈窗開啟） | session／member | `account:{id}`（自動） |
 | `/me/applications` | 我的申請（卡片內直接取消） | session | — |
 | `/me/parties` | 我的隊伍、參與歷史 | session | — |

@@ -22,24 +22,25 @@ doc_type: module
 | 私訊 | `GET`／`POST /me/direct-rooms`、`DELETE /me/direct-rooms/{roomId}`、`GET /me/direct-rooms/{roomId}/messages`、`PATCH /me/direct-rooms/{roomId}/read` | 契約標 `x-oneshort-mounted: false` |
 | 通知 | `GET`／`PATCH`／`DELETE /me/notifications`、`GET /me/notifications/unread-count`、`PATCH`／`DELETE /me/notifications/{notificationId}` | 不使用 `/me/notification-preferences`。閒置提醒目前由 [party](party.md) 自行讀取列表 |
 | 即時事件 | `chat.message_created`、`direct.room_changed`、`notification.created`、`subscription.revoked` | 訂閱 `lobby`、`party:{id}:chat`、`guild:{id}`、`direct:{roomId}`、`account:{id}`（自動） |
-| 對其他模組 | 大廳聊天元件 `LobbyChat` | 由 `index.ts` 匯出，`src/routes/-community.tsx` 使用。右欄切換介面與在隊跨頁訂閱元件於 F3.7 加入，私訊入口於 F5.2 加入 |
+| 對其他模組 | 聊天元件 `ChatPanel` | 由 `index.ts` 匯出，`src/routes/-community.tsx` 使用，包含大廳聊天、各隊伍聊天、切換清單與未讀數。在隊的房間由 `party` 的 `useJoinedParties` 提供，兩個模組不互相引用。私訊入口於 F5.2 加入 |
 
 ## Flow
 
-- 送出：`composer.tsx` > `lobby-chat.tsx` 檢查身分與內容 > `hooks/use-outbox.ts` > `src/shared/realtime` 的 `sendChat` > `ack`／`error`
+- 送出：`composer.tsx` > `conversation.tsx` 檢查身分與內容 > `hooks/use-outbox.ts` > `src/shared/realtime` 的 `sendChat` > `ack`／`error`
 - 接收：`chat.message_created` > `events.ts` > 去重後寫入聊天查詢快取
-- 載入：`src/routes/__root.tsx` > `-community-panel.tsx` > 動態載入 `-community.tsx` > `LobbyChat`
+- 載入：`src/routes/__root.tsx` > `-community-panel.tsx` > 動態載入 `-community.tsx` > `ChatPanel` > 每個聊天室一個 `Conversation`
+- 未讀：`hooks/use-unread.ts` 比對每個聊天室的快取與看過的最後一則 > `chat-list.tsx` 顯示。清單與手機分頁上的總數以 portal 放進 `AppShell` 提供的位置
 
 ## Shared state
 
-- 聊天查詢鍵 `['messaging', 'chat', room]`、私訊 `['messaging', 'direct', ...]`、通知 `['messaging', 'notifications', ...]`、未讀數 `['messaging', 'unread-count']`。
-- 大廳聊天的草稿、還沒有結果的訊息與捲動位置都是 `LobbyChat` 的元件狀態。`AppShell` 切換頁面、預覽房間卡或手機切換分頁時只隱藏右欄，不卸載，因此都會保留。
-- 隊聊加入多個對話後（F3.7），目前對話的選擇與各聊天室的草稿、捲動位置要能在切換時保留。實作時再決定用 Context 或模組內的外部 store。
+- 聊天查詢鍵 `['messaging', 'chat', room]`，隊伍聊天另加讀取的帳號（`['messaging', 'chat', room, accountId]`），因為每個人能讀到的起點不同。隊伍聊天沒有畫面使用後立即丟棄（`gcTime: 0`）。私訊 `['messaging', 'direct', ...]`、通知 `['messaging', 'notifications', ...]`、未讀數 `['messaging', 'unread-count']`。
+- 草稿、還沒有結果的訊息與捲動位置都是 `Conversation` 的元件狀態。切換聊天室，或 `AppShell` 切換頁面、預覽房間卡、手機切換分頁時都只隱藏，不卸載，因此都會保留。
+- 目前的聊天室與看過的最後一則是 `ChatPanel` 的元件狀態，只在這個分頁有效。隊伍聊天在隊期間一直掛載，因此同時負責跨頁訂閱。重新確認身分期間 `/me` 沒有資料，`-community.tsx` 沿用上一個帳號，`ChatPanel` 只隱藏隊伍聊天，也不讀取，確認換人或登出後才卸載。
 
 ## Invariants and gotchas
 
 - 不引入全域狀態套件。
-- 聊天的程式不能靜態匯入 `src/routes/__root.tsx`，否則會計入[首頁 JavaScript 上限](../conventions/ui-quality.md)。身分由 `-community-panel.tsx` 讀取後傳入，等下載完才讀取會多送一次 `/me`。手機第一次開啟聊天後才下載與讀取歷史。
+- 聊天的程式不能靜態匯入 `src/routes/__root.tsx`，否則會計入[首頁 JavaScript 上限](../conventions/ui-quality.md)。身分由 `-community-panel.tsx` 讀取後傳入，等下載完才讀取會多送一次 `/me`。手機登入後就下載，才能在開啟聊天前訂閱隊伍聊天並顯示未讀數，大廳聊天等第一次開啟才讀取。未登入時第一次開啟聊天才下載。
 - 重送由兩層負責，都沿用同一個 `client_msg_id`。第一次送出就被限流時，由 `hooks/use-outbox.ts` 鎖定輸入框並倒數後重送。斷線重連、後端暫時無法確認身分，以及重送時又被限流，由 `src/shared/realtime` 等待後重送，不通知畫面。後端先扣發言額度才辨識重送，因此重送會被自己上一次的額度擋下。
 - 後端以收到訊息當下的目前角色發言。身分變更到連線換新之間，`sendChat` 不送出訊息。切換角色的請求進行中，`useIsSwitchingCharacter` 讓畫面停止送出與重送。沒收到切換結果或其他分頁切換角色時，前端不知道後端的目前角色，因此以即時事件的發言者為準。後端核對發言角色後才能事先擋下，見[已知問題](../known-issues.md)。
 - 大廳與隊聊的歷史最多 100 則，不能往前翻頁，畫面最多保留 300 則，因此不使用虛擬捲動（[決策](../decisions/supplementary-dependencies.md)）。公會聊天與私訊有游標分頁，實作時再評估。
@@ -50,10 +51,10 @@ doc_type: module
 |---|---|---|---|
 | F2.3 | 通知中心、已讀、刪除、未讀徽章 | `OS-13` | `OS-34`（已完成） |
 | F2.4 | 大廳聊天、`client_msg_id` 重送、訊息去重、訪客發言 | `OS-12` | — |
-| F3.7 | 隊聊、右欄切換、在隊跨頁訂閱與房外提示 | `OS-12` | `OS-30`（已實作） |
+| F3.7 | 隊伍聊天、聊天室切換、在隊跨頁訂閱與未讀數 | `OS-12` | `OS-30`（已實作） |
 | F4.3 | 公會聊天（`body_html`） | `OS-17` | — |
 | F5.2 | 一對一私訊、右欄切換、離開狀態 | `OS-23`、`OS-24` | `OS-27`／`OS-28` 已完成，待後端掛載路由 |
 
 ## Unverified
 
-- 大廳聊天已完成。通知中心、隊聊、公會聊天與私訊尚無程式。
+- 大廳與隊伍聊天已完成。通知中心、公會聊天與私訊尚無程式。

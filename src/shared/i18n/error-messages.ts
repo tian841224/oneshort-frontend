@@ -54,6 +54,7 @@ export const ERROR_MESSAGES: Partial<Record<ErrorCode, string>> = {
   PARTY_SLOT_NOT_FOUND: '這個空位已不存在，請重新選擇。',
   PARTY_SLOT_OCCUPIED: '這個空位剛有人加入，請重新選擇。',
   PARTY_UNLINKED_NOT_ALLOWED: '這間房只開放已綁定 Discord 的會員加入。',
+  PARTY_VISIBILITY_CONFLICT: '房間狀態剛有變動，請確認後再試。',
   REQUEST_BODY_TOO_LARGE: '送出的內容太大',
   REQUEST_IN_PROGRESS: '相同的操作還在處理，請稍候',
   REQUEST_METHOD_NOT_ALLOWED: '不支援這個操作',
@@ -109,6 +110,5 @@ export const DETAIL_FALLBACK_CODES: readonly ErrorCode[] = [
   'PARTY_REVISION_CONFLICT',
   'PARTY_SLOT_CONFLICT',
   'PARTY_SLOT_LIMIT',
-  'PARTY_VISIBILITY_CONFLICT',
   'STATS_PRESENCE_UNAVAILABLE',
 ];

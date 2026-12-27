@@ -157,6 +157,22 @@ export function application(character: Character, slot: number | null): Applicat
   };
 }
 
+/** 閒置提醒的個人通知。minutes 是幾分鐘前送出的。 */
+export function idleNotice(
+  partyId: string,
+  stage: Schemas['PartyIdleStage'],
+  minutes = 0,
+): Schemas['MessagingNotificationItem'] {
+  return {
+    id: crypto.randomUUID(),
+    type: 'party.idle_warning',
+    actor: null,
+    created_at: new Date(Date.now() - minutes * 60_000).toISOString(),
+    read_at: null,
+    data: { party_id: partyId, stage },
+  };
+}
+
 /** 第 1 席是隊長狐狸拿鐵，其餘席位依 slots。 */
 export function party(
   number: number,
@@ -349,12 +365,21 @@ export function serveParty(
     },
   );
   const edit = vi.fn<(body: Schemas['PartyUpdatePartyRequest'], key: string | null) => Reply>(
-    (body) => {
+    ({ hidden, ...body }) => {
       state.party = { ...state.party, ...(body as Partial<Party>), password: null };
+      if (hidden !== undefined) {
+        state.party.status = hidden ? 'HIDDEN' : 'RECRUITING';
+        state.party.hidden_reason = hidden ? 'MANUAL' : null;
+      }
       update(state.party.viewer);
       return HttpResponse.json(state.party);
     },
   );
+  /** 有人確認還在，因閒置而隱藏的房間恢復公開。 */
+  const confirm = vi.fn<(key: string | null) => Reply>(() => {
+    state.party = { ...state.party, status: 'RECRUITING', hidden_reason: null };
+    return update(state.party.viewer);
+  });
   const url = base + '/parties/' + initial.id;
   const key = (request: Request) => request.headers.get('Idempotency-Key');
   server.use(
@@ -365,6 +390,7 @@ export function serveParty(
     http.patch(url + '/slots/:slotId', async ({ params, request }) =>
       editSlot(String(params.slotId), (await request.json()) as never, key(request)),
     ),
+    http.post(url + '/liveness', ({ request }) => confirm(key(request))),
     http.put(url + '/visitors/me', async ({ request }) =>
       visit((await request.json()) as never, key(request)),
     ),
@@ -414,5 +440,6 @@ export function serveParty(
     editSlot,
     replace,
     edit,
+    confirm,
   };
 }

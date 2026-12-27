@@ -86,6 +86,23 @@ describe('彈出層', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('疊在其他視窗上時，關閉後焦點回到原本的視窗，背景仍不能捲動', () => {
+    const locked = () => document.documentElement.classList.contains('modal-open');
+    show('compact');
+    const under = screen.getByRole('button', { name: '下一步' });
+    under.focus();
+    const above = render(
+      <ResponsiveDialog open mode="compact" title="提醒" onClose={() => undefined}>
+        內容
+      </ResponsiveDialog>,
+    );
+    above.unmount();
+    expect(document.activeElement).toBe(under);
+    expect(locked()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '關閉' }));
+    expect(locked()).toBe(false);
+  });
+
   it('切換步驟時沿用同一個視窗，即使主標題不變也將焦點移回標題', () => {
     const { dialog, trigger } = show('sheet');
     expect(screen.getByText('1／2')).toBeTruthy();

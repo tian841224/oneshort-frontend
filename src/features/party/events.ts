@@ -52,14 +52,51 @@ export function usePartyListEvents() {
   });
 }
 
+/** 收到新的閒置提醒時重讀提醒與那間房。 */
+export function useIdleEvents() {
+  const client = useQueryClient();
+  useRealtimeEvent('notification.created', ({ data }) => {
+    const notification = partyNotification(data);
+    if (notification?.type !== 'party.idle_warning') return;
+    for (const queryKey of [partyKeys.idleWarnings(), partyKeys.detail(notification.party_id)])
+      void client.invalidateQueries({ queryKey, refetchType: refetchType() });
+  });
+}
+
+/** 房間有更新的版本時重讀詳情。事件由訂閱中的房間送來，onChanged 可以一併重讀其他內容。 */
+export function usePartyChanges(
+  { id, revision }: Pick<Party, 'id' | 'revision'>,
+  onChanged?: () => void,
+) {
+  const client = useQueryClient();
+  function reread() {
+    onChanged?.();
+    return client.invalidateQueries({
+      queryKey: partyKeys.detail(id),
+      refetchType: refetchType(),
+    });
+  }
+  function changed({ data }: { data: { party_id: string; revision: number } }) {
+    if (data.party_id === id && data.revision > revision) void reread();
+  }
+  useRealtimeEvent('parties.changed', changed);
+  useRealtimeEvent('party.updated', changed);
+  useRealtimeEvent('party.member_joined', changed);
+  useRealtimeEvent('party.member_left', changed);
+  useRealtimeEvent('party.status_changed', changed);
+  useRealtimeEvent('party.closed', changed);
+  return reread;
+}
+
 /**
  * 房間頁的即時更新。房間本身的事件只有成員、管理者與看房者收得到，
  * 其他人靠公開房間的變動，審核結果則靠個人通知。onNotified 在收到這間房的個人通知時呼叫。
  */
 export function usePartyEvents(
-  { id, revision, viewer }: Party,
+  party: Party,
   onNotified: (notification: PartyNotification) => void,
 ) {
+  const { id, viewer } = party;
   const client = useQueryClient();
   const [revoked, setRevoked] = useState(0);
 
@@ -71,23 +108,8 @@ export function usePartyEvents(
     await client.cancelQueries({ queryKey });
     await client.invalidateQueries({ queryKey, refetchType: refetchType() });
   }
-  function refresh() {
-    void rereadApplications();
-    return client.invalidateQueries({
-      queryKey: partyKeys.detail(id),
-      refetchType: refetchType(),
-    });
-  }
-  function changed({ data }: { data: { party_id: string; revision: number } }) {
-    if (data.party_id === id && data.revision > revision) void refresh();
-  }
+  const refresh = usePartyChanges(party, () => void rereadApplications());
   useRealtimeRoom(PUBLIC_ROOM, () => void refresh());
-  useRealtimeEvent('parties.changed', changed);
-  useRealtimeEvent('party.updated', changed);
-  useRealtimeEvent('party.member_joined', changed);
-  useRealtimeEvent('party.member_left', changed);
-  useRealtimeEvent('party.status_changed', changed);
-  useRealtimeEvent('party.closed', changed);
   // 申請的變動不影響房間內容，只重讀管理者的待審申請。申請人可以一直申請再取消，因此合併重讀，
   // 避免用完管理者的讀取額度。
   function queued({ data }: { data: { party_id: string } }) {

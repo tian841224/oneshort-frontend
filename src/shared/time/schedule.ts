@@ -25,6 +25,13 @@ export function formatPast(iso: string, now = new Date()) {
   return (day === date.format(now) ? '' : day + ' ') + time.format(at);
 }
 
+/** 剩餘時間顯示為分與秒，例如 04:59。 */
+export function formatCountdown(seconds: number) {
+  return [Math.floor(seconds / 60), seconds % 60]
+    .map((value) => String(value).padStart(2, '0'))
+    .join(':');
+}
+
 /** 轉成日期時間欄位的內容，以臺灣時間表示，不含秒數。 */
 export function toTaipei(iso: string) {
   // 臺灣沒有日光節約時間，固定比 UTC 早 8 小時。

@@ -136,7 +136,7 @@ export const entryCopy = {
 export const statusCopy: Record<components['schemas']['PartyStatus'], string> = {
   RECRUITING: '招募中',
   ACTIVE: '暫無空位',
-  HIDDEN: '隱藏中',
+  HIDDEN: '閒置',
   CLOSED: '已關閉',
 };
 
@@ -159,6 +159,32 @@ export const pageCopy = {
   leaveWhich: '要讓哪個角色離開隊伍？',
   close: '關閉房間',
   closeQuestion: '確定要關閉這間房嗎？關閉後無法重新開啟。',
+  hide: '隱藏房間',
+  publish: '重新公開',
+  ended: '隊伍已關閉',
+  endedAt: (time: string) => `${time} 關閉`,
+};
+
+export const closeReasonCopy: Record<components['schemas']['PartyCloseReason'], string> = {
+  LEADER_CLOSED: '房主已關閉房間。',
+  ADMIN: '管理員已關閉房間。',
+  IDLE_TIMEOUT: '太久沒有動靜，房間已自動關閉。',
+  LEADER_EXPIRED: '房主已離開，房間已關閉。',
+  EMPTY: '房主離開公會後沒有人接任，房間已關閉。',
+  GUILD_DISBANDED: '公會已解散，房間已關閉。',
+};
+
+/** 閒置確認。 */
+export const idleCopy = {
+  title: '你還在隊伍裡嗎？',
+  hidden: '太久沒有動靜，房間已暫時隱藏。',
+  closingIn: (time: string) => `房間將在 ${time} 後關閉。`,
+  closing: '房間即將關閉。',
+  confirm: '我還在',
+  later: '稍後',
+  retry: '重試',
+  offline: '連線失敗，請重試。',
+  offlineInTime: '連線失敗，請在倒數結束前重試。',
 };
 
 /** 房主修改房間設定與空位。 */

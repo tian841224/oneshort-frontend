@@ -1,6 +1,7 @@
 import {
   type QueryFunctionContext,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -19,10 +20,12 @@ import { pendingIdentityRead, useMe, useReadMeState } from '../identity';
 import {
   applyToParty,
   closeParty,
+  confirmLiveness,
   createParty,
   getParties,
   getParty,
   getApplicationQueue,
+  getNotifications,
   getPendingApplications,
   joinParty,
   kickMember,
@@ -36,6 +39,7 @@ import {
   visitParty,
   withdrawApplication,
 } from './api';
+import { latestWarnings } from './idle';
 import type { LobbyFilters } from './rules';
 
 /** 進房前剛讀過的詳情，進入房間頁時不必馬上再讀一次。 */
@@ -50,6 +54,7 @@ export const partyKeys = {
   applications: (partyId: string) => ['party', 'applications', partyId] as const,
   /** 管理者要審核的申請。 */
   queue: (partyId: string) => [...partyKeys.applications(partyId), 'queue'] as const,
+  idleWarnings: () => ['party', 'idle-warnings'] as const,
   writeRetryAt: () => ['party', 'write-retry-at'] as const,
   passwordRetryAt: () => ['party', 'password-retry-at'] as const,
 };
@@ -66,6 +71,10 @@ export function usePartyLimits() {
 
 export function useParties(filters: LobbyFilters) {
   return usePages(partyKeys.list(filters), (cursor, signal) => getParties(filters, cursor, signal));
+}
+
+function isNotFound(error: unknown) {
+  return error instanceof ApiError && error.code === 'PARTY_NOT_FOUND';
 }
 
 /** 未登入時為 null，身分未知時為 undefined。 */
@@ -127,6 +136,32 @@ export function useParty(partyId: string) {
     ...partyOptions(partyId, accountOf(me)),
     staleTime: JUST_READ_MS,
     enabled: (query) => !isPending && canRead(query),
+  });
+}
+
+/** 仍然有效的閒置提醒與它的房間，順序同 latestWarnings。未登入時 account 為 undefined，沒有提醒。 */
+export function useIdleWarnings(account: string | undefined) {
+  const readAs = useReadAs();
+  const partyOptions = usePartyOptions();
+  const { data: warnings = [] } = useQuery({
+    queryKey: [...partyKeys.idleWarnings(), account ?? null],
+    queryFn: ({ signal }) =>
+      readAs(account, async () => latestWarnings(await getNotifications(signal))),
+    enabled: (query) => account !== undefined && canRead(query),
+  });
+  const rooms = useQueries({
+    queries: warnings.map(({ partyId }) => ({
+      ...partyOptions(partyId, account),
+      staleTime: JUST_READ_MS,
+      enabled: canRead,
+    })),
+  });
+  return warnings.flatMap((warning, index) => {
+    const { data: party, error } = rooms[index] ?? {};
+    // 看不到房間時仍保留先前的內容。
+    return party?.status === 'HIDDEN' && party.hidden_reason === 'IDLE' && !isNotFound(error)
+      ? [{ ...warning, party }]
+      : [];
   });
 }
 
@@ -257,6 +292,8 @@ export function usePartyWrites() {
     /** 沒有指定角色時，讓本人的所有角色離隊。 */
     leave: (target: Target, characterId: string | undefined) =>
       write(target, ['leave', characterId], (key) => leaveParty(target.partyId, characterId, key)),
+    confirm: (target: Target) =>
+      write(target, ['confirm'], (key) => confirmLiveness(target.partyId, key)),
     kick: (target: Target, memberId: string) =>
       write(target, ['kick', memberId], (key) => kickMember(target.partyId, memberId, key)),
     withdraw: (target: Target, applicationId: string) =>
@@ -330,9 +367,14 @@ export function useCreateParty() {
   };
 }
 
-/** 關閉後畫面會回到大廳，不重讀這間房。失敗時資格可能已經改變，重讀後顯示實際狀態。 */
+/**
+ * 關閉後畫面會回到大廳，不重讀這間房。失敗時資格可能已經改變，重讀後顯示實際狀態。
+ * 錯誤是 PARTY_NOT_FOUND 或 ACCESS_FORBIDDEN 時，房間還開著，但本人已經不是房主。
+ */
 export function useCloseParty(partyId: string) {
   const client = useQueryClient();
+  const { data: me } = useMe();
+  const readAs = useReadAs();
   const refreshLists = useRefreshLists();
   const keyed = useIntentKey();
   return useMutation({
@@ -341,8 +383,18 @@ export function useCloseParty(partyId: string) {
       try {
         await keyed(partyId, (key) => closeParty(partyId, key));
       } catch (error) {
-        // 已在其他裝置或因閒置關閉，結果和這次關閉成功相同。
-        if (!(error instanceof ApiError && error.code === 'PARTY_NOT_FOUND')) throw error;
+        if (!isNotFound(error)) throw error;
+        // 房間隱藏時，不是房主也是相同的錯誤。讀不到或已關閉，才和這次關閉成功相同。
+        // 結果不放進快取，畫面才不會在回到大廳之前先改變。
+        const { signal } = new AbortController();
+        const open = await readAs(accountOf(me), () => getParty(partyId, signal)).then(
+          ({ status }) => status !== 'CLOSED',
+          (reason: unknown) => {
+            if (isNotFound(reason)) return false;
+            throw reason;
+          },
+        );
+        if (open) throw error;
       }
     },
     onError: (error) => {

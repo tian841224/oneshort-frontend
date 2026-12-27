@@ -7,6 +7,7 @@ import { outcomeCopy as copy } from './copy';
 const contentSchema = v.object({
   party_id: v.string(),
   reason: v.fallback(v.optional(v.string()), undefined),
+  stage: v.fallback(v.optional(v.string()), undefined),
   character_id: v.fallback(v.optional(v.string()), undefined),
   character_ids: v.fallback(v.optional(v.array(v.string())), undefined),
 });

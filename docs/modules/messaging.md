@@ -20,7 +20,7 @@ doc_type: module
 | 路由 | `/messages`、`/notifications`；桌機右欄掛在 `src/routes/__root.tsx` | — |
 | 聊天歷史 | `GET /lobby/messages`、`GET /parties/{partyId}/messages`、`GET /guilds/{guildId}/messages` | 發送只走 WebSocket `chat.send` |
 | 私訊 | `GET`／`POST /me/direct-rooms`、`DELETE /me/direct-rooms/{roomId}`、`GET /me/direct-rooms/{roomId}/messages`、`PATCH /me/direct-rooms/{roomId}/read` | 契約標 `x-oneshort-mounted: false` |
-| 通知 | `GET`／`PATCH`／`DELETE /me/notifications`、`GET /me/notifications/unread-count`、`PATCH`／`DELETE /me/notifications/{notificationId}` | 不使用 `/me/notification-preferences` |
+| 通知 | `GET`／`PATCH`／`DELETE /me/notifications`、`GET /me/notifications/unread-count`、`PATCH`／`DELETE /me/notifications/{notificationId}` | 不使用 `/me/notification-preferences`。閒置提醒目前由 [party](party.md) 自行讀取列表 |
 | 即時事件 | `chat.message_created`、`direct.room_changed`、`notification.created`、`subscription.revoked` | 訂閱 `lobby`、`party:{id}:chat`、`guild:{id}`、`direct:{roomId}`、`account:{id}`（自動） |
 | 對其他模組 | 聊天面板元件、右欄切換介面、私訊入口插槽、在隊跨頁訂閱元件 | 由 `index.ts` 匯出 |
 

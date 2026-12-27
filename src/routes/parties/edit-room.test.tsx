@@ -203,7 +203,8 @@ describe('招募開關', () => {
 
   it('已關閉的房間不能再修改', async () => {
     serveParty(hosted(undefined, { status: 'CLOSED' }));
-    await openRoom();
+    await openApp(path);
+    await shown('隊伍已關閉');
     expect(screen.queryByRole('button', { name: /招募|調整|編輯/ })).toBeNull();
   });
 });

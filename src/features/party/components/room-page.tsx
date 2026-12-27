@@ -3,11 +3,20 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'rea
 import { ApiError, errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
 import { commonCopy } from '../../../shared/i18n/common-copy';
 import { useRealtimeRoom } from '../../../shared/realtime';
+import { formatSchedule } from '../../../shared/time/schedule';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useJobClasses } from '../../catalog';
 import { useKnowsOwnCharacters, useMe, useOwnCharacters } from '../../identity';
-import { editCopy, entryCopy, lobbyCopy, pageCopy as copy, roomCopy, statusCopy } from '../copy';
+import {
+  closeReasonCopy,
+  editCopy,
+  entryCopy,
+  lobbyCopy,
+  pageCopy as copy,
+  roomCopy,
+  statusCopy,
+} from '../copy';
 import { usePartyEvents } from '../events';
 import { type PartyEntry, usePartyEntry } from '../hooks/use-party-entry';
 import { explain, type PartyNotification } from '../outcome';
@@ -25,7 +34,6 @@ import {
   joinMethod,
   MAX_SLOTS,
   type Party,
-  type Slot,
   spareCharacters,
 } from '../room';
 import { leavableCharacters } from '../rules';
@@ -72,8 +80,11 @@ export function RoomPage({
   const [returned] = useState(received);
   /** 最近一次讀到房間時仍在隊的帳號，不含不會被移出的管理者。自己離隊時清除。 */
   const member = useRef<string>(undefined);
+  /** 本人確認離隊後，還沒重新讀到房間。 */
+  const left = useRef(false);
   const remember = useEffectEvent(() => {
     if (!party.data) return;
+    left.current = false;
     const { viewer, status } = party.data;
     const removable = viewer.is_member && !viewer.is_manager && status !== 'CLOSED';
     member.current = removable ? me?.account.id : undefined;
@@ -93,6 +104,8 @@ export function RoomPage({
     const seen = party.dataUpdatedAt > 0;
     // 隊員不需密碼，隱藏的房間也看得到，看不到通常是已經被移出。
     if (me && member.current === me.account.id) onBlocked('removed');
+    // 離開隱藏的房間後就看不到，不必說明原因。
+    else if (code === 'PARTY_NOT_FOUND' && left.current) onBack();
     else if (code === 'PARTY_NOT_FOUND') onBlocked('closed');
     // 只有剛直接開啟網址才主動要求登入。看房途中失去資格、登出或取消登入時都不要求。
     else if (!me && (seen || signedIn || returned)) onBlocked('private');
@@ -128,6 +141,7 @@ export function RoomPage({
           onBack={onBack}
           onLeaving={() => {
             member.current = undefined;
+            left.current = true;
           }}
         >
           {party.isError && (
@@ -179,7 +193,7 @@ function RoomSkeleton() {
 
 /** 本人在這間房的身分優先，沒有身分時才顯示房間狀態。已滿由加入方式的標籤說明。 */
 function standing({ status, viewer }: Party, full: boolean) {
-  if (status === 'CLOSED' || status === 'HIDDEN') return statusCopy[status];
+  if (status === 'HIDDEN') return statusCopy[status];
   if (viewer.is_member) return copy.joined;
   if (viewer.has_pending_application) return copy.pending;
   if (viewer.is_visitor) return copy.visiting;
@@ -230,9 +244,9 @@ function Room({
   const { data: jobs } = useJobClasses();
   const exit = useLeaveVisit(party.id);
   const close = useCloseParty(party.id);
-  const { updateSlot } = usePartyWrites();
+  const { update, updateSlot } = usePartyWrites();
   const [closing, setClosing] = useState(false);
-  /** 正在切換招募。 */
+  /** 正在切換招募或隱藏。 */
   const [working, setWorking] = useState(false);
   const [editing, setEditing] = useState<Editing>();
   const [Editor, setEditor] = useState<typeof RoomEditor>();
@@ -278,7 +292,8 @@ function Room({
   });
   const state = standing(party, method === 'full');
   const busy = entry.active || exit.isPending || working;
-  const managing = viewer.is_manager && party.status !== 'CLOSED';
+  const ended = party.status === 'CLOSED';
+  const managing = viewer.is_manager && !ended;
   const reviewable = managing && party.requires_approval;
   const queue = useApplicationQueue(party.id, reviewable ? me?.account.id : undefined);
   const [reviewing, setReviewing] = useState(false);
@@ -288,7 +303,7 @@ function Room({
 
   // 換頁或按下的按鈕消失後，焦點移到標題，鍵盤與螢幕閱讀器才知道目前的畫面。
   const heading = useRef<HTMLHeadingElement>(null);
-  const title = inside ? copy.title : roomCopy.detail;
+  const title = ended ? copy.ended : inside ? copy.title : roomCopy.detail;
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [title]);
@@ -307,12 +322,13 @@ function Room({
     setAction(next);
   }
 
-  async function toggle({ id, is_open }: Slot) {
+  /** 按下後立即送出，不另外開啟視窗。 */
+  async function toggle(send: (target: Parameters<typeof update>[0]) => Promise<unknown>) {
     if (!me) return;
     start();
     setWorking(true);
     try {
-      await updateSlot({ partyId: party.id, account: me.account.id }, id, { is_open: !is_open });
+      await send({ partyId: party.id, account: me.account.id });
     } catch (error) {
       entry.fail(party.id, error);
     }
@@ -387,25 +403,35 @@ function Room({
           type={party.type}
           className="h-20 w-21.75 shrink-0 lg:h-30 lg:w-41.5 lg:[&_svg]:size-11"
         />
-        <div className="flex min-h-20 min-w-0 flex-1 flex-col justify-between gap-1 lg:min-h-28">
+        <div
+          className={
+            'flex min-h-20 min-w-0 flex-1 flex-col gap-1 lg:min-h-28 ' +
+            (ended ? 'justify-center' : 'justify-between')
+          }
+        >
           <h3 className="font-bold text-title [overflow-wrap:anywhere] lg:text-[21px] lg:leading-7 lg:font-normal">
             {party.title}
           </h3>
           <p className="text-sm [overflow-wrap:anywhere] lg:text-lg">
-            {party.target.name} · {departure(party)}
+            {party.target.name}
+            {ended
+              ? party.closed_at && ' · ' + copy.endedAt(formatSchedule(party.closed_at))
+              : ' · ' + departure(party)}
           </p>
-          <p className="flex flex-wrap items-center gap-2">
-            <MethodTag method={method} />
-            {state && <span className={tagStyle + ' bg-notice-box text-notice'}>{state}</span>}
-            {party.channel !== null && (
-              <span className="ml-1.5 text-md font-bold text-notice lg:font-normal">
-                {roomCopy.channel(party.channel)}
-              </span>
-            )}
-          </p>
+          {!ended && (
+            <p className="flex flex-wrap items-center gap-2">
+              <MethodTag method={method} />
+              {state && <span className={tagStyle + ' bg-notice-box text-notice'}>{state}</span>}
+              {party.channel !== null && (
+                <span className="ml-1.5 text-md font-bold text-notice lg:font-normal">
+                  {roomCopy.channel(party.channel)}
+                </span>
+              )}
+            </p>
+          )}
         </div>
       </div>
-      {party.note && (
+      {!ended && party.note && (
         <p className="mt-3 text-md leading-5.5 [overflow-wrap:anywhere] whitespace-pre-line lg:mt-4">
           {party.note}
         </p>
@@ -413,7 +439,9 @@ function Room({
       <div className="mt-4 mb-2 flex items-center justify-between gap-3 lg:mt-6 lg:mb-3.5">
         <h3 className="leading-6 font-bold text-title lg:text-[18px] lg:font-normal">
           {roomCopy.members}{' '}
-          <span className="ml-1">{roomCopy.count(occupied, party.slots.length)}</span>
+          <span className="ml-1">
+            {ended ? occupied : roomCopy.count(occupied, party.slots.length)}
+          </span>
         </h3>
         <ReviewEntry
           queue={queue}
@@ -423,6 +451,11 @@ function Room({
           }}
         />
       </div>
+      {ended &&
+        party.close_reason !== null &&
+        Object.hasOwn(closeReasonCopy, party.close_reason) && (
+          <p className="mb-2 text-md text-danger">{closeReasonCopy[party.close_reason]}</p>
+        )}
       {/* 還沒進房時，底部的「進入房間」按鈕已經顯示倒數。 */}
       {(entry.failure !== undefined || (inside && entry.seconds > 0)) && (
         <div className="mb-2 flex flex-wrap gap-x-3 text-md text-danger">
@@ -431,7 +464,7 @@ function Room({
         </div>
       )}
       <SlotList
-        party={party}
+        party={ended ? { ...party, slots: party.slots.filter(({ member }) => member) } : party}
         jobs={jobs}
         own={own ?? []}
         spare={spare}
@@ -447,7 +480,9 @@ function Room({
         }}
         onAction={open}
         onEdit={(slot) => void edit({ name: 'slot', slot })}
-        onToggle={(slot) => void toggle(slot)}
+        onToggle={({ id, is_open }) =>
+          void toggle((target) => updateSlot(target, id, { is_open: !is_open }))
+        }
       />
       {visitable && !inside && (
         <Bottom>
@@ -492,6 +527,20 @@ function Room({
               {copy.close}
             </Button>
           )}
+          {managing && (
+            <Button
+              variant="secondary"
+              className="enabled:text-title"
+              disabled={!online || busy || entry.seconds > 0}
+              onClick={() =>
+                void toggle((target) =>
+                  update(target, { hidden: party.status !== 'HIDDEN' }, undefined),
+                )
+              }
+            >
+              {party.status === 'HIDDEN' ? copy.publish : copy.hide}
+            </Button>
+          )}
           {managing && (occupied < party.slots.length || party.slots.length < MAX_SLOTS) && (
             <Button
               disabled={!online || busy || entry.seconds > 0}
@@ -502,10 +551,14 @@ function Room({
           )}
         </Bottom>
       )}
-      {closing && (
+      {closing && !ended && (
         <CloseDialog
           close={close}
           onClosed={onBack}
+          onLost={(reason) => {
+            setClosing(false);
+            entry.report(party.id, reason);
+          }}
           onCancel={() => {
             setClosing(false);
           }}
@@ -537,7 +590,7 @@ function Room({
           }}
         />
       )}
-      {action && me && (
+      {action && !ended && me && (
         <MemberDialog
           action={action}
           partyId={party.id}

@@ -1,3 +1,4 @@
+export { IdlePrompt } from './components/idle-prompt';
 export { Lobby } from './components/lobby';
 export { RoomPage } from './components/room-page';
 export { useBackToLobby } from './hooks/use-back-to-lobby';

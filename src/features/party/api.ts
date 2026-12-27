@@ -79,6 +79,21 @@ export async function updateSlot(
   });
 }
 
+/** 本人的個人通知，新的在前。一次最多取一頁，只用來找最近的閒置提醒。 */
+export async function getNotifications(signal: AbortSignal) {
+  const { data } = await api.GET('/me/notifications', {
+    signal,
+    params: { query: { limit: PAGE_SIZE } },
+  });
+  if (!data) throw new Error('通知列表缺少回應內容');
+  return data.items;
+}
+
+/** 確認仍在隊伍中，因閒置而隱藏的房間會恢復公開。 */
+export async function confirmLiveness(partyId: string, key: string) {
+  await api.POST('/parties/{partyId}/liveness', { params: writeTo(partyId, key) });
+}
+
 /** 本人在這間房的待審申請。 */
 export async function getPendingApplications(partyId: string, signal: AbortSignal) {
   const { data } = await api.GET('/me/applications', {

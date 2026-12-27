@@ -1,4 +1,5 @@
 export {
+  sendChat,
   useRealtimeConnection,
   useRealtimeEvent,
   useRealtimePaused,

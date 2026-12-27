@@ -92,8 +92,8 @@ describe('還沒進房', () => {
       ]);
     });
     expect(screen.queryByRole('button', { name: /加入/ })).toBeNull();
+    expect(await screen.findByRole('heading', { name: '大廳聊天' })).toBeTruthy();
     expect(screen.queryByText('隊伍聊天')).toBeNull();
-    expect(screen.getByRole('heading', { name: '大廳聊天' })).toBeTruthy();
   });
 
   it('隊長佔位但沒有填名稱時顯示已保留', async () => {
@@ -851,7 +851,7 @@ describe('讀不到房間', () => {
     await shown('隊伍房間');
     const connection = socket();
     await waitFor(() => {
-      expect(connection.rooms('subscribe')).toHaveLength(2);
+      expect(connection.partyRooms).toHaveLength(2);
     });
     function expire() {
       const { party: current } = api.state;
@@ -957,10 +957,10 @@ describe('讀不到房間', () => {
     expect(main.getByText(message)).toBeTruthy();
     expect(passwordDialog()).toBeNull();
     expect(screen.queryByText('看房中')).toBeNull();
-    const subscribed = connection.rooms('subscribe');
+    const subscribed = connection.partyRooms;
 
     await advance(30_000);
-    expect(connection.rooms('subscribe')).toEqual(subscribed);
+    expect(connection.partyRooms).toEqual(subscribed);
     read.mockImplementation(() =>
       HttpResponse.json({ ...state.party, viewer: { ...state.party.viewer, is_visitor: true } }),
     );
@@ -1359,17 +1359,17 @@ describe('即時更新', () => {
     await openApp(path);
     await shown('隊伍詳情');
     const connection = socket();
-    expect(connection.rooms('subscribe')).toEqual(['parties:public']);
+    expect(connection.partyRooms).toEqual(['parties:public']);
     fireEvent.click(button('進入房間'));
     await shown('隊伍房間');
     await waitFor(() => {
-      expect(connection.rooms('subscribe')).toEqual(['parties:public', 'party:' + id]);
+      expect(connection.partyRooms).toEqual(['parties:public', 'party:' + id]);
     });
     emit('subscription.revoked', { rooms: ['party:' + id] }, 'account:1');
     await waitFor(() => {
-      expect(connection.rooms('subscribe')).toHaveLength(3);
+      expect(connection.partyRooms).toHaveLength(3);
     });
-    expect(connection.rooms('subscribe').at(-1)).toBe('party:' + id);
+    expect(connection.partyRooms.at(-1)).toBe('party:' + id);
   });
 
   it('待審核時不訂閱這間房，收到處理結果的通知後更新', async () => {
@@ -1380,7 +1380,7 @@ describe('即時更新', () => {
     await openApp(path);
     expect(await screen.findByText('待審核')).toBeTruthy();
     const connection = socket();
-    expect(connection.rooms('subscribe')).toEqual(['parties:public']);
+    expect(connection.partyRooms).toEqual(['parties:public']);
     state.party = as({ is_member: true }, {}, [slot(5, mine(hoshino)), slot(6)]);
     emit(
       'notification.created',

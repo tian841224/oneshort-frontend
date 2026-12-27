@@ -12,7 +12,7 @@ export class FakeSocket extends EventTarget {
   }
 
   readyState: number = FakeSocket.CONNECTING;
-  sent: { op: string; ref?: string; room?: string }[] = [];
+  sent: { op: string; ref?: string; room?: string; client_msg_id?: string; body?: string }[] = [];
   readonly url: string;
 
   constructor(url: string | URL) {
@@ -46,6 +46,16 @@ export class FakeSocket extends EventTarget {
 
   emit(type: string, data: unknown = {}, room = 'broadcast') {
     this.receive({ id: '1', room, type, data, ts: '2026-12-24T08:00:00Z' });
+  }
+
+  /** 送出的聊天訊息。 */
+  get chats() {
+    return this.sent.filter((frame) => frame.op === 'chat.send');
+  }
+
+  /** 依序訂閱過的隊伍房間。每一頁都會訂閱的大廳聊天不列入，它下載完成的時間不固定。 */
+  get partyRooms() {
+    return this.rooms('subscribe').filter((room) => room !== 'lobby');
   }
 
   rooms(op: 'subscribe' | 'unsubscribe') {

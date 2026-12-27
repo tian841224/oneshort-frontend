@@ -53,6 +53,7 @@ const identityKeys = {
   characterRecovery: (account: string) => ['identity', 'character-recovery', account] as const,
   characterRetryAt: () => ['identity', 'character-retry-at'] as const,
   createCharacter: () => ['identity', 'create-character'] as const,
+  switchCharacter: () => ['identity', 'switch-character'] as const,
   discordRetryAt: () => ['identity', 'discord-retry-at'] as const,
   editRetryAt: () => ['identity', 'edit-retry-at'] as const,
   createGuest: () => ['identity', 'create-guest'] as const,
@@ -540,9 +541,11 @@ function settleRole(client: QueryClient, error: unknown) {
 function useRoleMutation(
   send: (id: string, key: string) => Promise<Role>,
   onSuccess: (client: QueryClient, role: Role) => void,
+  mutationKey?: readonly string[],
 ) {
   const client = useQueryClient();
   return useMutation({
+    ...(mutationKey && { mutationKey }),
     networkMode: 'always',
     mutationFn: ({ id, key }: { id: string; key: string }) => send(id, key),
     onSuccess: (role) => {
@@ -557,7 +560,7 @@ function useRoleMutation(
 }
 
 export function useSwitchCharacter(account: string) {
-  return useRoleMutation(switchCharacter, (client, selected) => {
+  function select(client: QueryClient, selected: Role) {
     client.setQueryData<Me>(identityKeys.me(), (me) =>
       me?.account.id === account ? { ...me, character: currentCharacter(selected) } : me,
     );
@@ -565,7 +568,13 @@ export function useSwitchCharacter(account: string) {
       roles?.map((role) => ({ ...role, is_primary: role.id === selected.id })),
     );
     void refreshRoles(client);
-  });
+  }
+  return useRoleMutation(switchCharacter, select, identityKeys.switchCharacter());
+}
+
+/** 切換目前角色的請求還沒有結果。這段期間後端的目前角色可能和畫面不同。 */
+export function useIsSwitchingCharacter() {
+  return useIsMutating({ mutationKey: identityKeys.switchCharacter() }) > 0;
 }
 
 export function useEnableCharacter() {

@@ -5,6 +5,7 @@ import { OnlineCount } from '../features/stats';
 import { useRealtimeConnection } from '../shared/realtime';
 import { AppShell } from '../shared/ui/app-shell';
 import { StatusPage } from '../shared/ui/status-page';
+import { CommunityPanel } from './-community-panel';
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -26,12 +27,7 @@ function RootLayout() {
         account={<IdentityEntry />}
         status={<OnlineCount />}
         onHome={backToLobby}
-        panel={
-          <>
-            <h2 className="text-xl font-bold text-title">大廳聊天</h2>
-            <p className="mt-4 text-md text-muted">尚無聊天訊息</p>
-          </>
-        }
+        panel={<CommunityPanel />}
       >
         <Outlet />
       </AppShell>

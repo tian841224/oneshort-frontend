@@ -70,7 +70,7 @@ none
 - **富文字編輯器**：Tiptap 只啟用後端 HTML 白名單內的格式，送出的內容仍以後端清洗結果為準。
 - **圖示**：只用 lucide-react，不混用其他圖示套件。
 - **測試**：MSW 的 mock 回應型別取自 `src/contract/`；端對端測試接本機真實後端，不以 mock 取代跨端驗收；`@axe-core/playwright` 在端對端測試中檢查主要頁面。
-- **虛擬捲動**：聊天紀錄、大廳房間列表、線上成員等可能超過一百筆的列表使用 TanStack Virtual，搭配游標分頁載入。
+- **虛擬捲動**：大廳房間列表、線上成員等以游標分頁、筆數沒有上限的列表使用 TanStack Virtual。大廳與隊伍聊天最多保留 300 則，不使用。
 - **監控與個資**：Faro 不送使用者輸入內容與 cookie；所有訊號帶 `env`（`demo`、`production`）與 `service=frontend` 標籤，送進與後端共用的 Grafana Cloud stack。
 - **純靜態 SPA，無前端伺服器追蹤**：前端沒有應用伺服器，不需要 `@vercel/otel` 等伺服器端追蹤工具，瀏覽器端錯誤與效能一律由 Grafana Faro 收集。
 

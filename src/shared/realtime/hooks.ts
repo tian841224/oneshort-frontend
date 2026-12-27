@@ -1,7 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
-import { notifySessionChanged, onSessionEvent } from '../api';
 import {
+  ApiError,
+  isSessionEventPending,
+  notifySessionChanged,
+  notifySessionExpired,
+  onSessionEvent,
+} from '../api';
+import {
+  type ChatAck,
+  type ChatMessage,
   createRealtimeClient,
   wsUrlFrom,
   type RealtimeEventOf,
@@ -15,7 +23,34 @@ const realtime = createRealtimeClient({
   onExpired: notifySessionChanged,
   isOnline: () => navigator.onLine,
   isVisible: () => document.visibilityState === 'visible',
+  isIdentityChanging: isSessionEventPending,
 });
+
+/**
+ * 送出聊天訊息，重送與放棄的方式見 client 的 sendChat。
+ * 只有空白的訊息不會儲存，結果沒有 ack。登入已失效時比照寫入請求開啟登入。
+ */
+export function sendChat(
+  message: ChatMessage,
+  onResult: (error: ApiError | null, ack?: ChatAck) => void,
+) {
+  return realtime.sendChat(message, (reply) => {
+    if (!('code' in reply)) {
+      onResult(null, reply.data);
+      return;
+    }
+    // 即時連線的錯誤沒有 HTTP 狀態碼，轉成同一種錯誤以共用文案。
+    onResult(
+      new ApiError({
+        status: 0,
+        code: reply.code,
+        detail: reply.message,
+        retryAfterSeconds: reply.retry_after ?? null,
+      }),
+    );
+    if (reply.code === 'ACCESS_SESSION_REQUIRED') notifySessionExpired();
+  });
+}
 
 /** 在根版面掛載一次，維持整個分頁的即時連線。 */
 export function useRealtimeConnection() {

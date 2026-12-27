@@ -395,7 +395,7 @@ describe('即時更新', () => {
     act(() => {
       FakeSocket.last.accept();
     });
-    expect(FakeSocket.last.rooms('subscribe')).toEqual(['parties:public']);
+    expect(FakeSocket.last.partyRooms).toEqual(['parties:public']);
     change();
     await advance(100);
     expect(reads).toHaveLength(2);
@@ -721,6 +721,7 @@ describe('預覽', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     serve(() => [zakum, mushroom]);
     await open();
+    await within(panel()).findByRole('heading', { name: '大廳聊天' });
     const first = await card('炎魔速刷');
     fireEvent.pointerEnter(first, { pointerType: 'mouse' });
     const text = preview()?.textContent;
@@ -884,7 +885,7 @@ describe('預覽', () => {
     await screen.findByRole('region', { name: '隊伍詳情' });
     fireEvent.click(button('聊天'));
     expect(preview()).toBeNull();
-    expect(within(panel()).getByRole('heading', { name: '大廳聊天' })).toBeTruthy();
+    expect(await within(panel()).findByRole('heading', { name: '大廳聊天' })).toBeTruthy();
     fireEvent.click(button('房間'));
     await waitFor(() => {
       expect(preview()).toBeNull();

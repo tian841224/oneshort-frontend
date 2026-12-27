@@ -48,7 +48,7 @@ none
 
 - 首頁（大廳）首次載入的 JavaScript 經 gzip 後不超過 200 KB（200,000 位元組）；Tiptap、DOMPurify、react-markdown、`/admin/*` 不進入首頁 bundle（[tech-stack](tech-stack.md)）。
 - 以手機網路為準：Web Vitals 目標 LCP ≤ 2.5 秒、INP ≤ 200 毫秒、CLS ≤ 0.1，F6 起以 Faro 實際量測。
-- 長列表使用虛擬捲動。
+- 筆數沒有上限的長列表使用虛擬捲動（[tech-stack](tech-stack.md)）。
 
 **瀏覽器支援**
 

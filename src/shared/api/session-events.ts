@@ -135,3 +135,8 @@ export function onSessionEvent(listener: SessionListener) {
 export function notifySessionChanged() {
   sessionEvents.emit('changed');
 }
+
+/** 給 shared/realtime 在使用者送出的訊息被拒為未登入時呼叫，比照寫入請求開啟登入。 */
+export function notifySessionExpired() {
+  sessionEvents.emit('expired');
+}

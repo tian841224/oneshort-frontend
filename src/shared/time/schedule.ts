@@ -25,6 +25,18 @@ export function formatPast(iso: string, now = new Date()) {
   return (day === date.format(now) ? '' : day + ' ') + time.format(at);
 }
 
+/** 訊息的日期以臺灣時間顯示，今天與昨天用文字，其他日期顯示月日。 */
+export function formatDay(iso: string, now = new Date()) {
+  const day = date.format(new Date(iso));
+  if (day === date.format(now)) return '今天';
+  return day === date.format(now.getTime() - DAY_MS) ? '昨天' : day;
+}
+
+/** 以臺灣時間顯示時刻。 */
+export function formatTime(iso: string) {
+  return time.format(new Date(iso));
+}
+
 /** 剩餘時間顯示為分與秒，例如 04:59。 */
 export function formatCountdown(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60]

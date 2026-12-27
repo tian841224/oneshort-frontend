@@ -24,7 +24,7 @@ doc_type: flow
   - 綁定（`intent=link`）> `POST /me/identities/discord` 成功 > 依驗證過的 `returnTo` 回到原頁面並展開會員選單，顯示「Discord 已綁定」。
 - 解除 Discord 綁定 > 會員選單「Discord 已綁定」 > 確認 > `DELETE /me/identities/discord` > 重讀 `/me` > 展開會員選單，顯示「綁定 Discord」。
 - 會員登出 > `POST /auth/logout` > 重新讀取 `/me`，更新為未登入 > 其他分頁同步更新
-- session 失效：401 `ACCESS_SESSION_REQUIRED` 或 WebSocket 4401 > `shared/api` 依 [architecture](../architecture.md) 的 session 事件規則分類為 `changed` 或 `expired` > `identity` 讓 `/me` 失效重讀；只有 `expired` 開啟登入對話框
+- session 失效：401 `ACCESS_SESSION_REQUIRED`、聊天訊息被拒為 `ACCESS_SESSION_REQUIRED` 或 WebSocket 4401 > `shared/api` 依 [architecture](../architecture.md) 的 session 事件規則分類為 `changed` 或 `expired` > `identity` 讓 `/me` 失效重讀；只有 `expired` 開啟登入對話框
 - 訪客做會員操作：使用者觸發的寫入回 403 `ACCESS_MEMBER_REQUIRED` > `shared/api` 發出 `member-required` > `identity` 開啟快速登入並說明原因，身分維持不變
 
 ## Business rules
@@ -58,7 +58,7 @@ doc_type: flow
 - 〔前端〕依 `returnTo` 返回時，先依[返回位置規則](../conventions/security.md)驗證站內路徑。缺少或不合法時回首頁 `/`，例如 `//example.com` 不可作為返回位置。`/auth/` 開頭的頁面也不作為返回位置，避免登入後又回到登入頁。
 - 〔後端〕訪客做會員操作 → 403 `ACCESS_MEMBER_REQUIRED`；前端開啟快速登入，提示「這個功能需要會員身分，請登入或註冊。」，不顯示一般錯誤。可用帳號與 PIN 或 Discord 登入，也可切換到註冊。關閉後仍是原訪客。其他 403（例如 `ACCESS_FORBIDDEN`）直接在操作處顯示對應文案，不另開視窗。
 - 〔後端〕session 不存在或過期 → 401 `ACCESS_SESSION_REQUIRED`（WebSocket 為 4401）。
-- 〔前端〕使用者觸發的寫入（送出、建立、申請等）回 401 `ACCESS_SESSION_REQUIRED` → 開啟快速登入，提示「登入狀態已過期，請重新登入。」；使用者按下「綁定 Discord」等操作所觸發的讀取比照處理；`GET /me` 回 401、其他讀取或自動送出的背景寫入回 401 `ACCESS_SESSION_REQUIRED`，或 WebSocket 以 4401 關閉 → 只把身分狀態更新為未登入，不打斷使用者；錯誤碼不是 `ACCESS_SESSION_REQUIRED` 的 401 依該錯誤碼的文案處理，不影響身分狀態。分類的實作方式見 [architecture](../architecture.md)。
+- 〔前端〕使用者觸發的寫入（送出、建立、申請等）回 401 `ACCESS_SESSION_REQUIRED`，或送出的聊天訊息被拒為同一個錯誤碼 → 開啟快速登入，提示「登入狀態已過期，請重新登入。」；使用者按下「綁定 Discord」等操作所觸發的讀取比照處理；`GET /me` 回 401、其他讀取或自動送出的背景寫入回 401 `ACCESS_SESSION_REQUIRED`，或 WebSocket 以 4401 關閉 → 只把身分狀態更新為未登入，不打斷使用者；錯誤碼不是 `ACCESS_SESSION_REQUIRED` 的 401 依該錯誤碼的文案處理，不影響身分狀態。分類的實作方式見 [architecture](../architecture.md)。
 - 〔前端〕會員點「登出」直接送出，不另外確認。成功後各分頁都更新為未登入。失敗時維持原身分，在按鈕下方顯示「登出失敗，請再試一次。」並捲到可視範圍，可再按一次。離線時停用。送出期間不收合選單，也停用選單的其他項目，避免錯過失敗訊息而誤以為已登出。
 - 〔前端〕訪客要登入其他帳號時，在登入前告知會離開目前的隊伍，且不保留訪客資料。若登入前還無法判斷會登入既有帳號或原地升級，提示以「若登入其他帳號」開頭。確定為原地升級時保留訪客資料，不顯示提醒。登入後不再顯示離隊明細或取消申請筆數。
 - 〔後端〕PIN 連續輸入錯誤 → 429 並帶 `Retry-After`；前端依秒數倒數，期間停用送出。關閉重開仍沿用同分頁的倒數，不記住 PIN，不自動重送。

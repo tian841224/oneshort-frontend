@@ -9,9 +9,9 @@ import type { components } from '../src/contract/openapi.gen';
 import { localConnection } from '../scripts/local-https';
 import { signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
+import { closeRoom, closeRooms, currentCharacter, opened, openRoom } from './rooms';
 
 type Schemas = components['schemas'];
-type CreateParty = Schemas['PartyCreatePartyRequest'];
 
 const { frontend, backend } = localConnection(process.env);
 const api = backend + '/api/v3';
@@ -19,42 +19,6 @@ const api = backend + '/api/v3';
 // trace 會記錄 Cookie 與 Set-Cookie。
 test.use({ trace: 'off' });
 test.beforeEach(watchPolicy);
-
-const opened: [APIRequestContext, string][] = [];
-
-async function currentCharacter(request: APIRequestContext) {
-  const me = (await (await request.get(api + '/me')).json()) as { character: { id: string } };
-  return me.character.id;
-}
-
-/** 目前的會員開房。即時隊伍同時只能有一間，要開多間時以 scheduled_at 錯開。 */
-async function openRoom(
-  { request }: { request: APIRequestContext },
-  target: string,
-  room: Partial<CreateParty>,
-) {
-  const response = await request.post(api + '/parties', {
-    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
-    data: {
-      kind: 'STANDARD',
-      scope: 'PUBLIC',
-      type: 'BOSS',
-      leader_character_id: await currentCharacter(request),
-      target_custom_name: target,
-      ...room,
-    } satisfies CreateParty,
-  });
-  expect(response.status(), await response.text()).toBe(201);
-  const { id } = (await response.json()) as { id: string };
-  opened.push([request, id]);
-  return id;
-}
-
-async function closeRoom(request: APIRequestContext, id: string) {
-  await request.delete(api + '/parties/' + id, {
-    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
-  });
-}
 
 // 建立測試會員屬於匿名寫入，以 IP 計算，每分鐘 20 次，前後案例共用。
 // 每個案例只建立一個，開房的另一位會員由同一種裝置的案例共用。
@@ -65,7 +29,7 @@ test.beforeAll(async ({ playwright }) => {
 });
 test.afterAll(() => leader.request.dispose());
 test.beforeEach(({ context }) => signIn(context));
-test.afterEach(() => Promise.all(opened.splice(0).map((room) => closeRoom(...room))));
+test.afterEach(closeRooms);
 
 /** 隊長審核唯一一筆待審申請。 */
 async function review(id: string, action: Schemas['PartyReviewAction']) {

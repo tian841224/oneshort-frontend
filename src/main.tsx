@@ -30,6 +30,8 @@ declare module '@tanstack/react-router' {
     partyPreview?: string;
     /** 從大廳進入房間時的篩選條件。有值代表上一筆瀏覽紀錄就是大廳。 */
     lobby?: LobbyFilters;
+    /** 從參與紀錄進入房間。有值代表上一筆瀏覽紀錄就是參與紀錄。 */
+    partyHistory?: boolean;
     /** 從登入頁或 Discord 返回原頁，不論是否登入成功。 */
     fromLogin?: boolean;
     /** 看不到而退回大廳的房間。大廳依原因顯示通知，或接著要求輸入密碼。 */

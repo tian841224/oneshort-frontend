@@ -60,17 +60,18 @@ function Connectivity() {
   );
 }
 
-const HOME = '房間';
+const ROOMS = '房間';
+const PARTIES = '隊伍';
 const NOTICES = '通知';
 const CHAT = '聊天';
 const sections = [
-  { label: HOME, icon: LayoutGrid },
-  { label: '隊伍', icon: Users },
+  { label: ROOMS, icon: LayoutGrid },
+  { label: PARTIES, icon: Users },
   { label: '公會', icon: Castle },
   { label: NOTICES, icon: Bell },
   { label: CHAT, icon: MessagesSquare },
 ];
-const OPEN_SECTIONS = [HOME, NOTICES, CHAT];
+const OPEN_SECTIONS = [ROOMS, PARTIES, NOTICES, CHAT];
 
 interface PanelCover {
   close: () => void;
@@ -126,7 +127,9 @@ export function AppShell({
   notifications,
   account,
   status,
-  onHome,
+  inParties,
+  onRooms,
+  onParties,
 }: {
   children: ReactNode;
   /** 右側欄原本的內容，手機在「聊天」顯示。一直保持掛載，切換頁面或旋轉螢幕時狀態不會遺失。 */
@@ -135,11 +138,15 @@ export function AppShell({
   notifications?: (props: NotificationsProps) => ReactNode;
   account?: ReactNode;
   status?: ReactNode;
-  /** 主畫面已經顯示時再按「房間」。 */
-  onHome?: () => void;
+  /** 主畫面屬於「隊伍」，否則屬於「房間」。 */
+  inParties?: boolean;
+  /** 前往「房間」。手機從通知或聊天返回原本的主畫面時不呼叫。 */
+  onRooms?: () => void;
+  /** 前往「隊伍」，同上。 */
+  onParties?: () => void;
 }) {
-  /** 手機目前的分頁，桌機固定顯示房間與聊天。 */
-  const [selected, setSelected] = useState(HOME);
+  /** 手機蓋住主畫面的分頁。桌機固定顯示主畫面與聊天，不使用。 */
+  const [selected, setSelected] = useState<string>();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [cover, setCover] = useState<PanelCover | null>(null);
   const [nav, setNav] = useState<HTMLElement | null>(null);
@@ -147,9 +154,10 @@ export function AppShell({
   const [noticeTab, setNoticeTab] = useState<HTMLElement | null>(null);
   const [pane, setPane] = useState<HTMLElement | null>(null);
   const isDesktop = useIsDesktop();
-  const current = isDesktop ? HOME : selected;
+  const main = inParties ? PARTIES : ROOMS;
+  const current = (isDesktop ? undefined : selected) ?? main;
   const showChat = current === CHAT;
-  const covered = cover !== null && current === HOME;
+  const covered = cover !== null && current === main;
   const mainCovered = covered && !isDesktop;
   const panelContext = useMemo(() => ({ slot, setCover }), [slot]);
 
@@ -184,7 +192,7 @@ export function AppShell({
             tab: noticeTab,
             pane,
             showMain: () => {
-              setSelected(HOME);
+              setSelected(undefined);
             },
           })}
           {account}
@@ -200,10 +208,14 @@ export function AppShell({
               disabled={!OPEN_SECTIONS.includes(label)}
               aria-current={label === current ? 'page' : undefined}
               onClick={() => {
-                setSelected(label);
-                if (label !== HOME) return;
-                if (cover && !isDesktop) cover.close();
-                else if (current === HOME) onHome?.();
+                if (label === NOTICES || label === CHAT) {
+                  setSelected(label);
+                  return;
+                }
+                setSelected(undefined);
+                if (label === main && cover && !isDesktop) cover.close();
+                else if (label !== main || current === main)
+                  (label === PARTIES ? onParties : onRooms)?.();
               }}
             >
               <span className="relative">

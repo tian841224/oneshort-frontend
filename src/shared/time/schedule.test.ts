@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   formatCountdown,
   formatDay,
+  formatDayTitle,
   formatPast,
   formatSchedule,
   formatTime,
@@ -38,6 +39,15 @@ it.each([
 ])('訊息時間 %s 的日期為 %s，時刻為 %s', (iso, day, time) => {
   expect(formatDay(iso, now)).toBe(day);
   expect(formatTime(iso)).toBe(time);
+});
+
+it.each([
+  ['2026-12-24T12:18:00Z', '今天'],
+  ['2026-12-23T15:59:00Z', '昨天'],
+  ['2026-12-22T15:59:00Z', '12 月 22 日'],
+  ['2027-01-02T13:30:00Z', '1 月 2 日'],
+])('段落標題的日期 %s 顯示為 %s', (iso, title) => {
+  expect(formatDayTitle(iso, now)).toBe(title);
 });
 
 it.each([

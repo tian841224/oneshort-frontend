@@ -1,6 +1,7 @@
 import { ApiError, errorMessage } from '../../../shared/api';
 import { FormDialog } from '../../../shared/ui/form-dialog';
-import { editCopy, entryCopy, pageCopy as copy } from '../copy';
+import { entryCopy } from '../copy';
+import { editCopy, pageCopy as copy } from '../page-copy';
 import { type useCloseParty, usePartyLimits } from '../queries';
 
 export function CloseDialog({

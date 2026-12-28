@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { ApiError, errorMessage } from '../../../shared/api';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import type { OwnCharacter } from '../../identity';
-import { entryCopy, memberCopy as copy, pageCopy, seatCopy } from '../copy';
+import { entryCopy } from '../copy';
+import { memberCopy as copy, pageCopy, seatCopy } from '../page-copy';
 import { usePartyLimits, usePartyWrites } from '../queries';
 import type { OwnApplication } from '../room';
 import { CharacterInfo, CharacterOptions, type Choice } from './character-options';
@@ -14,10 +15,11 @@ export type MemberAction =
    * 讀不到角色清單時 complete 為 false，可能還有其他角色在隊。
    */
   | { kind: 'leave'; characters: OwnCharacter[]; complete: boolean }
-  /** characters 是申請的角色中已知的部分。 */
+  /** characters 是申請的角色中已知的部分。不在房間頁操作時沒有 seat，改以 room 說明是哪一間房。 */
   | {
       kind: 'withdraw';
-      seat: number;
+      seat?: number;
+      room?: string;
       characters: OwnCharacter[];
       applications: [OwnApplication, ...OwnApplication[]];
     }
@@ -92,13 +94,14 @@ export function MemberDialog({
   partyId: string;
   account: string;
   /** 本人離隊，送出前呼叫。 */
-  onLeaving: () => void;
+  onLeaving?: () => void;
   /** reason 是不必再送出的原因，成功或取消時沒有。 */
   onClose: (reason?: string) => void;
 }) {
   const write = usePartyWrites();
   const { title, submit, cancel, characters, question, which } = describe(action);
   const [first, second] = characters;
+  const room = action.kind === 'withdraw' ? action.room : undefined;
   const [chosen, choose] = useState(first?.id);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -108,7 +111,7 @@ export function MemberDialog({
     const target = { partyId, account };
     switch (action.kind) {
       case 'leave':
-        onLeaving();
+        onLeaving?.();
         return write.leave(target, chosen, !chosen || (action.complete && !second));
       case 'withdraw': {
         const { applications } = action;
@@ -168,18 +171,23 @@ export function MemberDialog({
       ) : (
         <div className="grid gap-3 text-md leading-5.5">
           <p className="text-danger">{question}</p>
-          {first && (
+          {(first ?? room) && (
             <div
               className={
                 'flex min-h-16 items-center gap-3 rounded-row p-2.5 ' +
                 (action.kind === 'kick' ? 'bg-nav' : 'bg-current-role')
               }
             >
-              <CharacterInfo
-                {...first}
-                seat={'seat' in action ? seatCopy.order(action.seat) : undefined}
-                other={action.kind === 'kick'}
-              />
+              {first ? (
+                <CharacterInfo
+                  {...first}
+                  seat={'seat' in action && action.seat ? seatCopy.order(action.seat) : undefined}
+                  detail={room}
+                  other={action.kind === 'kick'}
+                />
+              ) : (
+                <span className="truncate text-lg font-bold text-title">{room}</span>
+              )}
             </div>
           )}
         </div>

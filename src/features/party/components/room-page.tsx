@@ -8,15 +8,8 @@ import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useJobClasses } from '../../catalog';
 import { useKnowsOwnCharacters, useMe, useOwnCharacters } from '../../identity';
-import {
-  closeReasonCopy,
-  editCopy,
-  entryCopy,
-  lobbyCopy,
-  pageCopy as copy,
-  roomCopy,
-  statusCopy,
-} from '../copy';
+import { entryCopy, lobbyCopy, roomCopy } from '../copy';
+import { closeReasonCopy, editCopy, pageCopy as copy, statusCopy } from '../page-copy';
 import { usePartyEvents } from '../events';
 import { type PartyEntry, usePartyEntry } from '../hooks/use-party-entry';
 import { explain, type PartyNotification } from '../outcome';
@@ -58,6 +51,7 @@ export function RoomPage({
   returned: received,
   onReturnedRead,
   onBack,
+  onHistory,
   onBlocked,
 }: {
   partyId: string;
@@ -66,6 +60,8 @@ export function RoomPage({
   /** 讀完 returned 後呼叫，由路由從瀏覽紀錄清除，重新整理後不再當成剛返回。 */
   onReturnedRead: () => void;
   onBack: () => void;
+  /** 從已關閉的房間回到參與紀錄。 */
+  onHistory: () => void;
   /** 看不到這間房，要退回大廳。 */
   onBlocked: (reason: BlockedRoom['reason']) => void;
 }) {
@@ -139,6 +135,7 @@ export function RoomPage({
           party={party.data}
           entry={entry}
           onBack={onBack}
+          onHistory={onHistory}
           onLeaving={() => {
             member.current = undefined;
             left.current = true;
@@ -226,12 +223,14 @@ function Room({
   party,
   entry,
   onBack,
+  onHistory,
   onLeaving,
   children,
 }: {
   party: Party;
   entry: PartyEntry;
   onBack: () => void;
+  onHistory: () => void;
   /** 本人確認離隊，送出前呼叫。 */
   onLeaving: () => void;
   children: ReactNode;
@@ -372,7 +371,7 @@ function Room({
           disabled={canExit && (!online || busy || entry.seconds > 0)}
           onClick={() => {
             if (!canExit) {
-              onBack();
+              (ended ? onHistory : onBack)();
               return;
             }
             entry.clear();
@@ -384,7 +383,7 @@ function Room({
             });
           }}
         >
-          {canExit ? copy.exit : roomCopy.back}
+          {canExit ? copy.exit : ended ? copy.history : roomCopy.back}
         </Button>
         {managing && (
           <Button

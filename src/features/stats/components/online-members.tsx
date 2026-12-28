@@ -67,9 +67,7 @@ export function OnlineMembers({ own }: { own: OwnCharacter[] | undefined }) {
       <h2 id={id} className="px-0.5 text-base leading-6 font-bold text-title">
         {copy.title}{' '}
         {count > 0 && (
-          <span className="ml-1 text-md font-normal text-recruiting">
-            {count.toLocaleString('zh-TW')}
-          </span>
+          <span className="ml-1 text-md font-normal text-recruiting">{copy.count(count)}</span>
         )}
       </h2>
       <div className="mt-3 grid gap-2 px-0.5">

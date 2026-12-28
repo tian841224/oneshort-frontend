@@ -8,6 +8,8 @@ export type Party = Omit<components['schemas']['PartyDetailResponse'], 'password
 export type Slot = components['schemas']['PartySlotResponse'];
 /** 本人送出的申請。 */
 export type OwnApplication = components['schemas']['PartyMyApplicationResponse'];
+/** 本人參與過的一間房。 */
+export type Participation = components['schemas']['PartyHistoryItem'];
 /** 管理者看到的待審申請。 */
 export type Application = components['schemas']['PartyPendingApplicationResponse'];
 
@@ -25,6 +27,9 @@ export interface BlockedRoom {
    */
   reason: 'closed' | 'removed' | 'private' | 'locked' | 'expired';
 }
+
+/** 房間卡的標籤。 */
+export type JoinMethod = ReturnType<typeof joinMethod> | 'hidden';
 
 /** 人數包含手動佔位。已滿的房間不再顯示加入方式。 */
 export function joinMethod(

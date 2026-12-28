@@ -2,7 +2,8 @@ import { type APIRequestContext, expect } from '@playwright/test';
 import { localConnection } from '../scripts/local-https';
 import type { components } from '../src/contract/openapi.gen';
 
-type CreateParty = components['schemas']['PartyCreatePartyRequest'];
+type Schemas = components['schemas'];
+type CreateParty = Schemas['PartyCreatePartyRequest'];
 
 const { frontend, backend } = localConnection(process.env);
 const api = backend + '/api/v3';
@@ -48,6 +49,46 @@ export async function joinSecond(request: APIRequestContext, id: string) {
     data: { character_id: await currentCharacter(request), slot_id: slots[1]?.id ?? '' },
   });
   expect(joined.ok(), await joined.text()).toBe(true);
+}
+
+/** 會員以目前角色申請加入。 */
+export async function apply({ request }: { request: APIRequestContext }, id: string) {
+  const applied = await request.post(api + '/parties/' + id + '/applications', {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: { character_id: await currentCharacter(request) } satisfies Schemas['PartyApplyRequest'],
+  });
+  expect(applied.status(), await applied.text()).toBe(201);
+}
+
+/** 隊長審核唯一一筆待審申請。 */
+export async function review(
+  { request }: { request: APIRequestContext },
+  id: string,
+  action: Schemas['PartyReviewAction'],
+) {
+  const applications = api + '/parties/' + id + '/applications';
+  const { items } = (await (
+    await request.get(applications)
+  ).json()) as Schemas['PagePartyPendingApplicationResponse'];
+  expect(items).toHaveLength(1);
+  const reviewed = await request.patch(`${applications}/${items[0]?.id ?? ''}`, {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: { action } satisfies Schemas['PartyReviewRequest'],
+  });
+  expect(reviewed.ok(), await reviewed.text()).toBe(true);
+}
+
+/** 隊長修改房間。 */
+export async function update(
+  { request }: { request: APIRequestContext },
+  id: string,
+  changes: Schemas['PartyUpdatePartyRequest'],
+) {
+  const updated = await request.patch(api + '/parties/' + id, {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: changes,
+  });
+  expect(updated.ok(), await updated.text()).toBe(true);
 }
 
 /** 隊長踢出第 2 席的隊員。 */

@@ -10,6 +10,7 @@ import { localConnection } from '../scripts/local-https';
 import { signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 import {
+  apply,
   closeRoom,
   closeRooms,
   currentCharacter,
@@ -17,6 +18,7 @@ import {
   kickSecond,
   opened,
   openRoom,
+  review,
 } from './rooms';
 
 type Schemas = components['schemas'];
@@ -38,20 +40,6 @@ test.beforeAll(async ({ playwright }) => {
 test.afterAll(() => leader.request.dispose());
 test.beforeEach(({ context }) => signIn(context));
 test.afterEach(closeRooms);
-
-/** 隊長審核唯一一筆待審申請。 */
-async function review(id: string, action: Schemas['PartyReviewAction']) {
-  const applications = api + '/parties/' + id + '/applications';
-  const { items } = (await (
-    await leader.request.get(applications)
-  ).json()) as Schemas['PagePartyPendingApplicationResponse'];
-  expect(items).toHaveLength(1);
-  const reviewed = await leader.request.patch(`${applications}/${items[0]?.id ?? ''}`, {
-    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
-    data: { action } satisfies Schemas['PartyReviewRequest'],
-  });
-  expect(reviewed.ok(), await reviewed.text()).toBe(true);
-}
 
 /** 每個案例用不同的目標名稱，只看得到自己建立的房間。 */
 function uniqueTarget() {
@@ -443,7 +431,7 @@ test('@party @realtime 申請後可以取消，被婉拒、接受與踢出時都
 
   await apply.click();
   await expect(withdraw).toBeVisible();
-  await review(id, 'reject');
+  await review(leader, id, 'reject');
   await expect(page.getByRole('alert')).toHaveText('你的申請未通過。', { timeout: 10_000 });
   await expect(apply).toBeVisible();
   await verifyPage(page);
@@ -451,7 +439,7 @@ test('@party @realtime 申請後可以取消，被婉拒、接受與踢出時都
   await apply.click();
   await expect(withdraw).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await review(id, 'accept');
+  await review(leader, id, 'accept');
   await expect(page.getByText('已入隊')).toBeVisible({ timeout: 10_000 });
   await kickSecond(leader, id);
   await expect(page.getByRole('alert')).toHaveText('星野凜已被踢出這支隊伍。', { timeout: 10_000 });
@@ -468,13 +456,7 @@ test('@party @realtime 房主在房間審核申請，之後踢出隊員', async 
   await visit(page, '/parties/' + id);
   await expect(inRoom(page)).toBeVisible();
   await expect(page.getByRole('button', { name: /待審申請/ })).toHaveCount(0);
-  const applied = await leader.request.post(api + '/parties/' + id + '/applications', {
-    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
-    data: {
-      character_id: await currentCharacter(leader.request),
-    } satisfies Schemas['PartyApplyRequest'],
-  });
-  expect(applied.status(), await applied.text()).toBe(201);
+  await apply(leader, id);
 
   // 沒有重新整理，靠即時事件得知有人申請。
   await page.getByRole('button', { name: '待審申請 1' }).click({ timeout: 10_000 });
@@ -704,8 +686,8 @@ test('@party @realtime 房主關閉房間後，隊員仍能查看原因與成員
   await verifyPage(page);
   await page.reload();
   await expect(ended).toBeVisible();
-  await page.getByRole('main').getByRole('button', { name: '回到大廳' }).click();
-  await expect(page).toHaveURL('/');
+  await page.getByRole('main').getByRole('button', { name: '回到紀錄' }).click();
+  await expect(page).toHaveURL('/me/parties?view=history');
   await checkPolicy(page);
 });
 

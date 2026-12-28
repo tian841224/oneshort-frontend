@@ -1,4 +1,4 @@
-import { createRootRoute, Outlet, useRouterState } from '@tanstack/react-router';
+import { createRootRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { IdentityEntry, IdentityProvider } from '../features/identity';
 import { IdlePrompt, useBackToLobby } from '../features/party';
 import { OnlineCount } from '../features/stats';
@@ -17,6 +17,10 @@ export const Route = createRootRoute({
 function RootLayout() {
   useRealtimeConnection();
   const backToLobby = useBackToLobby();
+  const navigate = useNavigate();
+  const inParties = useRouterState({
+    select: ({ matches }) => matches.some(({ routeId }) => routeId === '/_mine'),
+  });
   const notFound = useRouterState({
     select: (state) =>
       state.matches.length === 1 || state.matches.some((match) => match.status === 'notFound'),
@@ -27,7 +31,9 @@ function RootLayout() {
       <AppShell
         account={<IdentityEntry />}
         status={<OnlineCount />}
-        onHome={backToLobby}
+        inParties={inParties}
+        onRooms={backToLobby}
+        onParties={() => void navigate({ to: '/me/parties' })}
         notifications={(props) => <Notifications {...props} />}
         panel={(props) => <CommunityPanel {...props} />}
       >

@@ -10,13 +10,20 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as MineRouteImport } from './routes/_mine'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as PartiesPartyIdRouteImport } from './routes/parties/$partyId'
+import { Route as MineMeApplicationsRouteImport } from './routes/_mine/me/applications'
+import { Route as MineMePartiesRouteImport } from './routes/_mine/me/parties'
 import { Route as AuthDiscordCallbackRouteImport } from './routes/auth/discord/callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MineRoute = MineRouteImport.update({
+  id: '/_mine',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthLoginRoute = AuthLoginRouteImport.update({
@@ -29,6 +36,16 @@ const PartiesPartyIdRoute = PartiesPartyIdRouteImport.update({
   path: '/parties/$partyId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MineMeApplicationsRoute = MineMeApplicationsRouteImport.update({
+  id: '/me/applications',
+  path: '/me/applications',
+  getParentRoute: () => MineRoute,
+} as any)
+const MineMePartiesRoute = MineMePartiesRouteImport.update({
+  id: '/me/parties',
+  path: '/me/parties',
+  getParentRoute: () => MineRoute,
+} as any)
 const AuthDiscordCallbackRoute = AuthDiscordCallbackRouteImport.update({
   id: '/auth/discord/callback',
   path: '/auth/discord/callback',
@@ -39,37 +56,59 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth/login': typeof AuthLoginRoute
   '/parties/$partyId': typeof PartiesPartyIdRoute
+  '/me/applications': typeof MineMeApplicationsRoute
+  '/me/parties': typeof MineMePartiesRoute
   '/auth/discord/callback': typeof AuthDiscordCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth/login': typeof AuthLoginRoute
   '/parties/$partyId': typeof PartiesPartyIdRoute
+  '/me/applications': typeof MineMeApplicationsRoute
+  '/me/parties': typeof MineMePartiesRoute
   '/auth/discord/callback': typeof AuthDiscordCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_mine': typeof MineRouteWithChildren
   '/auth/login': typeof AuthLoginRoute
   '/parties/$partyId': typeof PartiesPartyIdRoute
+  '/_mine/me/applications': typeof MineMeApplicationsRoute
+  '/_mine/me/parties': typeof MineMePartiesRoute
   '/auth/discord/callback': typeof AuthDiscordCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/auth/login' | '/parties/$partyId' | '/auth/discord/callback'
-  fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth/login' | '/parties/$partyId' | '/auth/discord/callback'
-  id:
-    | '__root__'
     | '/'
     | '/auth/login'
     | '/parties/$partyId'
+    | '/me/applications'
+    | '/me/parties'
+    | '/auth/discord/callback'
+  fileRoutesByTo: FileRoutesByTo
+  to:
+    | '/'
+    | '/auth/login'
+    | '/parties/$partyId'
+    | '/me/applications'
+    | '/me/parties'
+    | '/auth/discord/callback'
+  id:
+    | '__root__'
+    | '/'
+    | '/_mine'
+    | '/auth/login'
+    | '/parties/$partyId'
+    | '/_mine/me/applications'
+    | '/_mine/me/parties'
     | '/auth/discord/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  MineRoute: typeof MineRouteWithChildren
   AuthLoginRoute: typeof AuthLoginRoute
   PartiesPartyIdRoute: typeof PartiesPartyIdRoute
   AuthDiscordCallbackRoute: typeof AuthDiscordCallbackRoute
@@ -82,6 +121,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_mine': {
+      id: '/_mine'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof MineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/login': {
@@ -98,6 +144,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PartiesPartyIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_mine/me/applications': {
+      id: '/_mine/me/applications'
+      path: '/me/applications'
+      fullPath: '/me/applications'
+      preLoaderRoute: typeof MineMeApplicationsRouteImport
+      parentRoute: typeof MineRoute
+    }
+    '/_mine/me/parties': {
+      id: '/_mine/me/parties'
+      path: '/me/parties'
+      fullPath: '/me/parties'
+      preLoaderRoute: typeof MineMePartiesRouteImport
+      parentRoute: typeof MineRoute
+    }
     '/auth/discord/callback': {
       id: '/auth/discord/callback'
       path: '/auth/discord/callback'
@@ -108,8 +168,21 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface MineRouteChildren {
+  MineMeApplicationsRoute: typeof MineMeApplicationsRoute
+  MineMePartiesRoute: typeof MineMePartiesRoute
+}
+
+const MineRouteChildren: MineRouteChildren = {
+  MineMeApplicationsRoute: MineMeApplicationsRoute,
+  MineMePartiesRoute: MineMePartiesRoute,
+}
+
+const MineRouteWithChildren = MineRoute._addFileChildren(MineRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  MineRoute: MineRouteWithChildren,
   AuthLoginRoute: AuthLoginRoute,
   PartiesPartyIdRoute: PartiesPartyIdRoute,
   AuthDiscordCallbackRoute: AuthDiscordCallbackRoute,

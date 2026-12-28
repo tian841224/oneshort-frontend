@@ -18,7 +18,11 @@ function watchSockets(page: Page) {
   return sockets;
 }
 
-test('@realtime 其他瀏覽器連線後，大廳的在線人數依後端推送更新', async ({ page, browser }) => {
+test('@realtime 其他瀏覽器連線後，大廳的在線人數依後端推送更新', async ({
+  page,
+  browser,
+  isMobile,
+}) => {
   test.slow();
   const pushes: number[] = [];
   page.on('websocket', (socket) => {
@@ -40,10 +44,15 @@ test('@realtime 其他瀏覽器連線後，大廳的在線人數依後端推送�
       .poll(() => pushes.slice(start).some((count) => count >= 2), { timeout: 12_000 })
       .toBe(true);
   }).toPass({ timeout: 50_000 });
+  const shown = isMobile
+    ? page.getByRole('banner')
+    : page.getByRole('heading', { name: /^線上成員/ });
   await expect
     .poll(async () => {
-      const text = (await page.getByRole('banner').textContent()) ?? '';
-      return text.includes((pushes.at(-1) ?? 0).toLocaleString('zh-TW') + ' 在線連線');
+      const count = (pushes.at(-1) ?? 0).toLocaleString('zh-TW');
+      // 人數與單位在手機上是兩個 flex 項目，innerText 會以換行分開。
+      const text = (await shown.innerText()).replace(/\s+/g, ' ');
+      return text.includes(count + (isMobile ? ' 在線連線' : ' 位'));
     })
     .toBe(true);
   await verifyPage(page);
@@ -142,7 +151,10 @@ test('@realtime 同帳號連線超過上限時提示已暫停，釋出名額後�
   await expect(notice).toHaveCount(0, { timeout: 40_000 });
 });
 
-test('@realtime 頂列的標誌、在線人數與角色選單在各種寬度都不重疊', async ({ page, context }) => {
+test('@realtime 頂列的標誌、在線人數與角色選單在各種寬度都不重疊，桌機不顯示人數', async ({
+  page,
+  context,
+}) => {
   await signIn(context);
   // 真實的推送會蓋掉固定的人數，因此連線也由測試接手，不送任何事件。
   await page.routeWebSocket(websocket + '/ws', () => undefined);
@@ -162,7 +174,7 @@ test('@realtime 頂列的標誌、在線人數與角色選單在各種寬度都�
   await expect(count).toContainText('12,840');
   for (const width of [360, 375, 390, 480, 1024, 1440, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    if (width < 360) await expect(count).toBeHidden();
+    if (width < 360 || width >= 1024) await expect(count).toBeHidden();
     else await expect(count).toBeVisible();
     const overlaps = await banner.evaluate((header) => {
       const parts = Array.from(header.children).filter(

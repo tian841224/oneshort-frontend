@@ -35,6 +35,7 @@ doc_type: module
 ## Invariants and gotchas
 
 - 後端暫時算不出在線人數時回 0，和讀取失敗一樣不顯示人數。
+- 手機的人數在頂列，桌機的人數在「線上成員」標題旁。桌機仍掛載頂列的 `OnlineCount` 只是不顯示，因為由它接收 `system.online_count`。
 - 桌機的名單在每一頁都顯示，搜尋條件只是元件狀態，不放進網址。`/online` 的條件放在網址搜尋參數，以 `validateSearch` 驗證（[tech-stack](../conventions/tech-stack.md)）。
 - 名單可能上千列，以虛擬捲動只繪製看得見的列。
 - `OnlineMembers` 和聊天一起動態下載，不計入[首頁 JavaScript 上限](../conventions/ui-quality.md)。

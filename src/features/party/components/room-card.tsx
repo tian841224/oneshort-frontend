@@ -2,15 +2,16 @@ import { Clock } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { Initial } from '../../../shared/ui/initial';
 import { joinCopy, roomCopy as copy } from '../copy';
-import { departure, joinMethod, type Room } from '../room';
+import { departure, type JoinMethod, joinMethod, type Room } from '../room';
 import { RoomThumbnail } from './room-thumbnail';
 import { MethodTag } from './tags';
 
-const methodColors = {
+const methodColors: Record<JoinMethod, string> = {
   open: 'text-recruiting',
   password: 'text-accent',
   approval: 'text-accent',
   full: 'text-muted',
+  hidden: 'text-title',
 };
 
 function Occupancy({ room, full }: { room: Room; full: boolean }) {
@@ -31,11 +32,13 @@ function Occupancy({ room, full }: { room: Room; full: boolean }) {
 
 export function RoomCard({
   room,
-  selected,
+  selected = false,
   ...props
-}: { room: Room; selected: boolean } & ComponentProps<'button'>) {
-  const method = joinMethod(room);
-  const full = method === 'full';
+}: { room: Room; selected?: boolean } & ComponentProps<'button'>) {
+  const joining = joinMethod(room);
+  const full = joining === 'full';
+  // 只有本人在隊的房間才看得到隱藏中的。
+  const method = room.status === 'HIDDEN' ? 'hidden' : joining;
   const time = departure(room);
   return (
     <button

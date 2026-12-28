@@ -4,6 +4,7 @@ export const statsCopy = {
 
 export const membersCopy = {
   title: '線上成員',
+  count: (count: number) => count.toLocaleString('zh-TW') + ' 位',
   search: '搜尋名稱或代碼',
   job: '職業',
   allJobs: '所有職業',

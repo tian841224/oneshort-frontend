@@ -3,15 +3,8 @@ import type { ReactNode } from 'react';
 import { Initial } from '../../../shared/ui/initial';
 import { catalogName } from '../../catalog';
 import type { OwnCharacter } from '../../identity';
-import {
-  editCopy,
-  entryCopy,
-  joinCopy,
-  memberCopy,
-  pageCopy as copy,
-  roomCopy,
-  seatCopy,
-} from '../copy';
+import { entryCopy, joinCopy, roomCopy } from '../copy';
+import { editCopy, memberCopy, pageCopy as copy, seatCopy } from '../page-copy';
 import { needsApplication, type OwnApplication, type Party, type Slot } from '../room';
 import { fitsSlot } from '../rules';
 import { conditionText, isLimited, type Jobs } from '../vacancy';

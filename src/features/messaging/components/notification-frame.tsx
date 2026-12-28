@@ -1,10 +1,8 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Bell } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
-import { errorMessage, isRetryable, retryDeadline, useRetrySeconds } from '../../../shared/api';
-import { commonCopy } from '../../../shared/i18n/common-copy';
-import { Button } from '../../../shared/ui/button';
-import { useOnline } from '../../../shared/ui/connectivity';
+import { errorMessage, isRetryable } from '../../../shared/api';
+import { RetryButton } from '../../../shared/ui/retry-button';
 import { useIsDesktop } from '../../../shared/ui/use-desktop';
 import { bellCopy as copy } from '../notification-copy';
 
@@ -63,21 +61,6 @@ export function NotificationMessage({
       </p>
       {children}
     </div>
-  );
-}
-
-/** 被限流時倒數，離線時不能重試。 */
-export function RetryButton({ query, onRetry }: { query: Query; onRetry: () => unknown }) {
-  const online = useOnline();
-  const seconds = useRetrySeconds(retryDeadline(query.error, query.errorUpdatedAt));
-  return (
-    <Button
-      variant="secondary"
-      disabled={!online || query.isFetching || seconds > 0}
-      onClick={() => void onRetry()}
-    >
-      {seconds ? commonCopy.retryIn(seconds) : commonCopy.retry}
-    </Button>
   );
 }
 

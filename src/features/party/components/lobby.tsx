@@ -8,17 +8,18 @@ import { useOnline } from '../../../shared/ui/connectivity';
 import { FlashNotice } from '../../../shared/ui/flash-notice';
 import { useIsDesktop } from '../../../shared/ui/use-desktop';
 import { catalogName, useJobClasses } from '../../catalog';
-import { useMe, useOwnCharacters } from '../../identity';
-import { createCopy, entryCopy, lobbyCopy as copy, partyTypes, roomCopy } from '../copy';
+import { useOwnCharacters } from '../../identity';
+import { lobbyCopy as copy, partyTypes, roomCopy } from '../copy';
 import { usePartyListEvents } from '../events';
 import { useBlockedRoom } from '../hooks/use-blocked-room';
+import { useCreateRoom } from '../hooks/use-create-room';
 import { useHoverPreview } from '../hooks/use-hover-preview';
 import { usePartyEntry } from '../hooks/use-party-entry';
 import { useParties } from '../queries';
 import type { BlockedRoom } from '../room';
 import { hasConditions, type LobbyFilters } from '../rules';
 import type { Jobs } from '../vacancy';
-import type CreateRoomForm from './create-room';
+import { CreateButton, CreateDialog } from './create-entry';
 import { EntryDialogs } from './entry-dialogs';
 import { FilterDialog } from './filter-dialog';
 import { headingStyle, Notice } from './notice';
@@ -82,33 +83,7 @@ export function Lobby({
     onChange: entry.clearRoom,
   });
   const [filtering, setFiltering] = useState(false);
-
-  const { data: me } = useMe();
-  const account = me?.account.id;
-  /** 關閉後為 false，保留填過的內容。還沒開啟過，或換帳號、登出後為 undefined。 */
-  const [creating, setCreating] = useState<boolean>();
-  const [CreateRoom, setCreateRoom] = useState<typeof CreateRoomForm>();
-  const [seen, setSeen] = useState(account);
-  if (seen !== account) {
-    setSeen(account);
-    // 剛登入時接著開啟視窗，會比畫面更早取得新的帳號，不能清除。
-    if (seen) setCreating(undefined);
-  }
-
-  /**
-   * 多數人只瀏覽大廳，建房視窗等開啟時才下載。
-   * 開著的分頁在網站更新後會找不到舊的檔案，不能讓下載失敗中斷整個大廳。
-   */
-  async function openCreate() {
-    setCreating(true);
-    try {
-      const { default: form } = await import('./create-room');
-      setCreateRoom(() => form);
-    } catch (error) {
-      setCreating(undefined);
-      throw error;
-    }
-  }
+  const creation = useCreateRoom();
 
   const rooms = list.data;
   const previewId = desktop ? hover.id : openedId;
@@ -122,7 +97,7 @@ export function Lobby({
       entry.active ||
       failed !== undefined ||
       filtering ||
-      creating === true ||
+      creation.creating === true ||
       openedId !== undefined,
     onRead: onBlockedRead,
     enter: entry.enter,
@@ -209,23 +184,7 @@ export function Lobby({
                     : copy.quickJoin}
               </Button>
             )}
-            <Button
-              className="max-lg:px-3"
-              disabled={!online || entry.active || entry.seconds > 0}
-              onClick={() => {
-                entry.create(openCreate);
-              }}
-            >
-              {/* 下載期間不停用，視窗關閉後焦點才能回到按鈕。重複按不會重複下載。 */}
-              {creating && !CreateRoom ? (
-                entryCopy.sending
-              ) : (
-                <span>
-                  <span aria-hidden="true">＋ </span>
-                  {createCopy.create}
-                </span>
-              )}
-            </Button>
+            <CreateButton entry={entry} creation={creation} />
           </div>
         </div>
         <div className="mt-4.25 mb-1.75 flex items-center justify-between gap-2 lg:mt-6 lg:mb-3.75">
@@ -356,18 +315,7 @@ export function Lobby({
           }}
         />
       )}
-      {CreateRoom && creating !== undefined && me?.character && (
-        <CreateRoom
-          key={account}
-          leader={me.character}
-          guest={me.account.kind === 'GUEST'}
-          open={creating}
-          onCreated={onEntered}
-          onClose={() => {
-            setCreating(false);
-          }}
-        />
-      )}
+      <CreateDialog creation={creation} onCreated={onEntered} />
       {previewed && (
         <SidePanel onClose={close}>
           <RoomPreview

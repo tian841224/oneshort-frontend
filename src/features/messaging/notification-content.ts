@@ -15,7 +15,7 @@ import { eventCopy as copy } from './copy';
 type Notification = components['schemas']['MessagingNotificationItem'];
 
 const text = v.fallback(v.optional(v.pipe(v.string(), v.nonEmpty())), undefined);
-/** 契約沒有定義各類通知的內容。只取用得到的欄位，格式不符的欄位當作沒有。 */
+/** 合併各類通知用得到的欄位。格式不符的欄位當作沒有，不影響整份清單。 */
 const dataSchema = v.fallback(
   v.object({
     party_id: text,

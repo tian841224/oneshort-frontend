@@ -46,7 +46,7 @@ doc_type: module
 - 不引入全域狀態套件。
 - 聊天的程式不能靜態匯入 `src/routes/__root.tsx`，否則會計入[首頁 JavaScript 上限](../conventions/ui-quality.md)。身分由 `-community-panel.tsx` 讀取後傳入，等下載完才讀取會多送一次 `/me`。手機登入後就下載，才能在開啟聊天前訂閱大廳與隊伍聊天，並顯示未讀數與被 tag 的則數。未登入時第一次開啟聊天才下載。
 - 通知中心只有鈴鐺、未讀數與外框隨首頁下載，清單在打開時才下載。`notification-copy.ts` 只放外框用到的文案，其餘放在 `copy.ts`，兩者不能合併，否則聊天的文案也會進首頁。
-- 契約沒有定義通知的 `data`。`notification-content.ts` 只取用得到的欄位，格式不符時當作沒有，不影響整份清單。隊伍與公會名稱取自 `party_title`、`guild_name`，後端提供後就會顯示。
+- 契約依通知的 `type` 定義 `data`。`notification-content.ts` 合併各類型用得到的欄位，格式不符時當作沒有，不影響整份清單。隊伍與公會名稱取自選填的 `party_title`、`guild_name`。
 - 後端的 `DELETE /me/notifications` 只接受 `status=read`，因此全部清除要先標為已讀。
 - 重送由兩層負責，都沿用同一個 `client_msg_id`。第一次送出就被限流時，由 `hooks/use-outbox.ts` 鎖定輸入框並倒數後重送。斷線重連、後端暫時無法確認身分，以及重送時又被限流，由 `src/shared/realtime` 等待後重送，不通知畫面。後端先扣發言額度才辨識重送，因此重送會被自己上一次的額度擋下。
 - 後端以收到訊息當下的目前角色發言。身分變更到連線換新之間，`sendChat` 不送出訊息。切換角色的請求進行中，`useIsSwitchingCharacter` 讓畫面停止送出與重送。沒收到切換結果或其他分頁切換角色時，前端不知道後端的目前角色，因此每則都帶畫面顯示的角色（`sender_character_id`）。後端回 `MESSAGING_CHAT_SENDER_MISMATCH` 時，`hooks/use-outbox.ts` 把還沒有結果的訊息全部交回輸入框，並重讀 `/me`。隊伍聊天的目前角色不在隊時，後端先回 `ACCESS_FORBIDDEN`，處理方式相同。
@@ -57,7 +57,7 @@ doc_type: module
 
 | Roadmap | 內容 | YouTrack | 後端相依 |
 |---|---|---|---|
-| F2.3 | 通知中心、已讀、清除、未讀數 | `OS-13` | `OS-34`（已完成），隊伍與公會名稱待後端提供 |
+| F2.3 | 通知中心、已讀、清除、未讀數 | `OS-13` | `OS-34`（已完成） |
 | F2.4 | 大廳聊天、`client_msg_id` 重送、訊息去重、訪客發言 | `OS-12` | — |
 | F3.7 | 隊伍聊天、聊天室切換、在隊跨頁訂閱與未讀數 | `OS-12` | `OS-30`（已實作） |
 | F4.3 | 公會聊天（`body_html`） | `OS-17` | — |

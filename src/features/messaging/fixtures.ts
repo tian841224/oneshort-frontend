@@ -28,13 +28,13 @@ export function said(id: number, body: string, overrides: Partial<ChatMessage> =
   };
 }
 
-/** 未讀的通知。時間為 2026-12-24 臺灣時間 20:48。 */
-export function notice(
+/** 未讀的通知，data 只寫測試用得到的欄位。時間為 2026-12-24 臺灣時間 20:48。 */
+export function notice<T extends Notice['type']>(
   number: number,
-  type: Notice['type'],
-  data: Notice['data'] = {},
-  overrides: Partial<Notice> = {},
-): Notice {
+  type: T,
+  data: Partial<Extract<Notice, { type: T }>['data']> = {},
+  overrides: Partial<Pick<Notice, 'actor' | 'read_at' | 'created_at'>> = {},
+) {
   return {
     id: `01a23ecd-4444-7000-8000-${String(number).padStart(12, '0')}`,
     type,
@@ -43,7 +43,7 @@ export function notice(
     read_at: null,
     created_at: '2026-12-24T12:48:00Z',
     ...overrides,
-  };
+  } as unknown as Notice;
 }
 
 /** 觸發通知的角色。 */

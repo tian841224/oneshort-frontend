@@ -45,7 +45,7 @@ describe('通知的說明', () => {
   it.each([
     ['ACCEPTED', '你的公會申請已通過'],
     ['REJECTED', '你的公會申請未通過'],
-  ])('公會申請 %s，沒有可以前往的房間', (status, text) => {
+  ] as const)('公會申請 %s，沒有可以前往的房間', (status, text) => {
     const item = notice(1, 'guild.join_request_reviewed', { guild_id, status });
     expect(notificationContent(item)).toMatchObject({ text, partyId: undefined });
   });
@@ -79,21 +79,22 @@ describe('隊伍與公會的名稱', () => {
 
   it.each([undefined, null, '', 3])('名稱為 %s 時不顯示', (party_title) => {
     expect(
-      notificationContent(notice(1, 'party.application_accepted', { party_id, party_title }))
-        ?.place,
+      notificationContent(
+        notice(1, 'party.application_accepted', { party_id, party_title } as never),
+      )?.place,
     ).toBeUndefined();
   });
 });
 
 describe('內容不完整', () => {
   it.each([null, undefined, '文字', [], { party_id: 3 }])('資料為 %o 時仍顯示說明', (data) => {
-    expect(notificationContent(notice(1, 'party.closed', data))).toMatchObject({
+    expect(notificationContent(notice(1, 'party.closed', data as never))).toMatchObject({
       text: '房間已關閉',
       partyId: undefined,
     });
   });
 
   it.each(['chat.mentioned', 'party.status_changed', 'toString'])('不認得的 %s 略過', (type) => {
-    expect(notificationContent(notice(1, type as never, { party_id }))).toBeUndefined();
+    expect(notificationContent(notice(1, type as never, { party_id } as never))).toBeUndefined();
   });
 });

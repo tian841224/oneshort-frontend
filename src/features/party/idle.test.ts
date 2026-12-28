@@ -14,7 +14,7 @@ function notice(
     actor: null,
     created_at: `2026-12-25T${time}:00Z`,
     read_at: null,
-    data: { party_id: party, stage },
+    data: { party_id: party, stage: stage as 'WARNED' },
   };
 }
 const ids = (items: ReturnType<typeof notice>[]) => latestWarnings(items).map(({ id }) => id);

@@ -38,6 +38,18 @@ export async function openRoom(
   return id;
 }
 
+/** 讓會員直接加入第 2 席。 */
+export async function joinSecond(request: APIRequestContext, id: string) {
+  const { slots } = (await (
+    await request.get(api + '/parties/' + id)
+  ).json()) as components['schemas']['PartyDetailResponse'];
+  const joined = await request.post(api + '/parties/' + id + '/members', {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: { character_id: await currentCharacter(request), slot_id: slots[1]?.id ?? '' },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+}
+
 /** 隊長踢出第 2 席的隊員。 */
 export async function kickSecond({ request }: { request: APIRequestContext }, id: string) {
   const { slots } = (await (

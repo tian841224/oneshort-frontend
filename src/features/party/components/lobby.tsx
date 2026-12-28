@@ -5,6 +5,7 @@ import { commonCopy } from '../../../shared/i18n/common-copy';
 import { SidePanel } from '../../../shared/ui/app-shell';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
+import { FlashNotice } from '../../../shared/ui/flash-notice';
 import { useIsDesktop } from '../../../shared/ui/use-desktop';
 import { catalogName, useJobClasses } from '../../catalog';
 import { useMe, useOwnCharacters } from '../../identity';
@@ -20,7 +21,6 @@ import type { Jobs } from '../vacancy';
 import type CreateRoomForm from './create-room';
 import { EntryDialogs } from './entry-dialogs';
 import { FilterDialog } from './filter-dialog';
-import { LobbyNotice } from './lobby-notice';
 import { headingStyle, Notice } from './notice';
 import { RoomList, RoomListSkeleton } from './room-list';
 import { RoomPreview } from './room-preview';
@@ -334,7 +334,9 @@ export function Lobby({
   return (
     <div className="relative">
       {content()}
-      <LobbyNotice
+      <FlashNotice
+        // 蓋在類型列上。
+        className="top-12.5 left-12.5 w-61.5 lg:top-14 lg:right-32 lg:left-auto lg:w-72.5 lg:max-w-[calc(100%-8rem)]"
         text={notice}
         onEnd={() => {
           entry.clear();

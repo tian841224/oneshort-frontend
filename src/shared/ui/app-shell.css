@@ -64,6 +64,11 @@
 .workspace > aside {
   background: var(--nav);
 }
+.notification-pane {
+  grid-row: 1;
+  min-height: 0;
+  padding: 12px calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
+}
 .workspace > nav {
   display: flex;
   grid-row: 2;
@@ -97,6 +102,7 @@
     grid-column: 1;
   }
   .app-shell[data-panel='chat'] main,
+  .app-shell[data-panel='notifications'] :is(main, aside),
   .app-shell:not([data-panel]) aside {
     display: none;
   }
@@ -157,7 +163,8 @@
     background: var(--selected);
     border-radius: var(--radius-lg);
   }
-  .workspace > nav > button:last-of-type {
+  /* 通知在頂列展開，聊天固定在右欄。 */
+  .workspace > nav > button:nth-of-type(n + 4) {
     display: none;
   }
   /* 高度不夠時改由整個選單捲動，仍留下可以看到幾列名單的空間。 */

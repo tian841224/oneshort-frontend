@@ -139,13 +139,17 @@ function servePage(viewer: Partial<Party['viewer']>, seat = slot(5)) {
 const seat = slot(5, { member: seated(roles.hoshino) });
 
 describe('聊天室清單', () => {
-  it('沒有加入隊伍時不顯示清單，只有大廳聊天', async () => {
+  it('沒有加入隊伍時，桌機的清單只有大廳聊天，手機不顯示清單', async () => {
     const { readMine } = serveParties([]);
     await open();
     await waitFor(() => {
       expect(readMine).toHaveBeenCalledOnce();
     });
     await screen.findByRole('log', { name: '大廳聊天訊息' });
+    expect(entries()).toEqual(['大廳聊天']);
+    expect(inPanel()).toBe(true);
+    expect(screen.getByText('聊天室')).toBeTruthy();
+    setWidth(390);
     expect(chatList()).toBeNull();
     expect(screen.queryByText('聊天室')).toBeNull();
   });
@@ -157,6 +161,8 @@ describe('聊天室清單', () => {
     await screen.findByRole('log', { name: '大廳聊天訊息' });
     await advance(1000);
     expect(readMine).not.toHaveBeenCalled();
+    expect(entries()).toEqual(['大廳聊天']);
+    setWidth(390);
     expect(chatList()).toBeNull();
   });
 
@@ -212,7 +218,7 @@ describe('聊天室清單', () => {
     await screen.findByRole('log', { name: '大廳聊天訊息' });
     const join = await screen.findByRole('button', { name: '加入隊伍，第 5 席' });
     await advance(1000);
-    expect(chatList()).toBeNull();
+    expect(entries()).toEqual(['大廳聊天']);
     expect(read).not.toHaveBeenCalled();
     expect(FakeSocket.last.partyRooms).not.toContain(place(raid));
     fireEvent.click(join);
@@ -220,9 +226,7 @@ describe('聊天室清單', () => {
     expect(title()).toBe('炎魔兩場・入口集合');
     fireEvent.click(await screen.findByRole('button', { name: '離開隊伍' }));
     fireEvent.click(dialog('離開隊伍').getByRole('button', { name: '離開隊伍' }));
-    await waitFor(() => {
-      expect(chatList()).toBeNull();
-    });
+    await listed('大廳聊天');
     expect(title()).toBe('大廳聊天');
     expect(FakeSocket.last.rooms('unsubscribe')).toContain(place(raid));
   });
@@ -589,9 +593,7 @@ describe('失去資格', () => {
       FakeSocket.last.emit('subscription.revoked', { room: place(raid) });
       FakeSocket.last.emit('subscription.revoked', { room: place(dragon) });
     });
-    await waitFor(() => {
-      expect(chatList()).toBeNull();
-    });
+    await listed('大廳聊天');
   });
 
   it('第一次讀取還沒完成就失去資格時，不沿用撤銷前的名單', async () => {
@@ -634,9 +636,7 @@ describe('失去資格', () => {
       ),
     );
     revoke({ room: place(raid) });
-    await waitFor(() => {
-      expect(chatList()).toBeNull();
-    });
+    await listed('大廳聊天');
     resolve(HttpResponse.json({ items: [raid], next_cursor: null }));
     await listed('大廳聊天', '炎魔兩場・入口集合');
     expect(title()).toBe('大廳聊天');
@@ -676,7 +676,7 @@ describe('失去資格', () => {
     await waitFor(() => {
       expect(title()).toBe('大廳聊天');
     });
-    expect(chatList()).toBeNull();
+    expect(entries()).toEqual(['大廳聊天']);
     expect(screen.queryByRole('log', { name: '隊伍聊天訊息' })).toBeNull();
     // 重連後會重讀所有內容。還不知道是誰時，不讀取需要登入的內容。
     read.mockClear();
@@ -710,9 +710,7 @@ describe('失去資格', () => {
     act(() => {
       emitSessionEvent('changed');
     });
-    await waitFor(() => {
-      expect(chatList()).toBeNull();
-    });
+    await listed('大廳聊天');
     resolve(HttpResponse.json(same as object));
     await listed('大廳聊天1 則 tag 你的訊息', '炎魔兩場・入口集合');
   });
@@ -749,7 +747,7 @@ describe('失去資格', () => {
     expect(input().value).toBe('');
   });
 
-  it('登出後移除清單', async () => {
+  it('登出後清單只留下大廳聊天', async () => {
     serveParties([raid]);
     await open();
     await listed('大廳聊天', '炎魔兩場・入口集合');
@@ -757,8 +755,6 @@ describe('失去資格', () => {
     act(() => {
       emitSessionEvent('changed');
     });
-    await waitFor(() => {
-      expect(chatList()).toBeNull();
-    });
+    await listed('大廳聊天');
   });
 });

@@ -1,11 +1,12 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
 import { commonCopy } from '../../../shared/i18n/common-copy';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { reveal } from '../../../shared/ui/reveal';
 import { SettingsDialog } from '../../../shared/ui/theme-settings';
 import { Initial } from '../../../shared/ui/initial';
+import { useOutside } from '../../../shared/ui/use-outside';
 import { identityCopy as copy, linkCopy, pinCopy } from '../copy';
 import { useDiscordLink } from '../hooks/use-discord-redirect';
 import { useRoleActions } from '../hooks/use-role-actions';
@@ -116,21 +117,9 @@ export function CharacterMenu({
   const kind = guest ? copy.guestLabel : copy.member;
   const { character } = me;
 
-  const collapse = useEffectEvent(() => {
+  useOutside(root, open && !pinned, () => {
     setOpen(false);
   });
-  useEffect(() => {
-    if (!open || pinned) return;
-    function outside(event: Event) {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) collapse();
-    }
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
-    };
-  }, [open, pinned]);
 
   useEffect(() => {
     // 切換後原本按下的按鈕已經停用或移除，焦點會落到頁面最外層，選單就收不到鍵盤操作。

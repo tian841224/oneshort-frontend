@@ -11,8 +11,10 @@ test.afterEach(closeRooms);
 /** 手機要先切到「聊天」，桌機固定顯示在右側。 */
 async function showChat(page: Page) {
   // 依寬度判斷，不看按鈕是否已出現。剛載入時畫面可能還沒畫出來。
-  if ((page.viewportSize()?.width ?? 0) < 1024) await chatTab(page).click();
+  if (isNarrow(page)) await chatTab(page).click();
 }
+
+const isNarrow = (page: Page) => (page.viewportSize()?.width ?? 0) < 1024;
 
 /** 有未讀訊息或有人 tag 時，名稱前面會加上則數。 */
 const chatTab = (page: Page) =>
@@ -44,6 +46,18 @@ const row = (page: Page, text: string, place = '大廳') =>
   log(page, place).getByRole('listitem').filter({ hasText: text });
 /** 切換聊天室的清單。 */
 const rooms = (page: Page) => page.getByRole('list', { name: '聊天室' });
+
+/** 沒有隊伍聊天。桌機固定顯示清單，手機沒有可以切換的聊天室時不顯示。 */
+async function onlyLobby(page: Page, options?: { timeout: number }) {
+  if (isNarrow(page)) await expect(rooms(page)).toHaveCount(0, options);
+  else await expect(rooms(page).getByRole('button')).toHaveText(['大廳聊天'], options);
+}
+
+/** 聊天沒有未讀，不看通知的未讀數。 */
+async function noUnread(page: Page) {
+  await expect(rooms(page).getByText('則未讀')).toHaveCount(0);
+  if (isNarrow(page)) await expect(chatTab(page)).toHaveAccessibleName('聊天');
+}
 
 /** 每個案例與裝置共用同一個大廳，內容不能重複。 */
 function unique(text: string) {
@@ -171,7 +185,7 @@ test('@realtime 隊員在各自的頁面互收隊伍訊息，沒在看時顯示�
   const title = unique('炎魔兩場');
   await openChat(page);
   const other = await openOther(browser, page);
-  await expect(rooms(page)).toHaveCount(0);
+  await onlyLobby(page);
   const id = await openRoom(page, '殘暴炎魔', {
     title,
     slots: [{}, { is_open: true }, { is_open: true }],
@@ -185,7 +199,7 @@ test('@realtime 隊員在各自的頁面互收隊伍訊息，沒在看時顯示�
   await visit(other, '/parties/' + id);
   const join = other.getByRole('button', { name: '加入隊伍，第 2 席' });
   await expect(join).toBeVisible();
-  await expect(rooms(other)).toHaveCount(0);
+  await onlyLobby(other);
   await join.click();
   await expect(other.getByText('已入隊')).toBeVisible();
   await showChat(other);
@@ -205,7 +219,7 @@ test('@realtime 隊員在各自的頁面互收隊伍訊息，沒在看時顯示�
   await entry.click();
   await expect(row(page, hello, '隊伍')).toBeInViewport();
   await expect(row(page, hello, '隊伍')).not.toContainText('Lv.');
-  await expect(page.getByText('則未讀')).toHaveCount(0);
+  await noUnread(page);
   await expect(page.getByRole('button', { name: '送出', exact: true })).toBeEnabled();
   await send(page, reply, '隊伍');
   await expect(row(other, reply, '隊伍')).toBeVisible();
@@ -217,7 +231,7 @@ test('@realtime 隊員在各自的頁面互收隊伍訊息，沒在看時顯示�
   await showChat(page);
   await expect(row(page, reply, '隊伍')).toBeVisible();
   await expect(row(page, hello, '隊伍')).toHaveCount(1);
-  await expect(page.getByText('則未讀')).toHaveCount(0);
+  await noUnread(page);
 
   // 切換聊天室與切換招募後，草稿與捲動位置都不變。
   await send(page, '長訊息'.repeat(500), '隊伍');
@@ -240,11 +254,11 @@ test('@realtime 隊員在各自的頁面互收隊伍訊息，沒在看時顯示�
   expect(await position()).toBe(40);
 
   await kickSecond(page, id);
-  await expect(rooms(other)).toHaveCount(0, { timeout: 10_000 });
+  await onlyLobby(other, { timeout: 10_000 });
   await expect(log(other, '隊伍')).toHaveCount(0);
   await expect(input(other)).toBeVisible();
   await closeRooms();
-  await expect(rooms(page)).toHaveCount(0, { timeout: 10_000 });
+  await onlyLobby(page, { timeout: 10_000 });
   await expect(input(page)).toBeVisible();
   await checkPolicy(page);
   await checkPolicy(other);

@@ -24,8 +24,9 @@ doc_type: module
 | 密碼與看房 | `POST /parties/{partyId}/password-checks`、`PUT`／`DELETE /parties/{partyId}/visitors/me` | 進房的 operationId 仍為 `partyEnterQuickParty`，適用範圍見 [party-join](../flows/party-join.md) |
 | 申請與成員 | `GET`／`POST /parties/{partyId}/applications`、`PATCH`／`DELETE /parties/{partyId}/applications/{applicationId}`、`POST /parties/{partyId}/members`、`DELETE /parties/{partyId}/members/me`、`DELETE /parties/{partyId}/members/{memberId}` | — |
 | 狀態與個人 | `POST /parties/{partyId}/liveness`、`GET /me/applications`、`GET /me/party-history` | — |
-| 通知 | `GET /me/notifications` | 只用來找閒置提醒。通知中心（F2.3）完成後改由 [messaging](messaging.md) 提供 |
+| 通知 | `GET /me/notifications` | 只用來找閒置提醒，和[通知中心](messaging.md)的清單分開讀取 |
 | 對其他模組 | 帳號在隊的房間 `useJoinedParties` | 由 `index.ts` 匯出，`src/routes/-community.tsx` 用來顯示各隊伍的聊天 |
+| 對其他模組 | 確認能否進房 `useCheckParty`、前往房間頁 `useEnterParty` | 由 `index.ts` 匯出，`src/routes/-notifications.tsx` 用來從通知進房，大廳也用後者 |
 | 即時事件 | `parties.changed`、`party.updated`、`party.status_changed`、`party.closed`、`party.member_joined`、`party.member_left`、`party.application_created`、`party.application_cancelled`、`party.idle_warning`、`notification.created`、`subscription.revoked` | 訂閱 `parties:public`、`party:{id}` |
 
 ## Flow

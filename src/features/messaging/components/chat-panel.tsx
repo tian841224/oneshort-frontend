@@ -5,8 +5,9 @@ import type { OwnCharacter, useMe } from '../../identity';
 import { chatCopy as copy } from '../copy';
 import { useUnread } from '../hooks/use-unread';
 import { LOBBY, messagingKeys, partyChannel } from '../queries';
-import { ChatList, Count } from './chat-list';
+import { ChatList } from './chat-list';
 import { Conversation } from './conversation';
+import { Count } from './count';
 
 /**
  * 大廳聊天與各隊伍聊天。隊伍聊天在隊期間一直掛載，不論在哪一頁都會收到訊息並計算未讀數。
@@ -62,15 +63,15 @@ export function ChatPanel({
     own,
     visible ? reading : undefined,
   );
-  // 大廳的訊息很多，只計算 tag 自己的。
+  // 大廳的訊息很多，只計算 tag 自己的。確認身分前只列出大廳聊天，不顯示上一個帳號的內容。
   const entries = [
     {
       id: undefined,
       title: isDesktop ? copy.lobbyTitle : copy.lobby,
       unread: 0,
-      mentions: counts[rooms.length]?.mentions ?? 0,
+      mentions: me ? (counts[rooms.length]?.mentions ?? 0) : 0,
     },
-    ...rooms.map(({ id, title }, index) => ({
+    ...(me ? rooms : []).map(({ id, title }, index) => ({
       id,
       title,
       unread: 0,
@@ -80,7 +81,8 @@ export function ChatPanel({
   ];
   const total = (of: 'unread' | 'mentions') => entries.reduce((sum, entry) => sum + entry[of], 0);
   const badge = total('mentions') > 0 ? 'mentions' : 'unread';
-  const list = me && rooms.length > 0 && (
+  // 桌機固定顯示，位置不隨有沒有加入隊伍改變。手機的空間小，有隊伍可以切換時才顯示。
+  const list = (isDesktop || entries.length > 1) && (
     <ChatList entries={entries} selected={current} onSelect={setSelected} />
   );
   // 手機的切換列已經標示目前的聊天室。
@@ -91,7 +93,12 @@ export function ChatPanel({
       {me &&
         tab &&
         createPortal(
-          <Count of={badge} count={total(badge)} className="h-4.5 min-w-4.5 text-[11px]" />,
+          <Count
+            tone={badge === 'mentions' ? 'mention' : 'primary'}
+            count={total(badge)}
+            label={copy[badge](total(badge))}
+            className="h-4.5 min-w-4.5 text-[11px]"
+          />,
           tab,
         )}
       {lobbyNeeded && (

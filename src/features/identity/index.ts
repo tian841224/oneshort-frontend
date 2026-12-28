@@ -11,6 +11,7 @@ export {
   type OwnCharacter,
   pendingIdentityRead,
   rereadIdentity,
+  useConfirmAccount,
   useIsSwitchingCharacter,
   useKnowsOwnCharacters,
   useMe,

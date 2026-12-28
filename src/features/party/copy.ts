@@ -123,6 +123,7 @@ export const entryCopy = {
   password: '房間密碼',
   passwordTooLong: '密碼最多 20 字',
   passwordExpired: '驗證已失效，請重新輸入密碼。',
+  closed: '這間房已關閉。',
   confirm: '確認',
   sending: '處理中…',
   chooseTitle: '選擇角色',

@@ -1,5 +1,5 @@
 import { createFileRoute, useLocation, useRouter } from '@tanstack/react-router';
-import { Lobby, lobbyFilters, lobbySearch } from '../features/party';
+import { Lobby, lobbyFilters, lobbySearch, useEnterParty } from '../features/party';
 
 export const Route = createFileRoute('/')({
   validateSearch: lobbySearch,
@@ -9,6 +9,7 @@ export const Route = createFileRoute('/')({
 function HomePage() {
   const router = useRouter();
   const navigate = Route.useNavigate();
+  const enterParty = useEnterParty();
   const filters = lobbyFilters(Route.useSearch());
   const { partyPreview: openedId, partyBlocked } = useLocation({
     select: ({ state }) => state,
@@ -32,15 +33,7 @@ function HomePage() {
         onGone={stay}
         onEntered={(partyId) => {
           // 等待結果期間可能已經返回或離開大廳，以完成當下的位置為準。
-          const { pathname, search, state } = router.state.location;
-          if (pathname !== '/') return;
-          void navigate({
-            to: '/parties/$partyId',
-            params: { partyId },
-            state: { lobby: lobbyFilters(search) },
-            // 手機從預覽進房時取代預覽，返回時直接回到列表。
-            replace: state.partyPreview !== undefined,
-          });
+          if (router.state.location.pathname === '/') enterParty(partyId);
         }}
         blocked={partyBlocked}
         onBlockedRead={stay}

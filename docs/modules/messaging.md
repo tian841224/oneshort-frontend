@@ -37,7 +37,7 @@ doc_type: module
 ## Shared state
 
 - 聊天查詢鍵 `['messaging', 'chat', room]`，隊伍聊天另加讀取的帳號（`['messaging', 'chat', room, accountId]`），因為每個人能讀到的起點不同。隊伍聊天沒有畫面使用後立即丟棄（`gcTime: 0`）。私訊 `['messaging', 'direct', ...]`。
-- 通知查詢鍵在 `notifications.ts`：清單 `['messaging', 'notifications', 'list', accountId]`、未讀數 `['messaging', 'notifications', 'unread-count', accountId]`，寫入結束或收到事件時一起失效。兩者沒有畫面使用後立即丟棄（`gcTime: 0`）。
+- 通知查詢鍵在 `notifications.ts`：清單 `['messaging', 'notifications', 'list', accountId]`、未讀數 `['messaging', 'notifications', 'unread-count', accountId]`，寫入結束或收到事件時一起失效。兩者沒有畫面使用後立即丟棄（`gcTime: 0`）。清單被限流時另外記住這次的錯誤與時間（`['messaging', 'notification-list-limit', accountId]`），重新展開時繼續倒數，不提早重讀。不以延長 `gcTime` 保留清單：同一個查詢的 `gcTime` 只能延長，限流結束後也不會恢復，而且重新展開時會在確認帳號前就顯示。
 - 草稿、還沒有結果的訊息與捲動位置都是 `Conversation` 的元件狀態。切換聊天室，或 `AppShell` 切換頁面、預覽房間卡、手機切換分頁時都只隱藏，不卸載，因此都會保留。
 - 目前的聊天室與看過的最後一則是 `ChatPanel` 的元件狀態，只在這個分頁有效。隊伍聊天在隊期間一直掛載，因此同時負責跨頁訂閱。重新確認身分期間 `/me` 沒有資料，`-community.tsx` 沿用上一個帳號，`ChatPanel` 只隱藏隊伍聊天，也不讀取，確認換人或登出後才卸載。
 

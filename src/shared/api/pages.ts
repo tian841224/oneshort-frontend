@@ -1,4 +1,9 @@
-import { type InfiniteData, type QueryKey, useInfiniteQuery } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  type Query,
+  type QueryKey,
+  useInfiniteQuery,
+} from '@tanstack/react-query';
 import { useState } from 'react';
 import { canRead } from './retry';
 
@@ -18,7 +23,7 @@ function flatten<T>({ pages }: InfiniteData<Page<T>>) {
 export function usePages<T>(
   queryKey: QueryKey,
   read: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<T>>,
-  options: { gcTime?: number } = {},
+  options: { gcTime?: number; enabled?: (query: Pick<Query, 'state'>) => boolean } = {},
 ) {
   const list = useInfiniteQuery({
     queryKey,

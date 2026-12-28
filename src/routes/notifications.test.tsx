@@ -521,6 +521,93 @@ describe('讀取狀態', () => {
     await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
   });
 
+  it('收起後丟棄清單，再展開時重新讀取', async () => {
+    const { list } = serveNotifications(applied);
+    await open();
+    await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
+    const next = pendingResponse();
+    list.mockImplementationOnce(() => next.promise);
+    const sent = list.mock.calls.length;
+    fireEvent.click(bell());
+    await advance(100);
+    fireEvent.click(bell());
+    await inPanel().findByText('正在載入通知');
+    expect(rows()).toEqual([]);
+    next.resolve(HttpResponse.json({ items: [guild], next_cursor: null }));
+    await listed('未讀｜你的公會申請已通過｜白夜航線｜21:18');
+    expect(list).toHaveBeenCalledTimes(sent + 1);
+  });
+
+  it.each([
+    ['第一次讀取', false],
+    ['已有清單時重讀', true],
+  ])('%s被限流，收起再展開時只繼續倒數，不提早重讀', async (_, loaded) => {
+    const { list } = serveNotifications(applied);
+    const row = '未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48';
+    if (!loaded) list.mockImplementationOnce(() => limited('REQUEST_RATE_LIMITED', 10));
+    await open();
+    if (loaded) {
+      await listed(row);
+      list.mockImplementationOnce(() => limited('REQUEST_RATE_LIMITED', 10));
+      arrive(applied);
+    }
+    await inPanel().findByRole('button', { name: '10 秒後可重試' });
+    expect(rows()).toEqual(loaded ? [row] : []);
+    expect(inPanel().getByRole('alert').textContent).toBe(
+      loaded ? '無法取得最新通知。' : '操作太頻繁，請稍後再試',
+    );
+    const sent = list.mock.calls.length;
+    fireEvent.click(bell());
+    expect(closed()).toBe(true);
+    await advance(4000);
+    fireEvent.click(bell());
+    const wait = inPanel().getByRole<HTMLButtonElement>('button', { name: '6 秒後可重試' });
+    expect(wait.disabled).toBe(true);
+    expect(inPanel().getByRole('alert').textContent).toBe('操作太頻繁，請稍後再試');
+    expect(rows()).toEqual([]);
+    await advance(6000);
+    expect(list).toHaveBeenCalledTimes(sent);
+    fireEvent.click(inPanel().getByRole('button', { name: '重試' }));
+    await listed(row);
+    expect(inPanel().queryByRole('alert')).toBeNull();
+    expect(list).toHaveBeenCalledTimes(sent + 1);
+
+    fireEvent.click(bell());
+    await advance(100);
+    list.mockImplementationOnce(() => new Promise<never>(() => undefined));
+    fireEvent.click(bell());
+    await inPanel().findByText('正在載入通知');
+    expect(rows()).toEqual([]);
+    await waitFor(() => {
+      expect(list).toHaveBeenCalledTimes(sent + 2);
+    });
+  });
+
+  it('被限流而收起後換了帳號，再展開時不顯示前一個帳號的清單與倒數', async () => {
+    const { list, state } = serveNotifications(applied);
+    await open();
+    await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
+    list.mockImplementationOnce(() => limited('REQUEST_RATE_LIMITED', 600));
+    arrive(applied);
+    await inPanel().findByRole('button', { name: '600 秒後可重試' });
+    fireEvent.click(bell());
+    await advance(100);
+    // 沒收到換人通知，回到前景時才重讀身分。
+    const me = pendingResponse();
+    server.use(http.get(base + '/me', () => me.promise));
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    state.items = [guild];
+    fireEvent.click(bell());
+    expect(rows()).toEqual([]);
+    me.resolve(HttpResponse.json(otherAccount));
+    await listed('未讀｜你的公會申請已通過｜白夜航線｜21:18');
+    expect(inPanel().queryByRole('button', { name: /秒後可重試$/ })).toBeNull();
+    focusManager.setFocused(undefined);
+  });
+
   it('重讀失敗時保留原本的清單，說明不是最新內容', async () => {
     const { state, list } = serveNotifications(applied);
     await open();

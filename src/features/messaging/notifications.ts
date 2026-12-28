@@ -2,6 +2,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/reac
 import {
   canRead,
   rememberLimit,
+  retryDeadline,
   useIntentKey,
   usePages,
   useRetryAt,
@@ -23,6 +24,7 @@ export const notificationKeys = {
   list: (account: string) => [...notificationKeys.all(), 'list', account] as const,
   unreadCount: (account: string | null) =>
     [...notificationKeys.all(), 'unread-count', account] as const,
+  listLimit: (account: string) => ['messaging', 'notification-list-limit', account] as const,
   writeRetryAt: () => ['messaging', 'notification-write-retry-at'] as const,
 };
 
@@ -50,14 +52,37 @@ export function useUnreadCount(account: string | undefined) {
   return data;
 }
 
-/** 本人的通知，新的在前。 */
+/** 本人的通知，新的在前。收起後立即丟棄清單，只留下限流的錯誤，重新展開才不會在期限內重讀。 */
 export function useNotifications(account: string) {
+  const client = useQueryClient();
   const readOwn = useReadOwn();
-  return usePages(
+  const limitKey = notificationKeys.listLimit(account);
+  const { data: limit } = useQuery<{ error: Error; errorUpdatedAt: number }>({
+    queryKey: limitKey,
+    queryFn: skipToken,
+    gcTime: Infinity,
+  });
+  const list = usePages(
     notificationKeys.list(account),
-    (cursor, signal) => readOwn(account, () => getNotifications(cursor, signal)),
-    { gcTime: 0 },
+    async (cursor, signal) => {
+      try {
+        return await readOwn(account, () => getNotifications(cursor, signal));
+      } catch (error) {
+        if (retryDeadline(error, 0))
+          client.setQueryData(limitKey, { error, errorUpdatedAt: Date.now() });
+        throw error;
+      }
+    },
+    {
+      gcTime: 0,
+      enabled: (query) =>
+        canRead(query) && Date.now() >= retryDeadline(limit?.error, limit?.errorUpdatedAt ?? 0),
+    },
   );
+  // 重新展開後還沒讀過，沿用收起前的限流錯誤。
+  return list.isPending && list.fetchStatus === 'idle' && limit
+    ? { ...list, ...limit, isError: true }
+    : list;
 }
 
 /** 重讀清單與未讀數。 */

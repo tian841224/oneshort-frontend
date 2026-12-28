@@ -60,13 +60,17 @@ function Connectivity() {
   );
 }
 
+const HOME = '房間';
+const NOTICES = '通知';
+const CHAT = '聊天';
 const sections = [
-  { label: '房間', icon: LayoutGrid },
+  { label: HOME, icon: LayoutGrid },
   { label: '隊伍', icon: Users },
   { label: '公會', icon: Castle },
-  { label: '通知', icon: Bell },
-  { label: '聊天', icon: MessagesSquare },
+  { label: NOTICES, icon: Bell },
+  { label: CHAT, icon: MessagesSquare },
 ];
+const OPEN_SECTIONS = [HOME, NOTICES, CHAT];
 
 interface PanelCover {
   close: () => void;
@@ -107,9 +111,19 @@ export interface PanelProps {
   tab: HTMLElement | null;
 }
 
+export interface NotificationsProps {
+  /** 手機「通知」分頁的圖示右上角。 */
+  tab: HTMLElement | null;
+  /** 手機選取「通知」時的內容區，其他時候為 null。 */
+  pane: HTMLElement | null;
+  /** 手機回到主畫面。 */
+  showMain: () => void;
+}
+
 export function AppShell({
   children,
   panel,
+  notifications,
   account,
   status,
   onHome,
@@ -117,19 +131,25 @@ export function AppShell({
   children: ReactNode;
   /** 右側欄原本的內容，手機在「聊天」顯示。一直保持掛載，切換頁面或旋轉螢幕時狀態不會遺失。 */
   panel: (props: PanelProps) => ReactNode;
+  /** 頂列在帳號左側的內容，手機改在「通知」分頁顯示。 */
+  notifications?: (props: NotificationsProps) => ReactNode;
   account?: ReactNode;
   status?: ReactNode;
   /** 主畫面已經顯示時再按「房間」。 */
   onHome?: () => void;
 }) {
-  const [chatSelected, setChatSelected] = useState(false);
+  /** 手機目前的分頁，桌機固定顯示房間與聊天。 */
+  const [selected, setSelected] = useState(HOME);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [cover, setCover] = useState<PanelCover | null>(null);
   const [nav, setNav] = useState<HTMLElement | null>(null);
-  const [tab, setTab] = useState<HTMLElement | null>(null);
+  const [chatTab, setChatTab] = useState<HTMLElement | null>(null);
+  const [noticeTab, setNoticeTab] = useState<HTMLElement | null>(null);
+  const [pane, setPane] = useState<HTMLElement | null>(null);
   const isDesktop = useIsDesktop();
-  const showChat = !isDesktop && chatSelected;
-  const covered = cover !== null && !showChat;
+  const current = isDesktop ? HOME : selected;
+  const showChat = current === CHAT;
+  const covered = cover !== null && current === HOME;
   const mainCovered = covered && !isDesktop;
   const panelContext = useMemo(() => ({ slot, setCover }), [slot]);
 
@@ -146,9 +166,29 @@ export function AppShell({
   }, [mainCovered, slot]);
 
   return (
-    <div className="app-shell" data-panel={showChat ? 'chat' : mainCovered ? 'cover' : undefined}>
+    <div
+      className="app-shell"
+      data-panel={
+        current === NOTICES
+          ? 'notifications'
+          : showChat
+            ? 'chat'
+            : mainCovered
+              ? 'cover'
+              : undefined
+      }
+    >
       <TopBar status={status}>
-        <div className="flex min-w-0 items-center gap-2.5 pl-2">{account}</div>
+        <div className="flex min-w-0 items-center gap-3.5 pl-2">
+          {notifications?.({
+            tab: noticeTab,
+            pane,
+            showMain: () => {
+              setSelected(HOME);
+            },
+          })}
+          {account}
+        </div>
       </TopBar>
       <Connectivity />
       <div className="workspace">
@@ -157,18 +197,21 @@ export function AppShell({
             <button
               key={label}
               type="button"
-              disabled={label !== '房間' && label !== '聊天'}
-              aria-current={label === (showChat ? '聊天' : '房間') ? 'page' : undefined}
+              disabled={!OPEN_SECTIONS.includes(label)}
+              aria-current={label === current ? 'page' : undefined}
               onClick={() => {
-                setChatSelected(label === '聊天');
-                if (label !== '房間') return;
+                setSelected(label);
+                if (label !== HOME) return;
                 if (cover && !isDesktop) cover.close();
-                else if (!showChat) onHome?.();
+                else if (current === HOME) onHome?.();
               }}
             >
               <span className="relative">
                 <Icon size={20} aria-hidden="true" />
-                {label === '聊天' && <span ref={setTab} className="absolute -top-2 left-3" />}
+                {label === CHAT && <span ref={setChatTab} className="absolute -top-2 left-3" />}
+                {label === NOTICES && (
+                  <span ref={setNoticeTab} className="absolute -top-2 left-3" />
+                )}
               </span>
               {label}
             </button>
@@ -182,10 +225,11 @@ export function AppShell({
         </PanelContext>
         <aside aria-label="社群" tabIndex={0}>
           <div hidden={covered} className="h-full">
-            {panel({ visible: isDesktop ? !covered : showChat, nav, tab })}
+            {panel({ visible: isDesktop ? !covered : showChat, nav, tab: chatTab })}
           </div>
           <div ref={setSlot} hidden={!covered} className="grid min-h-full grid-cols-1" />
         </aside>
+        {current === NOTICES && <div ref={setPane} className="notification-pane" />}
       </div>
     </div>
   );

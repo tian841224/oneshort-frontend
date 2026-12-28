@@ -9,7 +9,15 @@ import type { components } from '../src/contract/openapi.gen';
 import { localConnection } from '../scripts/local-https';
 import { signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
-import { closeRoom, closeRooms, currentCharacter, kickSecond, opened, openRoom } from './rooms';
+import {
+  closeRoom,
+  closeRooms,
+  currentCharacter,
+  joinSecond,
+  kickSecond,
+  opened,
+  openRoom,
+} from './rooms';
 
 type Schemas = components['schemas'];
 
@@ -43,18 +51,6 @@ async function review(id: string, action: Schemas['PartyReviewAction']) {
     data: { action } satisfies Schemas['PartyReviewRequest'],
   });
   expect(reviewed.ok(), await reviewed.text()).toBe(true);
-}
-
-/** 讓目前的會員直接加入第 2 席。 */
-async function joinSecond(request: APIRequestContext, id: string) {
-  const { slots } = (await (
-    await leader.request.get(api + '/parties/' + id)
-  ).json()) as Schemas['PartyDetailResponse'];
-  const joined = await request.post(api + '/parties/' + id + '/members', {
-    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
-    data: { character_id: await currentCharacter(request), slot_id: slots[1]?.id ?? '' },
-  });
-  expect(joined.ok(), await joined.text()).toBe(true);
 }
 
 /** 每個案例用不同的目標名稱，只看得到自己建立的房間。 */

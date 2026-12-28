@@ -1,5 +1,6 @@
 import { MessagesSquare, Users } from 'lucide-react';
 import { chatCopy as copy } from '../copy';
+import { Count } from './count';
 
 export interface ChatEntry {
   /** 隊伍編號，大廳聊天為 undefined。 */
@@ -48,8 +49,17 @@ export function ChatList({
                 <Icon size={18} aria-hidden="true" className="shrink-0 max-lg:hidden" />
                 <span className="flex min-w-0 flex-1 items-center gap-1.5 max-lg:h-8.5 max-lg:rounded-entry max-lg:px-3 max-lg:group-aria-current:bg-selected">
                   <span className="truncate text-left max-lg:max-w-42 lg:flex-1">{title}</span>
-                  <Count of="mentions" count={mentions} className="h-5 min-w-5 text-xs" />
-                  <Count of="unread" count={unread} className="h-5 min-w-5 text-xs" />
+                  <Count
+                    tone="mention"
+                    count={mentions}
+                    label={copy.mentions(mentions)}
+                    className="h-5 min-w-5 text-xs"
+                  />
+                  <Count
+                    count={unread}
+                    label={copy.unread(unread)}
+                    className="h-5 min-w-5 text-xs"
+                  />
                 </span>
               </button>
             </li>
@@ -57,32 +67,5 @@ export function ChatList({
         })}
       </ul>
     </div>
-  );
-}
-
-export function Count({
-  of,
-  count,
-  className,
-}: {
-  of: 'unread' | 'mentions';
-  count: number;
-  className: string;
-}) {
-  if (!count) return null;
-  return (
-    <>
-      <span
-        aria-hidden="true"
-        className={
-          'grid shrink-0 place-items-center rounded-full px-1 font-bold ' +
-          (of === 'mentions' ? 'bg-mention text-on-mention ' : 'bg-primary text-on-primary ') +
-          className
-        }
-      >
-        {count > 99 ? '99+' : count}
-      </span>
-      <span className="sr-only">{copy[of](count)}</span>
-    </>
   );
 }

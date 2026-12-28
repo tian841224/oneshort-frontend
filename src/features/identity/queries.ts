@@ -281,6 +281,20 @@ export async function pendingIdentityRead(client: QueryClient) {
   }
 }
 
+/**
+ * 確認 Cookie 目前屬於 account，不是或無法確認時拋出錯誤。
+ * 重讀失敗後 useMe() 仍留著先前的身分，但狀態是失敗，不能當成依據。
+ */
+export function useConfirmAccount() {
+  const client = useQueryClient();
+  return async (account: string) => {
+    // 分頁可能沒收到換人通知，回到前景時才重讀身分。
+    await pendingIdentityRead(client);
+    const { data, ready } = getMeState(client);
+    if (!ready || data?.account.id !== account) throw new Error('無法確認目前的帳號');
+  };
+}
+
 function ensureCharacterOwner(client: QueryClient, account: string, signal: AbortSignal) {
   if (signal.aborted || !confirmedMember(client, account)) throw new Error('尚未確認會員身分');
 }

@@ -21,6 +21,7 @@ export const server = setupServer(
   http.get(base + '/lobby/messages', () => HttpResponse.json(empty)),
   http.get(base + '/catalog/job-classes', () => HttpResponse.json(empty)),
   http.get(base + '/me/notifications', () => HttpResponse.json(empty)),
+  http.get(base + '/me/notifications/unread-count', () => HttpResponse.json({ unread_count: 0 })),
 );
 
 server.listen({ onUnhandledFrame: 'error' });

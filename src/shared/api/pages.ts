@@ -1,4 +1,9 @@
-import { type InfiniteData, type QueryKey, useInfiniteQuery } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  type Query,
+  type QueryKey,
+  useInfiniteQuery,
+} from '@tanstack/react-query';
 import { useState } from 'react';
 import { canRead } from './retry';
 
@@ -18,6 +23,7 @@ function flatten<T>({ pages }: InfiniteData<Page<T>>) {
 export function usePages<T>(
   queryKey: QueryKey,
   read: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<T>>,
+  options: { gcTime?: number; enabled?: (query: Pick<Query, 'state'>) => boolean } = {},
 ) {
   const list = useInfiniteQuery({
     queryKey,
@@ -26,6 +32,7 @@ export function usePages<T>(
     getNextPageParam: ({ next_cursor }) => next_cursor ?? undefined,
     select: flatten<T>,
     enabled: canRead,
+    ...options,
   });
   // 列表重讀期間會保留先前的錯誤，但 isFetchNextPageError 變回 false，因此記住下一頁的錯誤來比對。
   const [nextPageError, setNextPageError] = useState<Error | null>(null);

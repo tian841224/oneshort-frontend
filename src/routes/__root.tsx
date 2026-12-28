@@ -6,6 +6,7 @@ import { useRealtimeConnection } from '../shared/realtime';
 import { AppShell } from '../shared/ui/app-shell';
 import { StatusPage } from '../shared/ui/status-page';
 import { CommunityPanel } from './-community-panel';
+import { Notifications } from './-notifications';
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -27,6 +28,7 @@ function RootLayout() {
         account={<IdentityEntry />}
         status={<OnlineCount />}
         onHome={backToLobby}
+        notifications={(props) => <Notifications {...props} />}
         panel={(props) => <CommunityPanel {...props} />}
       >
         <Outlet />

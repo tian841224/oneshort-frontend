@@ -73,7 +73,7 @@
 
 - [x] F2.1 `RealtimeClient`：訂閱、ack、退避重連、關閉碼、resync、`subscription.revoked`（`room`、`rooms`、`room_prefixes`）、事件分派、多分頁超過連線上限的處理
 - [ ] F2.2 在線人數（已完成）、跑馬燈、最新公告彈窗
-- [x] F2.3 [站內通知](flows/notifications.md)：清單、已讀、全部清除、未讀數（`notification.created`）與前往房間。隊伍與公會名稱待後端提供後自動顯示
+- [x] F2.3 [站內通知](flows/notifications.md)：清單、已讀、全部清除、未讀數（`notification.created`）與前往房間，並顯示隊伍與公會名稱
 - [x] F2.4 [大廳聊天](flows/chat.md)：`chat.send`、`client_msg_id` 重送、歷史讀取、訪客發言規則、傳送太頻繁時鎖定並自動重送
 - [ ] F2.5 `character.updated` 更新角色顯示
 

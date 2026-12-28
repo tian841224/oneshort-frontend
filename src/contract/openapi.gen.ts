@@ -1302,14 +1302,149 @@ export interface components {
             name: string;
             player_code: string | null;
         };
-        EventsNotificationCreated: {
+        EventsNotificationCreated: components["schemas"]["EventsNotificationCreatedGuildJoinRequestReviewed"] | components["schemas"]["EventsNotificationCreatedPartyApplicationAccepted"] | components["schemas"]["EventsNotificationCreatedPartyApplicationAutoCancelled"] | components["schemas"]["EventsNotificationCreatedPartyApplicationCreated"] | components["schemas"]["EventsNotificationCreatedPartyApplicationRejected"] | components["schemas"]["EventsNotificationCreatedPartyClosed"] | components["schemas"]["EventsNotificationCreatedPartyIdleWarning"] | components["schemas"]["EventsNotificationCreatedPartyMemberJoined"] | components["schemas"]["EventsNotificationCreatedPartyMemberKicked"] | components["schemas"]["EventsNotificationCreatedPartyMemberLeft"] | components["schemas"]["EventsNotificationCreatedPartyMemberRemoved"];
+        EventsNotificationCreatedGuildJoinRequestReviewed: {
             actor: components["schemas"]["EventsNotificationActor"] | null;
             /** Format: date-time */
             created_at: string;
-            data: unknown;
+            data: components["schemas"]["MessagingGuildJoinRequestReviewedData"];
             /** Format: uuid */
             notification_id: string;
-            type: components["schemas"]["MessagingNotificationType"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "guild.join_request_reviewed";
+        };
+        EventsNotificationCreatedPartyApplicationAccepted: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyApplicationData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.application_accepted";
+        };
+        EventsNotificationCreatedPartyApplicationAutoCancelled: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyApplicationCancelledData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.application_auto_cancelled";
+        };
+        EventsNotificationCreatedPartyApplicationCreated: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyApplicationData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.application_created";
+        };
+        EventsNotificationCreatedPartyApplicationRejected: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyApplicationData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.application_rejected";
+        };
+        EventsNotificationCreatedPartyClosed: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyClosedData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.closed";
+        };
+        EventsNotificationCreatedPartyIdleWarning: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyIdleWarningData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.idle_warning";
+        };
+        EventsNotificationCreatedPartyMemberJoined: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyMemberData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.member_joined";
+        };
+        EventsNotificationCreatedPartyMemberKicked: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyMemberData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.member_kicked";
+        };
+        EventsNotificationCreatedPartyMemberLeft: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyMemberLeftData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.member_left";
+        };
+        EventsNotificationCreatedPartyMemberRemoved: {
+            actor: components["schemas"]["EventsNotificationActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyMemberRemovedData"];
+            /** Format: uuid */
+            notification_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.member_removed";
         };
         EventsPartiesChanged: {
             /** Format: uuid */
@@ -2240,6 +2375,16 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        MessagingGuildJoinRequestReviewedData: {
+            /** Format: uuid */
+            guild_id: string;
+            /** @description 審核當下的公會名稱，之後改名不更新；較早的通知沒有這個欄位 */
+            guild_name?: string;
+            reason: string | null;
+            /** Format: uuid */
+            request_id: string;
+            status: components["schemas"]["GuildJoinRequestDecision"];
+        };
         MessagingGuildMessage: {
             body_html: string;
             /** Format: date-time */
@@ -2259,16 +2404,171 @@ export interface components {
             created_at: string;
             message_id: string;
         };
-        MessagingNotificationItem: {
+        MessagingNotificationItem: components["schemas"]["MessagingNotificationItemGuildJoinRequestReviewed"] | components["schemas"]["MessagingNotificationItemPartyApplicationAccepted"] | components["schemas"]["MessagingNotificationItemPartyApplicationAutoCancelled"] | components["schemas"]["MessagingNotificationItemPartyApplicationCreated"] | components["schemas"]["MessagingNotificationItemPartyApplicationRejected"] | components["schemas"]["MessagingNotificationItemPartyClosed"] | components["schemas"]["MessagingNotificationItemPartyIdleWarning"] | components["schemas"]["MessagingNotificationItemPartyMemberJoined"] | components["schemas"]["MessagingNotificationItemPartyMemberKicked"] | components["schemas"]["MessagingNotificationItemPartyMemberLeft"] | components["schemas"]["MessagingNotificationItemPartyMemberRemoved"];
+        MessagingNotificationItemGuildJoinRequestReviewed: {
             actor: components["schemas"]["MessagingActorProfile"] | null;
             /** Format: date-time */
             created_at: string;
-            data: unknown;
+            data: components["schemas"]["MessagingGuildJoinRequestReviewedData"];
             /** Format: uuid */
             id: string;
             /** Format: date-time */
             read_at: string | null;
-            type: components["schemas"]["MessagingNotificationType"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "guild.join_request_reviewed";
+        };
+        MessagingNotificationItemPartyApplicationAccepted: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyApplicationData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.application_accepted";
+        };
+        MessagingNotificationItemPartyApplicationAutoCancelled: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyApplicationCancelledData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.application_auto_cancelled";
+        };
+        MessagingNotificationItemPartyApplicationCreated: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyApplicationData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.application_created";
+        };
+        MessagingNotificationItemPartyApplicationRejected: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyApplicationData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.application_rejected";
+        };
+        MessagingNotificationItemPartyClosed: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyClosedData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.closed";
+        };
+        MessagingNotificationItemPartyIdleWarning: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyIdleWarningData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.idle_warning";
+        };
+        MessagingNotificationItemPartyMemberJoined: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyMemberData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.member_joined";
+        };
+        MessagingNotificationItemPartyMemberKicked: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyMemberData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.member_kicked";
+        };
+        MessagingNotificationItemPartyMemberLeft: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyMemberLeftData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.member_left";
+        };
+        MessagingNotificationItemPartyMemberRemoved: {
+            actor: components["schemas"]["MessagingActorProfile"] | null;
+            /** Format: date-time */
+            created_at: string;
+            data: components["schemas"]["MessagingPartyMemberRemovedData"];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            read_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "party.member_removed";
         };
         /** @enum {string} */
         MessagingNotificationType: "party.application_accepted" | "party.application_rejected" | "party.application_auto_cancelled" | "guild.join_request_reviewed" | "party.application_created" | "party.member_joined" | "party.member_left" | "party.member_kicked" | "party.member_removed" | "party.closed" | "party.idle_warning";
@@ -2276,6 +2576,63 @@ export interface components {
             /** Format: uuid */
             character_id: string;
         };
+        MessagingPartyApplicationCancelledData: {
+            /** Format: uuid */
+            application_id: string;
+            /** Format: uuid */
+            party_id: string;
+            /** @description 事件發生當下的隊伍名稱，之後改名不更新；較早的通知沒有這個欄位 */
+            party_title?: string;
+            reason: components["schemas"]["PartyAutoCancelReason"];
+        };
+        MessagingPartyApplicationData: {
+            /** Format: uuid */
+            application_id: string;
+            /** Format: uuid */
+            party_id: string;
+            /** @description 事件發生當下的隊伍名稱，之後改名不更新；較早的通知沒有這個欄位 */
+            party_title?: string;
+        };
+        MessagingPartyClosedData: {
+            close_reason: components["schemas"]["PartyCloseReason"];
+            /** Format: uuid */
+            party_id: string;
+            /** @description 事件發生當下的隊伍名稱，之後改名不更新；較早的通知沒有這個欄位 */
+            party_title?: string;
+        };
+        MessagingPartyIdleWarningData: {
+            /** Format: uuid */
+            party_id: string;
+            /** @description 事件發生當下的隊伍名稱，之後改名不更新；較早的通知沒有這個欄位 */
+            party_title?: string;
+            stage: components["schemas"]["PartyIdleStage"];
+        };
+        MessagingPartyMemberData: {
+            /** Format: uuid */
+            character_id: string;
+            /** Format: uuid */
+            party_id: string;
+            /** @description 事件發生當下的隊伍名稱，之後改名不更新；較早的通知沒有這個欄位 */
+            party_title?: string;
+        };
+        MessagingPartyMemberLeftData: {
+            character_ids: string[];
+            /** Format: uuid */
+            party_id: string;
+            /** @description 事件發生當下的隊伍名稱，之後改名不更新；較早的通知沒有這個欄位 */
+            party_title?: string;
+            reason: components["schemas"]["PartyLeaveReason"];
+        };
+        MessagingPartyMemberRemovedData: {
+            character_ids: string[];
+            /** Format: uuid */
+            party_id: string;
+            /** @description 事件發生當下的隊伍名稱，之後改名不更新；較早的通知沒有這個欄位 */
+            party_title?: string;
+            reason: components["schemas"]["MessagingPartyRemovalReason"];
+        };
+        /** @enum {string} */
+        MessagingPartyRemovalReason: "REMOVED_BY_EDIT";
         MessagingReadDirectRequest: {
             /** @description 正整數，不能有前導零。 */
             message_id: string;
@@ -2481,6 +2838,8 @@ export interface components {
             preferred_slot_id?: string | null;
         };
         /** @enum {string} */
+        PartyAutoCancelReason: "ACCEPTED_ELSEWHERE" | "NO_COMPATIBLE_SLOT" | "REMOVED_BY_EDIT" | "SETTINGS_CHANGED" | "PARTY_CLOSED" | "GUILD_LEFT";
+        /** @enum {string} */
         PartyCloseReason: "LEADER_CLOSED" | "ADMIN" | "IDLE_TIMEOUT" | "LEADER_EXPIRED" | "EMPTY" | "GUILD_DISBANDED";
         PartyClosedEvent: {
             data: components["schemas"]["EventsPartyClosed"];
@@ -2622,6 +2981,8 @@ export interface components {
             name: string;
             player_code: string | null;
         };
+        /** @enum {string} */
+        PartyLeaveReason: "LEFT" | "KICKED" | "REMOVED_BY_EDIT" | "GUILD_LEFT" | "GUEST_EXPIRED";
         PartyLobbyFilters: {
             /**
              * Format: int32

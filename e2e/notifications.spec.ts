@@ -1,11 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import { localConnection } from '../scripts/local-https';
-import type { components } from '../src/contract/openapi.gen';
 import { signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 import { closeRoom, closeRooms, joinSecond, openRoom } from './rooms';
-
-type Schemas = components['schemas'];
 
 const { frontend, backend } = localConnection(process.env);
 const api = backend + '/api/v3';
@@ -53,6 +50,7 @@ test('@notification @realtime 收到通知時更新未讀數，可以前往房�
   await open.click();
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('星野凜已加入隊伍');
+  await expect(rows(page)).toContainText('一起打王');
   await verifyPage(page);
   await rows(page).getByRole('button').click();
   await expect(page).toHaveURL('/parties/' + id);
@@ -96,21 +94,12 @@ test('@notification @realtime 房間關閉後點選通知留在原畫面說明',
 }) => {
   const leader = await playwright.request.newContext();
   await signIn({ request: leader });
+  const title = '龍王首推，'.repeat(12);
   const id = await openRoom({ request: leader }, '闇黑龍王', {
-    title: '龍王首推',
+    title,
     slots: [{}, { is_open: true }],
   });
   await joinSecond(context.request, id);
-  // 只補上很長的隊伍名稱，其他內容來自後端。
-  await page.route(api + '/me/notifications', async (route) => {
-    const response = await route.fetch();
-    const list = (await response.json()) as Schemas['PageMessagingNotificationItem'];
-    const items = list.items.map((item) => ({
-      ...item,
-      data: { ...(item.data as object), party_title: '龍王首推，'.repeat(12) },
-    }));
-    await route.fulfill({ response, json: { ...list, items } });
-  });
   await visit(page, '/');
   await expect(page.getByRole('banner').getByText('星野凜')).toBeVisible();
   await closeRoom(leader, id);
@@ -118,6 +107,7 @@ test('@notification @realtime 房間關閉後點選通知留在原畫面說明',
   await expect(open).toHaveAccessibleName(/1 則未讀/);
   await open.click();
   // 名稱截斷，時間仍完整顯示。
+  await expect(rows(page)).toContainText(title);
   await expect(rows(page).getByRole('time')).toBeInViewport({ ratio: 1 });
   await rows(page)
     .getByRole('button', { name: /房主已關閉房間/ })

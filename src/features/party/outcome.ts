@@ -3,7 +3,7 @@ import type { components } from '../../contract/openapi.gen';
 import type { OwnCharacter } from '../identity';
 import { outcomeCopy as copy } from './copy';
 
-/** 契約沒有定義各類通知的內容。只取用得到的欄位，格式不符的欄位當作沒有。 */
+/** 合併各類隊伍通知用得到的欄位，格式不符的欄位當作沒有。 */
 const contentSchema = v.object({
   party_id: v.string(),
   reason: v.fallback(v.optional(v.string()), undefined),

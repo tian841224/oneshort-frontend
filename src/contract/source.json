@@ -1,7 +1,7 @@
 {
   "repository": "tian841224/oneshort-backend",
-  "ref": "8591f3d8ef62b19bb3d325dad589bcfd71fc777f",
-  "commit": "8591f3d8ef62b19bb3d325dad589bcfd71fc777f",
+  "ref": "515bced0b622e8ed269695f53a7e3d538293644b",
+  "commit": "515bced0b622e8ed269695f53a7e3d538293644b",
   "path": "api/openapi.json",
-  "sha256": "2a239aa725c1aa3c43a6bdebbbcccdb13f2a80538fe1ea15f1f9c56fc18f0c3c"
+  "sha256": "26d99af48e4e1c95afbbcdd66ae278c99fd1c7900f07beceb5709b8d92875cc5"
 }

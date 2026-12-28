@@ -5,12 +5,12 @@ import type { OwnCharacter, useMe } from '../../identity';
 import { chatCopy as copy } from '../copy';
 import { useUnread } from '../hooks/use-unread';
 import { LOBBY, messagingKeys, partyChannel } from '../queries';
-import { ChatList, Unread } from './chat-list';
+import { ChatList, Count } from './chat-list';
 import { Conversation } from './conversation';
 
 /**
  * 大廳聊天與各隊伍聊天。隊伍聊天在隊期間一直掛載，不論在哪一頁都會收到訊息並計算未讀數。
- * 大廳聊天第一次看得見時才讀取，之後保持掛載。
+ * 大廳聊天在登入後同樣一直掛載，才知道有沒有人 tag。未登入時第一次看得見才讀取，之後保持掛載。
  */
 export function ChatPanel({
   me,
@@ -19,7 +19,6 @@ export function ChatPanel({
   parties,
   openedParty,
   visible,
-  nav,
   tab,
 }: {
   me: ReturnType<typeof useMe>['data'];
@@ -32,9 +31,7 @@ export function ChatPanel({
   openedParty: string | undefined;
   /** 聊天目前看得見。 */
   visible: boolean;
-  /** 左側選單下方，桌機不在房間頁時顯示清單的位置。 */
-  nav: HTMLElement | null;
-  /** 手機的「聊天」分頁，顯示未讀總數的位置。 */
+  /** 手機的「聊天」分頁，顯示 tag 或未讀總數的位置。 */
   tab: HTMLElement | null;
 }) {
   const isDesktop = useIsDesktop();
@@ -52,41 +49,49 @@ export function ChatPanel({
   }
   // 確認身分前先隱藏隊伍聊天，不卸載，仍是同一個帳號時才能恢復草稿與還沒有結果的訊息。
   const current = me ? selected : undefined;
-  if (visible && !current && !lobbyNeeded) setLobbyNeeded(true);
+  if ((me || (visible && !current)) && !lobbyNeeded) setLobbyNeeded(true);
 
   const rooms = parties.map((party) => ({
     ...party,
     channel: partyChannel({ id: party.id, account: account ?? '', confirmed: !!me }),
   }));
-  const unread = useUnread(
-    rooms.map(({ channel }) => channel),
+  // 確認身分期間只是暫時露出大廳聊天，不算看過。
+  const reading = selected ? rooms.find(({ id }) => id === current)?.channel : LOBBY;
+  const counts = useUnread(
+    [...rooms.map(({ channel }) => channel), ...(lobbyNeeded ? [LOBBY] : [])],
     own,
-    visible ? rooms.find(({ id }) => id === current)?.channel : undefined,
+    visible ? reading : undefined,
   );
-  const inNav = isDesktop && !openedParty;
+  // 大廳的訊息很多，只計算 tag 自己的。
+  const entries = [
+    {
+      id: undefined,
+      title: isDesktop ? copy.lobbyTitle : copy.lobby,
+      unread: 0,
+      mentions: counts[rooms.length]?.mentions ?? 0,
+    },
+    ...rooms.map(({ id, title }, index) => ({
+      id,
+      title,
+      unread: 0,
+      mentions: 0,
+      ...counts[index],
+    })),
+  ];
+  const total = (of: 'unread' | 'mentions') => entries.reduce((sum, entry) => sum + entry[of], 0);
+  const badge = total('mentions') > 0 ? 'mentions' : 'unread';
   const list = me && rooms.length > 0 && (
-    <ChatList
-      entries={[
-        { id: undefined, title: isDesktop ? copy.lobbyTitle : copy.lobby, unread: 0 },
-        ...rooms.map(({ id, title }, index) => ({ id, title, unread: unread[index] ?? 0 })),
-      ]}
-      selected={current}
-      inNav={inNav}
-      onSelect={setSelected}
-    />
+    <ChatList entries={entries} selected={current} onSelect={setSelected} />
   );
   // 手機的切換列已經標示目前的聊天室。
-  const titleClass = list && !inNav ? 'max-lg:sr-only lg:mt-4.5' : '';
+  const titleClass = list ? 'max-lg:sr-only lg:mt-4.5' : '';
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {inNav ? nav && createPortal(list, nav) : list}
+      {list}
       {me &&
         tab &&
         createPortal(
-          <Unread
-            count={unread.reduce((sum, count) => sum + count, 0)}
-            className="h-4.5 min-w-4.5 text-[11px]"
-          />,
+          <Count of={badge} count={total(badge)} className="h-4.5 min-w-4.5 text-[11px]" />,
           tab,
         )}
       {lobbyNeeded && (

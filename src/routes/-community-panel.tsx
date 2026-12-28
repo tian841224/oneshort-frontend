@@ -26,7 +26,7 @@ export function CommunityPanel(props: PanelProps) {
   if (Community) return <Community {...props} me={me} own={own} />;
   if (!isError) {
     return (
-      <div aria-busy="true" className="h-full animate-pulse rounded-lg bg-surface">
+      <div aria-busy="true" className="h-full animate-pulse rounded-lg bg-secondary">
         <p className="sr-only">正在載入聊天</p>
       </div>
     );

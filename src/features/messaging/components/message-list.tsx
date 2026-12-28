@@ -7,6 +7,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
+  type ReactNode,
 } from 'react';
 import { formatDay, formatTime } from '../../../shared/time/schedule';
 import { Initial } from '../../../shared/ui/initial';
@@ -27,6 +29,8 @@ export const MessageList = memo(function MessageList({
   own,
   pending,
   limited,
+  tagged,
+  onTag,
 }: {
   label: string;
   /** 名稱旁顯示等級與職業。 */
@@ -37,11 +41,16 @@ export const MessageList = memo(function MessageList({
   pending: Pending[];
   /** 還在倒數，被拒的訊息尚未重送。 */
   limited: boolean;
+  /** 輸入框正在 tag 發言者的訊息。 */
+  tagged: string | undefined;
+  /** 點選其他人的訊息。 */
+  onTag: (message: ChatMessage) => void;
 }) {
   const { data: jobs } = useJobClasses();
   function role({ level, job_class_id }: ChatMessage['sender']) {
     return roles ? copy.role(level, catalogName(jobs, job_class_id)) : undefined;
   }
+  const isOwn = (character: string | undefined) => own?.some(({ id }) => id === character) ?? false;
   let day: string | undefined;
   return (
     <Scroller label={label} latest={messages?.at(-1)?.message_id} sent={pending.at(-1)?.id}>
@@ -49,7 +58,8 @@ export const MessageList = memo(function MessageList({
         <p className="text-md text-muted">{copy.empty}</p>
       )}
       <ul className="grid gap-4.5">
-        {messages?.map(({ message_id, sender, created_at, body }) => {
+        {messages?.map((message) => {
+          const { message_id, sender, created_at, body, mention } = message;
           const previous = day;
           day = formatDay(created_at);
           return (
@@ -62,8 +72,14 @@ export const MessageList = memo(function MessageList({
               <Row
                 sender={sender}
                 role={role(sender)}
-                own={own?.some(({ id }) => id === sender.id) ?? false}
+                own={isOwn(sender.id)}
                 body={body}
+                mention={mention}
+                mentioned={isOwn(mention?.id)}
+                tagged={message_id === tagged}
+                onTag={() => {
+                  onTag(message);
+                }}
               >
                 <time dateTime={created_at}>{formatTime(created_at)}</time>
               </Row>
@@ -81,6 +97,7 @@ export const MessageList = memo(function MessageList({
               role={role(item.sender)}
               own
               body={item.body}
+              mention={item.tag}
               faded={!unsent}
             >
               {unsent ? (
@@ -100,8 +117,12 @@ function Row({
   sender,
   role,
   own,
-  body,
+  body = '',
+  mention,
+  mentioned = false,
+  tagged = false,
   faded = false,
+  onTag,
   children,
 }: {
   sender: ChatMessage['sender'];
@@ -109,33 +130,92 @@ function Row({
   role: string | undefined;
   own: boolean;
   body: string | undefined;
+  /** 訊息 tag 的人。 */
+  mention: ChatMessage['mention'];
+  /** tag 了自己。 */
+  mentioned?: boolean;
+  /** 輸入框正在 tag 這則訊息的發言者。 */
+  tagged?: boolean;
   /** 傳送中。 */
   faded?: boolean;
+  /** 還沒有結果的訊息不能點選。 */
+  onTag?: () => void;
   /** 時間或傳送狀態。 */
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
+  const canTag = !own && onTag !== undefined;
+  function tag({ detail }: MouseEvent) {
+    // 以滑鼠選取文字時不算點選。鍵盤操作的 detail 為 0。
+    if (detail === 0 || window.getSelection()?.isCollapsed !== false) onTag?.();
+  }
   return (
-    <li className="flex gap-3.25">
+    <li
+      data-mentioned={mentioned || undefined}
+      data-tagged={tagged || undefined}
+      // 鍵盤使用名稱的按鈕，點選由這裡一併處理。
+      onClick={canTag ? tag : undefined}
+      className={
+        '-m-2 flex gap-3.25 rounded-lg p-2 ' +
+        (mentioned ? 'bg-selected ' : tagged ? 'bg-secondary/60 ' : '') +
+        (canTag ? 'cursor-pointer' : '')
+      }
+    >
       <Initial name={sender.name} size="chat" other={!own} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2.25 leading-5.5">
-          <span className={'truncate text-md font-bold ' + (own ? 'text-accent' : 'text-title')}>
-            {sender.name}
-          </span>
-          {role && (
-            <span className="shrink-0 rounded-sm bg-secondary px-2 text-xs leading-5">{role}</span>
-          )}
-          <div className="ml-auto shrink-0 text-xs text-muted">{children}</div>
+        <div className="flex gap-2 leading-5.5">
+          {/* 放不下時，等級與職業換到下一行。 */}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+            <div className="flex min-w-0 items-baseline gap-1.5">
+              {canTag ? (
+                <button
+                  type="button"
+                  aria-label={copy.tag(sender.name)}
+                  className="truncate text-md font-bold text-title"
+                >
+                  <span>{sender.name}</span>
+                </button>
+              ) : (
+                <span
+                  className={'truncate text-md font-bold ' + (own ? 'text-accent' : 'text-title')}
+                >
+                  {sender.name}
+                </span>
+              )}
+              {sender.player_code && (
+                <span className="shrink-0 text-xs">#{sender.player_code}</span>
+              )}
+            </div>
+            {role && (
+              <span className="shrink-0 rounded-sm bg-secondary px-2 text-xs leading-5">
+                {role}
+              </span>
+            )}
+          </div>
+          <div className="shrink-0 text-xs leading-[inherit] text-muted">{children}</div>
         </div>
         <p
           className={
             'mt-0.5 text-md leading-5.5 wrap-anywhere ' + (faded ? 'text-muted' : 'text-title')
           }
         >
-          {body}
+          <Body text={body} name={mention?.name} />
         </p>
       </div>
     </li>
+  );
+}
+
+/** 強調訊息裡的「@名稱」。對方改名後和送出時的文字不同，不強調。 */
+function Body({ text, name }: { text: string; name: string | undefined }) {
+  const at = name === undefined ? -1 : text.indexOf('@' + name);
+  if (at < 0 || !name) return text;
+  const end = at + 1 + name.length;
+  return (
+    <>
+      {text.slice(0, at)}
+      <strong className="font-bold text-accent">{text.slice(at, end)}</strong>
+      {text.slice(end)}
+    </>
   );
 }
 
@@ -151,7 +231,7 @@ function Scroller({
   latest: string | undefined;
   /** 自己最後送出、還沒有結果的訊息。送出時一律回到最下方。 */
   sent: string | undefined;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   /** 離開最下方時的最新一則。停在最下方時為 null。 */
@@ -181,7 +261,8 @@ function Scroller({
   }, []);
 
   return (
-    <div className="relative mt-3.5 mb-3 min-h-0 flex-1">
+    // 左右與上下各留 8px，標示訊息的底色才不會被裁切。
+    <div className="relative -mx-2 mt-1.5 mb-1 min-h-0 flex-1">
       <div
         ref={box}
         role="log"
@@ -191,7 +272,7 @@ function Scroller({
           const atBottom = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM;
           setSeen((current) => (atBottom ? null : current === null ? latest : current));
         }}
-        className="h-full overflow-y-auto overscroll-contain"
+        className="h-full overflow-y-auto overscroll-contain p-2"
       >
         {children}
       </div>

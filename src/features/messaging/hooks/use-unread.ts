@@ -4,8 +4,8 @@ import type { OwnCharacter } from '../../identity';
 import { type Channel, chatHistory, messagingKeys } from '../queries';
 
 /**
- * 各聊天室的未讀則數，順序同 channels。reading 是正在看的聊天室，讀到的訊息都算看過。
- * 看過的最後一則只記在這個分頁，第一次讀到的紀錄不算未讀。
+ * 各聊天室的未讀則數，以及其中 tag 自己的則數，順序同 channels。
+ * reading 是正在看的聊天室，讀到的訊息都算看過。看過的最後一則只記在這個分頁，第一次讀到的紀錄不算未讀。
  */
 export function useUnread(
   channels: Channel[],
@@ -25,11 +25,14 @@ export function useUnread(
   const updated = rooms.filter(({ key, messages, last }) => messages && seen[key] !== last);
   if (updated.length > 0)
     setSeen({ ...seen, ...Object.fromEntries(updated.map(({ key, last }) => [key, last])) });
-  return rooms.map(
-    ({ messages = [], last }) =>
-      messages.filter(
-        ({ message_id, sender }) =>
-          Number(message_id) > last && !own?.some(({ id }) => id === sender.id),
-      ).length,
-  );
+  const isOwn = (character: string | undefined) => own?.some(({ id }) => id === character) ?? false;
+  return rooms.map(({ messages = [], last }) => {
+    const unread = messages.filter(
+      ({ message_id, sender }) => Number(message_id) > last && !isOwn(sender.id),
+    );
+    return {
+      unread: unread.length,
+      mentions: unread.filter(({ mention }) => isOwn(mention?.id)).length,
+    };
+  });
 }

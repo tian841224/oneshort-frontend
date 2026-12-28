@@ -42,7 +42,8 @@ const upgraded: Me = {
 const linked: Me = { ...upgraded, account: { ...otherAccount.account, kind: 'MEMBER' } };
 
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
-const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+const field = (name: string) =>
+  within(screen.getByRole('dialog')).getByLabelText<HTMLInputElement>(name);
 const fill = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 
 function answer(me: Me): Login {
@@ -148,7 +149,7 @@ async function openUpgrade() {
     state.router.history.push(callbackUrl);
   });
   await screen.findByRole('dialog', { name: '確認角色資料' });
-  await screen.findByRole('option', { name: '初心者' });
+  await within(screen.getByRole('dialog')).findByRole('option', { name: '初心者' });
   return state;
 }
 
@@ -892,7 +893,7 @@ describe('原頁是需要密碼的房間', () => {
       expect(router.state.location.pathname).toBe('/');
     });
     fill('角色名稱', '雨音');
-    await screen.findByRole('option', { name: '初心者' });
+    await within(screen.getByRole('dialog')).findByRole('option', { name: '初心者' });
     fill('職業', '0');
     fill('等級', '1');
     fill('角色代碼', 'ABC123');

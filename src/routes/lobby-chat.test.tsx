@@ -76,10 +76,11 @@ async function openLobby() {
 }
 
 describe('讀取訊息', () => {
-  it('依日期分段，顯示名稱、等級、職業、時間與內容', async () => {
+  it('依日期分段，顯示名稱、角色代碼、等級、職業、時間與內容，訪客沒有代碼', async () => {
+    const peach = said(2, '有人要一起解天空之城嗎？');
     serveHistory(
       said(1, '昨天的訊息', { created_at: '2026-12-23T15:00:00Z' }),
-      said(2, '有人要一起解天空之城嗎？'),
+      { ...peach, sender: { ...peach.sender, player_code: 'PT141520' } },
       said(3, '<b>我</b>可以', { sender: guest.character }),
     );
     await openLobby();
@@ -88,7 +89,7 @@ describe('讀取訊息', () => {
         '昨天',
         '白桃氣泡｜Lv. 141 初心者｜23:00｜昨天的訊息',
         '今天',
-        '白桃氣泡｜Lv. 141 初心者｜20:46｜有人要一起解天空之城嗎？',
+        '白桃氣泡｜#PT141520｜Lv. 141 初心者｜20:46｜有人要一起解天空之城嗎？',
         '雨音｜Lv. 1 初心者｜20:46｜<b>我</b>可以',
       ]);
     });
@@ -290,14 +291,14 @@ describe('送出訊息', () => {
     expect(rows()).toHaveLength(2);
   });
 
-  it('其他分頁已切換目前角色時，改以後端認定的發言者顯示', async () => {
+  it('後端廣播的發言者和畫面不同時，以廣播的內容為準', async () => {
     await openLobby();
     send('嗨');
     accept(7);
     await waitFor(() => {
       expect(rows().at(-1)).toContain('雨音');
     });
-    receive(said(7, '嗨', { sender: { ...guest.character, id: roles.aoi.id, name: '青嵐' } }));
+    receive(said(7, '嗨', { sender: { ...guest.character, name: '青嵐' } }));
     await waitFor(() => {
       expect(rows()).toEqual(['今天', '青嵐｜Lv. 1 初心者｜20:46｜嗨']);
     });
@@ -393,6 +394,156 @@ describe('送出訊息', () => {
     expect(rows()).toHaveLength(2);
     expect(input().value).toBe('');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('tag 發言人', () => {
+  const peach = said(1, '有人要一起解天空之城嗎？');
+  const mine = said(2, '我可以', { sender: guest.character });
+  const berry = said(3, '我剛下班', {
+    sender: { ...peach.sender, id: '01a23ecd-aaaa-7000-8000-000000000002', name: '小莓果' },
+  });
+  const row = (text: string) => {
+    const item = within(log()).getByText(text).closest('li');
+    if (!item) throw new Error('找不到訊息');
+    return item;
+  };
+  const marked = (text: string) => row(text).hasAttribute('data-tagged');
+
+  async function openWith(...items: ChatMessage[]) {
+    serveHistory(...items);
+    await openLobby();
+    await waitFor(() => {
+      expect(rows().length).toBeGreaterThan(items.length);
+    });
+  }
+
+  it('點別人的訊息時帶入「@名稱」並標示那一則，送出時附上對方的角色', async () => {
+    await openWith(peach, mine);
+    fireEvent.click(row('有人要一起解天空之城嗎？'));
+    expect(input().value).toBe('@白桃氣泡 ');
+    expect(document.activeElement).toBe(input());
+    expect(marked('有人要一起解天空之城嗎？')).toBe(true);
+    send('@白桃氣泡 我可以一起！');
+    expect(FakeSocket.last.chats).toMatchObject([
+      { body: '@白桃氣泡 我可以一起！', mention_character_id: peach.sender.id },
+    ]);
+    expect(input().value).toBe('');
+    expect(marked('有人要一起解天空之城嗎？')).toBe(false);
+    accept(9);
+    await waitFor(() => {
+      expect(rows().at(-1)).toBe('雨音｜Lv. 1 初心者｜20:50｜@白桃氣泡 我可以一起！');
+    });
+    expect(within(log()).getByText('@白桃氣泡').tagName).toBe('STRONG');
+    send('大家好');
+    expect(FakeSocket.last.chats.at(-1)).not.toHaveProperty('mention_character_id');
+  });
+
+  it('後端判定 tag 不成立時，收到廣播後不再強調名稱', async () => {
+    await openWith(peach);
+    fireEvent.click(row('有人要一起解天空之城嗎？'));
+    send('@白桃氣泡 我可以');
+    accept(9);
+    await waitFor(() => {
+      expect(within(log()).getByText('@白桃氣泡').tagName).toBe('STRONG');
+    });
+    receive(said(9, '@白桃氣泡 我可以', { sender: guest.character, mention: null }));
+    await waitFor(() => {
+      expect(log().querySelector('strong')).toBeNull();
+    });
+    expect(rows().at(-1)).toContain('@白桃氣泡 我可以');
+  });
+
+  it('可以用鍵盤操作，改點其他人時取代，自己的訊息不能點', async () => {
+    await openWith(peach, mine, berry);
+    type('一起嗎');
+    fireEvent.click(button('tag 白桃氣泡'));
+    expect(input().value).toBe('@白桃氣泡 一起嗎');
+    fireEvent.click(button('tag 小莓果'));
+    expect(input().value).toBe('@小莓果 一起嗎');
+    expect(marked('有人要一起解天空之城嗎？')).toBe(false);
+    expect(marked('我剛下班')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'tag 雨音' })).toBeNull();
+    fireEvent.click(row('我可以'));
+    expect(input().value).toBe('@小莓果 一起嗎');
+    send();
+    expect(FakeSocket.last.chats).toMatchObject([{ mention_character_id: berry.sender.id }]);
+  });
+
+  it('刪掉「@名稱」後取消，之後自己輸入也不算', async () => {
+    await openWith(peach);
+    fireEvent.click(row('有人要一起解天空之城嗎？'));
+    type('@白桃氣');
+    expect(marked('有人要一起解天空之城嗎？')).toBe(false);
+    send('@白桃氣泡 嗨');
+    expect(FakeSocket.last.chats[0]).not.toHaveProperty('mention_character_id');
+  });
+
+  it('選取訊息的文字時不帶入', async () => {
+    await openWith(peach);
+    const text = within(log()).getByText('有人要一起解天空之城嗎？');
+    window.getSelection()?.selectAllChildren(text);
+    fireEvent.click(text, { detail: 1 });
+    expect(input().value).toBe('');
+    window.getSelection()?.removeAllRanges();
+    fireEvent.click(text, { detail: 1 });
+    expect(input().value).toBe('@白桃氣泡 ');
+  });
+
+  it('後端拒絕而退回文字時仍 tag 同一人', async () => {
+    await openWith(peach);
+    fireEvent.click(row('有人要一起解天空之城嗎？'));
+    send('@白桃氣泡 我可以');
+    reply({ op: 'error', code: 'SYSTEM_INTERNAL_ERROR', message: '' });
+    expect(input().value).toBe('@白桃氣泡 我可以');
+    expect(marked('有人要一起解天空之城嗎？')).toBe(true);
+    send();
+    expect(FakeSocket.last.chats.at(-1)).toMatchObject({ mention_character_id: peach.sender.id });
+  });
+
+  it('被 tag 時標示整則訊息，別人被 tag 時只強調名稱。對方改名後找不到文字時不強調', async () => {
+    const to = (id: string, name: string) => ({ mention: { id, name } });
+    await openWith(
+      said(1, '@雨音 要一起嗎？', to(guest.character.id, '雨音')),
+      said(2, '龍王 @小莓果 缺一', to('01a23ecd-aaaa-7000-8000-000000000002', '小莓果')),
+      said(3, '@舊名字 在嗎', to(guest.character.id, '雨音')),
+      said(4, '@雨音 手動輸入'),
+    );
+    const mentioned = () =>
+      within(log())
+        .getAllByRole('listitem')
+        .filter((item) => item.hasAttribute('data-mentioned'))
+        .map((item) => item.querySelector('p')?.textContent);
+    expect(mentioned()).toEqual(['@雨音 要一起嗎？', '@舊名字 在嗎']);
+    expect(Array.from(log().querySelectorAll('strong'), (item) => item.textContent)).toEqual([
+      '@雨音',
+      '@小莓果',
+    ]);
+  });
+});
+
+describe('核對發言角色', () => {
+  it('送出時附上畫面顯示的角色', async () => {
+    await openLobby();
+    send('嗨');
+    expect(FakeSocket.last.chats).toMatchObject([{ sender_character_id: guest.character.id }]);
+  });
+
+  it('其他分頁已切換角色時不送出，文字依序放回輸入框並重讀目前角色', async () => {
+    const { state } = serveMember();
+    await openLobby();
+    send('第一則');
+    send('第二則');
+    type('還沒打完');
+    state.me = { ...state.me, character: { ...roles.hoshino, ...roles.aoi } };
+    reply({ op: 'error', code: 'MESSAGING_CHAT_SENDER_MISMATCH', message: '' }, 0);
+    expect(input().value).toBe('第一則 第二則 還沒打完');
+    expect(screen.getByRole('alert').textContent).toBe('目前角色已變更，請確認後重新傳送。');
+    expect(rows()).toEqual([]);
+    await within(screen.getByRole('banner')).findByText('青嵐');
+    expect(input().value).toBe('第一則 第二則 還沒打完');
+    send();
+    expect(FakeSocket.last.chats.at(-1)).toMatchObject({ sender_character_id: roles.aoi.id });
   });
 });
 
@@ -640,13 +791,11 @@ describe('捲動', () => {
 });
 
 describe('聊天面板', () => {
-  it('手機開啟聊天後才讀取。切回房間再回來時，輸入中的文字仍在', async () => {
+  it('手機切回房間再回到聊天時，輸入中的文字仍在', async () => {
     setWidth(390);
-    const read = serveHistory(said(1, '一'));
+    serveHistory(said(1, '一'));
     await openApp('/');
     await screen.findByRole('heading', { name: '所有房間' });
-    await advance(1000);
-    expect(read).not.toHaveBeenCalled();
     fireEvent.click(button('聊天'));
     await screen.findByRole('log', { name: '大廳聊天訊息' });
     await waitFor(() => {

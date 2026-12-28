@@ -24,12 +24,13 @@ import {
   roles,
   serveMember,
 } from '../features/identity/fixtures';
-import { historyUrl, said } from '../features/messaging/fixtures';
+import { said } from '../features/messaging/fixtures';
 import type { ChatMessage } from '../features/messaging/rules';
 import { jobs, party, room, seated, serveParty, slot } from '../features/party/fixtures';
 import { emitSessionEvent } from '../shared/api/session-events';
 import './-community';
 
+const taggedMe = { mention: { id: roles.hoshino.id, name: '星野凜' } };
 const raid = room(2, '炎魔兩場・入口集合');
 const dragon = room(3, '龍王首推，會帶流程');
 const place = ({ id }: { id: string }) => `party:${id}:chat`;
@@ -114,8 +115,8 @@ function choose(name: string | RegExp) {
   if (!list) throw new Error('沒有聊天室清單');
   fireEvent.click(within(list).getByRole('button', { name }));
 }
-const inside = (name: '主要導覽' | '社群') =>
-  screen.getByRole(name === '社群' ? 'complementary' : 'navigation', { name }).contains(chatList());
+/** 清單是否在右欄。 */
+const inPanel = () => screen.getByRole('complementary', { name: '社群' }).contains(chatList());
 /** 右欄正在顯示的聊天室。 */
 const title = () =>
   within(screen.getByRole('complementary', { name: '社群' })).getByRole('heading', { level: 2 })
@@ -159,13 +160,13 @@ describe('聊天室清單', () => {
     expect(chatList()).toBeNull();
   });
 
-  it('在隊時顯示在左側選單，已關閉的房間不列出，切換後顯示該隊的訊息', async () => {
+  it('在隊時顯示在右欄，已關閉的房間不列出，切換後顯示該隊的訊息', async () => {
     serveParties([raid, { ...dragon, status: 'CLOSED' } as unknown as Room], {
       [raid.id]: [said(1, '<b>我到入口了</b>')],
     });
     await open();
     await listed('大廳聊天', '炎魔兩場・入口集合');
-    expect(inside('主要導覽')).toBe(true);
+    expect(inPanel()).toBe(true);
     expect(button('大廳聊天').getAttribute('aria-current')).toBe('true');
     choose(/炎魔兩場/);
     expect(title()).toBe('炎魔兩場・入口集合');
@@ -178,12 +179,12 @@ describe('聊天室清單', () => {
     expect(screen.getByRole('textbox', { name: '傳訊息到大廳' })).toBeTruthy();
   });
 
-  it('在房間頁時清單移到右欄，並自動切到已入隊的那支隊伍，離開後仍停在該隊的聊天', async () => {
+  it('進入房間頁時自動切到已入隊的那支隊伍，離開後仍停在該隊的聊天', async () => {
     serveParties([dragon, raid]);
     servePage({ is_member: true }, seat);
     await open('/parties/' + raid.id);
     await listed('大廳聊天', '龍王首推，會帶流程', '炎魔兩場・入口集合');
-    expect(inside('社群')).toBe(true);
+    expect(inPanel()).toBe(true);
     expect(title()).toBe('炎魔兩場・入口集合');
     choose('大廳聊天');
     expect(title()).toBe('大廳聊天');
@@ -191,7 +192,7 @@ describe('聊天室清單', () => {
     type('等等集合');
     fireEvent.click(await screen.findByRole('button', { name: '回到大廳' }));
     await screen.findByRole('heading', { name: '所有房間' });
-    expect(inside('主要導覽')).toBe(true);
+    expect(inPanel()).toBe(true);
     expect(title()).toBe('炎魔兩場・入口集合');
     expect(input().value).toBe('等等集合');
   });
@@ -315,6 +316,33 @@ describe('未讀數', () => {
     expect(within(button(/炎魔兩場/)).getByText('99+')).toBeTruthy();
   });
 
+  it('被 tag 時另外顯示則數，大廳也算，打開後歸零。別人被 tag 與自己 tag 自己的角色不算', async () => {
+    serveParties([raid, dragon]);
+    await open();
+    await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程');
+    // 正在看大廳時不計。
+    receive(said(1, '@星野凜 在嗎', taggedMe));
+    await waitFor(() => {
+      expect(rows().at(-1)).toContain('@星野凜 在嗎');
+    });
+    choose(/炎魔兩場/);
+    receive(said(2, '@星野凜 龍王打完要一起嗎', taggedMe));
+    receive(said(3, '大廳的訊息'));
+    receive(said(4, '@Kuro 出發了', { mention: { id: said(1, '').sender.id, name: 'Kuro' } }));
+    receive(said(5, '@星野凜 到了嗎', taggedMe), place(dragon));
+    receive(said(6, '還缺主教'), place(dragon));
+    receive(said(7, '@星野凜 換你', { ...taggedMe, sender: roles.aoi }), place(dragon));
+    await listed(
+      '大廳聊天1 則 tag 你的訊息',
+      '炎魔兩場・入口集合',
+      '龍王首推，會帶流程1 則 tag 你的訊息2 則未讀',
+    );
+    choose(/大廳聊天/);
+    await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程1 則 tag 你的訊息2 則未讀');
+    choose(/龍王首推/);
+    await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程');
+  });
+
   it('斷線期間的訊息在重連補讀後計入', async () => {
     const { state } = serveParties([raid], { [raid.id]: [said(1, '一')] });
     await open();
@@ -326,15 +354,13 @@ describe('未讀數', () => {
     await listed('大廳聊天', '炎魔兩場・入口集合2 則未讀');
   });
 
-  it('手機還沒開啟聊天就訂閱並顯示總數，開啟後才讀取大廳聊天', async () => {
+  it('手機還沒開啟聊天就訂閱並顯示總數，有人 tag 時改為顯示 tag 的則數', async () => {
     setWidth(390);
-    const lobby = vi.fn(() => HttpResponse.json({ items: [], next_cursor: null }));
-    server.use(http.get(historyUrl, lobby));
     serveParties([raid, dragon]);
     await open();
     await waitFor(() => {
-      expect(FakeSocket.last.partyRooms).toEqual(
-        expect.arrayContaining([place(raid), place(dragon)]),
+      expect(FakeSocket.last.sent.map(({ room }) => room)).toEqual(
+        expect.arrayContaining(['lobby', place(raid), place(dragon)]),
       );
     });
     await advance(1000);
@@ -345,11 +371,18 @@ describe('未讀數', () => {
     await waitFor(() => {
       expect(content(tab().getByRole('button', { name: /聊天/ }))).toBe('3 則未讀聊天');
     });
-    expect(lobby).not.toHaveBeenCalled();
+    receive(said(5, '大廳的訊息'));
+    receive(said(6, '@星野凜 要一起嗎', taggedMe));
+    await waitFor(() => {
+      expect(content(tab().getByRole('button', { name: /聊天/ }))).toBe('1 則 tag 你的訊息聊天');
+    });
     fireEvent.click(tab().getByRole('button', { name: /聊天/ }));
     await screen.findByRole('log', { name: '大廳聊天訊息' });
-    expect(lobby).toHaveBeenCalled();
-    expect(inside('社群')).toBe(true);
+    // 打開大廳後 tag 的則數歸零，改回未讀總數。
+    await waitFor(() => {
+      expect(content(tab().getByRole('button', { name: /聊天/ }))).toBe('3 則未讀聊天');
+    });
+    expect(inPanel()).toBe(true);
     expect(entries()).toEqual(['大廳', '炎魔兩場・入口集合1 則未讀', '龍王首推，會帶流程2 則未讀']);
     choose(/龍王首推/);
     await waitFor(() => {
@@ -360,6 +393,27 @@ describe('未讀數', () => {
     receive(said(4, '出發'), place(dragon));
     await waitFor(() => {
       expect(content(tab().getByRole('button', { name: /聊天/ }))).toBe('2 則未讀聊天');
+    });
+  });
+
+  it('手機的「聊天」合計大廳與隊伍的 tag 則數', async () => {
+    setWidth(390);
+    serveParties([raid]);
+    await open();
+    await waitFor(() => {
+      expect(FakeSocket.last.sent.map(({ room }) => room)).toEqual(
+        expect.arrayContaining(['lobby', place(raid)]),
+      );
+    });
+    await advance(1000);
+    receive(said(1, '到入口了'), place(raid));
+    receive(said(2, '還缺主教'), place(raid));
+    receive(said(3, '有人嗎'), place(raid));
+    receive(said(4, '@星野凜 換你了', taggedMe), place(raid));
+    receive(said(5, '@星野凜 要一起嗎', taggedMe));
+    const tab = () => within(screen.getByRole('navigation', { name: '主要導覽' }));
+    await waitFor(() => {
+      expect(content(tab().getByRole('button', { name: /聊天/ }))).toBe('2 則 tag 你的訊息聊天');
     });
   });
 });
@@ -381,12 +435,12 @@ describe('送出隊伍訊息', () => {
     expect(log().textContent).toBe('尚無聊天訊息');
     expect(screen.getByRole('textbox', { name: '傳訊息到隊伍' })).toBeTruthy();
     send('我到入口了');
-    expect(rows()).toEqual(['星野凜｜傳送中｜我到入口了']);
+    expect(rows()).toEqual(['星野凜｜#AB123456｜傳送中｜我到入口了']);
     expect(FakeSocket.last.chats).toMatchObject([{ room: place(raid), body: '我到入口了' }]);
     accept(9);
     receive(said(9, '我到入口了', { sender: roles.hoshino }), place(raid));
     await waitFor(() => {
-      expect(rows()).toEqual(['今天', '星野凜｜20:46｜我到入口了']);
+      expect(rows()).toEqual(['今天', '星野凜｜#AB123456｜20:46｜我到入口了']);
     });
   });
 
@@ -401,6 +455,22 @@ describe('送出隊伍訊息', () => {
     expect(rows()).toEqual([]);
   });
 
+  it('其他分頁已換成不在這支隊伍的角色時，還沒有結果的訊息都放回輸入框並重讀目前角色', async () => {
+    const { state } = serveMember();
+    await openRaid();
+    send('第一則');
+    send('第二則');
+    state.me = { ...state.me, character: { ...roles.hoshino, ...roles.aoi } };
+    reply({ op: 'error', code: 'ACCESS_FORBIDDEN', message: '' }, 0);
+    expect(input().value).toBe('第一則 第二則');
+    expect(rows()).toEqual([]);
+    await within(screen.getByRole('banner')).findByText('青嵐');
+    expect(input().value).toBe('第一則 第二則');
+    expect(screen.getByRole('alert').textContent).toBe(
+      '目前角色不在這支隊伍，請切換角色後再傳送。',
+    );
+  });
+
   it('隊伍傳送太頻繁時，大廳聊天仍可送出。草稿依聊天室各自保留', async () => {
     await openRaid();
     send('第一則');
@@ -411,7 +481,7 @@ describe('送出隊伍訊息', () => {
     expect(input().readOnly).toBe(false);
     type('大廳的草稿');
     choose(/炎魔兩場/);
-    expect(rows()).toEqual(['星野凜｜未送出｜第一則']);
+    expect(rows()).toEqual(['星野凜｜#AB123456｜未送出｜第一則']);
     await advance(4000);
     expect(FakeSocket.last.chats).toHaveLength(2);
     accept(3);
@@ -625,6 +695,26 @@ describe('失去資格', () => {
       expect(read).toHaveBeenCalledWith(raid.id);
       expect(readMine).toHaveBeenCalled();
     });
+  });
+
+  it('重新確認身分期間不把大廳的 tag 當成看過', async () => {
+    serveParties([raid]);
+    await open();
+    await listed('大廳聊天', '炎魔兩場・入口集合');
+    choose(/炎魔兩場/);
+    receive(said(1, '@星野凜 要一起嗎', taggedMe));
+    await listed('大廳聊天1 則 tag 你的訊息', '炎魔兩場・入口集合');
+    const { promise, resolve } = pendingResponse();
+    const same: unknown = await (await fetch(base + '/me')).json();
+    server.use(http.get(base + '/me', () => promise));
+    act(() => {
+      emitSessionEvent('changed');
+    });
+    await waitFor(() => {
+      expect(chatList()).toBeNull();
+    });
+    resolve(HttpResponse.json(same as object));
+    await listed('大廳聊天1 則 tag 你的訊息', '炎魔兩場・入口集合');
   });
 
   it('換帳號後移除前一個帳號的內容與未讀數，同一間房重新讀取', async () => {

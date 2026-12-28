@@ -6,3 +6,4 @@ export {
   useRealtimePaused,
   useRealtimeRoom,
 } from './hooks';
+export { refetchType, useThrottledReread } from './reread';

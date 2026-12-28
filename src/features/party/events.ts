@@ -1,47 +1,16 @@
-import { type QueryKey, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { useRealtimeEvent, useRealtimeRoom } from '../../shared/realtime';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import {
+  refetchType,
+  useRealtimeEvent,
+  useRealtimeRoom,
+  useThrottledReread,
+} from '../../shared/realtime';
 import { type PartyNotification, partyNotification } from './outcome';
 import { partyKeys } from './queries';
 import type { Party } from './room';
 
 const PUBLIC_ROOM = 'parties:public';
-const REFRESH_INTERVAL_MS = 2000;
-
-/** 背景分頁只標記過期，回到前景時再重讀。 */
-function refetchType() {
-  return document.visibilityState === 'visible' ? 'active' : 'none';
-}
-
-/** 回傳有變動時呼叫的函式。連續變動時合併重讀，最多每 2 秒一次。 */
-export function useThrottledReread(queryKey: QueryKey) {
-  const client = useQueryClient();
-  const changed = useRef(false);
-  const timer = useRef<number>(undefined);
-
-  function refresh() {
-    timer.current = window.setTimeout(() => {
-      timer.current = undefined;
-      if (changed.current) refresh();
-    }, REFRESH_INTERVAL_MS);
-    // 還在讀取就等下一輪。取消重來會讓慢速網路一直讀不完，沿用這次的結果則可能漏掉讀取期間的變動。
-    if (client.isFetching({ queryKey })) return;
-    changed.current = false;
-    void client.invalidateQueries({ queryKey, refetchType: refetchType() });
-  }
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(timer.current);
-      timer.current = undefined;
-    },
-    [],
-  );
-  return () => {
-    changed.current = true;
-    if (timer.current === undefined) refresh();
-  };
-}
 
 /** 公開房間有變動時重讀列表。 */
 export function usePartyListEvents() {

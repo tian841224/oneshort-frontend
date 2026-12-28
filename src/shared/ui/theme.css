@@ -17,6 +17,8 @@
   --recruiting: #9ae67b;
   --notice: #ffdb70;
   --danger: #ff9280;
+  --mention: #d63b45;
+  --on-mention: #ffffff;
 }
 
 :root[data-theme='default'] {
@@ -82,6 +84,8 @@
   --recruiting: #21744a;
   --notice: #875210;
   --danger: #ab382b;
+  /* 主色是橘紅，偏洋紅才分得出來。 */
+  --mention: #a8124f;
 }
 
 :root[data-theme='ellinia'] {

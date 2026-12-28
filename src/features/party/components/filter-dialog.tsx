@@ -9,7 +9,7 @@ import { useMe } from '../../identity';
 import { filterCopy as copy, lobbyCopy, partyTypes } from '../copy';
 import { hasConditions, isLevelText, isTarget, type LobbyFilters, lobbyFilters } from '../rules';
 import { CatalogError } from './catalog-error';
-import { Select, selectStyle } from './select';
+import { Select, selectStyle } from '../../../shared/ui/select';
 
 type PartyType = components['schemas']['PartyType'];
 

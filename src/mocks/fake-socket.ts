@@ -12,7 +12,15 @@ export class FakeSocket extends EventTarget {
   }
 
   readyState: number = FakeSocket.CONNECTING;
-  sent: { op: string; ref?: string; room?: string; client_msg_id?: string; body?: string }[] = [];
+  sent: {
+    op: string;
+    ref?: string;
+    room?: string;
+    client_msg_id?: string;
+    body?: string;
+    sender_character_id?: string;
+    mention_character_id?: string;
+  }[] = [];
   readonly url: string;
 
   constructor(url: string | URL) {

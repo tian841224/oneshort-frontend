@@ -4,4 +4,4 @@ export { RoomPage } from './components/room-page';
 export { useBackToLobby } from './hooks/use-back-to-lobby';
 export { useJoinedParties } from './joined';
 export type { BlockedRoom } from './room';
-export { isPartyId, type LobbyFilters, lobbyFilters, lobbySearch } from './rules';
+export { isLevelText, isPartyId, type LobbyFilters, lobbyFilters, lobbySearch } from './rules';

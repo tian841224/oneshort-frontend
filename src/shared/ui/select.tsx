@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { control } from '../../../shared/ui/field';
+import { control } from './field';
 
 export const selectStyle = control + ' appearance-none pr-9 disabled:text-muted';
 

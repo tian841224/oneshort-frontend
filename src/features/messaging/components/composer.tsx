@@ -1,9 +1,10 @@
 import { Send } from 'lucide-react';
-import { useRef } from 'react';
+import type { RefObject } from 'react';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { chatCopy as copy } from '../copy';
 
 export function Composer({
+  input,
   label,
   draft,
   error,
@@ -12,6 +13,7 @@ export function Composer({
   onChange,
   onSend,
 }: {
+  input: RefObject<HTMLInputElement | null>;
   label: string;
   draft: string;
   error: string | undefined;
@@ -22,7 +24,6 @@ export function Composer({
   onSend: () => void;
 }) {
   const online = useOnline();
-  const input = useRef<HTMLInputElement>(null);
   const locked = seconds > 0;
   return (
     <form

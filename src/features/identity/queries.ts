@@ -496,7 +496,7 @@ export function useAddCharacter(account: string) {
       }
     },
     onSuccess: () => {
-      void refreshRoles(client);
+      void rereadIdentity(client);
     },
     onSettled: (_, error) => {
       settle(error ?? undefined);
@@ -511,7 +511,8 @@ function currentCharacter(role: Role): NonNullable<NonNullable<Me>['character']>
   return { id, name, player_code, job_class_id, level, icon_version, updated_at };
 }
 
-async function refreshRoles(client: QueryClient) {
+/** 其他分頁切換角色時不會通知這個分頁，發現和後端不同時重讀。 */
+export async function rereadIdentity(client: QueryClient) {
   // 清單要等會員身分確認後才能讀取。兩個一起重讀時，清單會因身分尚未確認而失敗。
   await client.invalidateQueries({ queryKey: identityKeys.me() });
   await client.invalidateQueries({ queryKey: identityKeys.allCharacters() });
@@ -527,14 +528,14 @@ function saveRole(client: QueryClient, saved: Role) {
   client.setQueriesData<Role[]>({ queryKey: identityKeys.allCharacters() }, (roles) =>
     roles?.map((role) => (role.id === saved.id ? saved : role)),
   );
-  void refreshRoles(client);
+  void rereadIdentity(client);
 }
 
 /** 角色已在其他裝置變更時重讀，畫面才會列出目前可用的操作。 */
 function settleRole(client: QueryClient, error: unknown) {
   rememberLimit(client, identityKeys.editRetryAt(), error);
   if (error instanceof ApiError && (error.status === 404 || error.status === 409))
-    void refreshRoles(client);
+    void rereadIdentity(client);
 }
 
 /** 選單的操作不固定對象，冪等鍵由呼叫端依操作決定。 */
@@ -554,7 +555,7 @@ function useRoleMutation(
     onSettled: (_, error) => {
       settleRole(client, error);
       // 沒收到結果時可能已經生效，不重讀會把下一個操作誤認為由原角色執行。
-      if (error && isUncertain(error)) void refreshRoles(client);
+      if (error && isUncertain(error)) void rereadIdentity(client);
     },
   });
 }
@@ -567,7 +568,7 @@ export function useSwitchCharacter(account: string) {
     client.setQueryData<Role[]>(identityKeys.characters(account), (roles) =>
       roles?.map((role) => ({ ...role, is_primary: role.id === selected.id })),
     );
-    void refreshRoles(client);
+    void rereadIdentity(client);
   }
   return useRoleMutation(switchCharacter, select, identityKeys.switchCharacter());
 }
@@ -603,7 +604,7 @@ export function useDeleteCharacter(id: string) {
             : role,
         ),
       );
-      void refreshRoles(client);
+      void rereadIdentity(client);
     },
     onSettled: (_, error) => {
       settle(error ?? undefined);
@@ -712,7 +713,7 @@ export function useUpdatePin(account: string) {
 export function useRefreshCharacters() {
   const client = useQueryClient();
   return () => {
-    void refreshRoles(client);
+    void rereadIdentity(client);
   };
 }
 

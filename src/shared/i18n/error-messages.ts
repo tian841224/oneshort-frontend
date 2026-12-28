@@ -35,6 +35,7 @@ export const ERROR_MESSAGES: Partial<Record<ErrorCode, string>> = {
   IDEMPOTENCY_KEY_INVALID: '操作識別碼無效，請重新操作',
   IDEMPOTENCY_KEY_MISMATCH: '這次操作與先前送出的內容不一致，請重新操作',
   MESSAGING_CHAT_MESSAGE_TOO_LONG: '訊息太長，最多 2000 字。',
+  MESSAGING_CHAT_SENDER_MISMATCH: '目前角色已變更，請確認後重新傳送。',
   PARTY_ACTIVITY_CONFLICT: '你已有角色在其他即時隊伍，請先離開那支隊伍。',
   PARTY_ALREADY_MEMBER: '這個角色已經在隊伍中。',
   PARTY_APPLICANT_UNAVAILABLE: '申請的角色已停用或刪除，目前無法加入。',

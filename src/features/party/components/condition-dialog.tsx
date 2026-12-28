@@ -7,7 +7,7 @@ import { createCopy, editCopy, entryCopy, filterCopy, seatCopy as copy } from '.
 import type { Condition } from '../draft';
 import { isLevelRange, isLevelText, isNote } from '../rules';
 import { CatalogError } from './catalog-error';
-import { Select, selectStyle } from './select';
+import { Select, selectStyle } from '../../../shared/ui/select';
 
 /** 空白代表不限。格式不符時為 undefined。 */
 function parseLevel(text: string) {

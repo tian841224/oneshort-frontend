@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { signIn } from './member';
+import { currentCode, signIn, switchToNew } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 import { closeRooms, kickSecond, openRoom } from './rooms';
 
@@ -14,11 +14,11 @@ async function showChat(page: Page) {
   if ((page.viewportSize()?.width ?? 0) < 1024) await chatTab(page).click();
 }
 
-/** 有未讀訊息時，名稱前面會加上則數。 */
+/** 有未讀訊息或有人 tag 時，名稱前面會加上則數。 */
 const chatTab = (page: Page) =>
   page
     .getByRole('navigation', { name: '主要導覽' })
-    .getByRole('button', { name: /^(\d+ 則未讀)? ?聊天$/ });
+    .getByRole('button', { name: /^(\d+ 則(未讀| tag 你的訊息))? ?聊天$/ });
 
 async function openChat(page: Page) {
   await signIn(page.context());
@@ -68,8 +68,8 @@ test('@realtime 兩個瀏覽器互收大廳訊息，太頻繁時鎖定並自動�
   await expect(row(other, hello)).toBeVisible();
   await send(other, reply);
   await expect(row(page, reply)).toBeVisible();
-  await verifyPage(page);
 
+  // 後端每 5 秒接受一則，中間不做其他檢查才會被限流。
   await send(page, next);
   await expect(row(page, next)).toContainText('未送出');
   await expect(input(page)).toHaveValue(/^傳送太頻繁，\d 秒後可再傳送$/);
@@ -80,6 +80,7 @@ test('@realtime 兩個瀏覽器互收大廳訊息，太頻繁時鎖定並自動�
   await expect(input(page)).toHaveValue('');
   await expect(row(page, next)).toHaveCount(1);
   await expect(row(other, next)).toHaveCount(1);
+  await verifyPage(page);
 
   // 重新整理後從後端讀回同一份紀錄。
   await visit(page, '/');
@@ -248,4 +249,71 @@ test('@realtime 隊員在各自的頁面互收隊伍訊息，沒在看時顯示�
   await checkPolicy(page);
   await checkPolicy(other);
   await other.context().close();
+});
+
+test('@realtime 點訊息 tag 發言人，對方在別的聊天室時顯示則數，打開後標示那一則', async ({
+  page,
+  browser,
+  isMobile,
+}) => {
+  test.slow();
+  const title = unique('龍王首推');
+  await openChat(page);
+  const other = await openOther(browser, page);
+  const hello = unique('有人要一起解天空之城嗎');
+  await send(other, hello);
+  await expect(row(page, hello)).toBeVisible();
+  const code = await currentCode(other.request);
+  await expect(row(page, hello)).toContainText('#' + code);
+
+  // 對方改看隊伍聊天。
+  await openRoom(other, '闇黑龍王', { title, slots: [{}, { is_open: true }] });
+  await visit(other, '/');
+  await showChat(other);
+  await rooms(other).getByRole('button', { name: title }).click();
+  await expect(log(other, '隊伍')).toBeVisible();
+  await expect(other.getByText('則 tag 你的訊息')).toHaveCount(0);
+
+  const reply = unique('我可以');
+  await row(page, hello).getByText(hello).click();
+  await expect(input(page)).toBeFocused();
+  await expect(input(page)).toHaveValue('@星野凜 ');
+  await verifyPage(page);
+  await page.keyboard.type(reply);
+  await page.keyboard.press('Enter');
+  const sent = row(page, reply);
+  await expect(sent.getByRole('time')).toBeVisible();
+  await expect(sent.getByText('@星野凜', { exact: true })).toBeVisible();
+
+  const lobby = rooms(other).getByRole('button', { name: /^大廳/ });
+  await expect(lobby).toHaveAccessibleName(/1 則 tag 你的訊息$/);
+  if (isMobile) await expect(chatTab(other)).toHaveAccessibleName(/^1 則 tag 你的訊息/);
+  await verifyPage(other);
+  await lobby.click();
+  await expect(row(other, reply)).toHaveAttribute('data-mentioned', 'true');
+  await expect(row(other, reply)).toBeInViewport();
+  await expect(other.getByText('則 tag 你的訊息')).toHaveCount(0);
+  await verifyPage(other);
+  await checkPolicy(page);
+  await checkPolicy(other);
+  await closeRooms();
+  await other.context().close();
+});
+
+test('@realtime 其他分頁切換過角色時不送出，文字放回輸入框，再按一次以新的角色發言', async ({
+  page,
+}) => {
+  await openChat(page);
+  await switchToNew(page.request, '蒼井');
+  const text = unique('有缺主教嗎');
+  await send(page, text);
+  await expect(page.getByText('目前角色已變更，請確認後重新傳送。')).toBeVisible();
+  await expect(input(page)).toHaveValue(text);
+  await expect(row(page, text)).toHaveCount(0);
+  await expect(page.getByRole('banner').getByText('蒼井')).toBeVisible();
+  await verifyPage(page);
+  await page.getByRole('button', { name: '送出', exact: true }).click();
+  await expect(row(page, text).getByRole('time')).toBeVisible({ timeout: 10_000 });
+  await expect(row(page, text)).toContainText('蒼井');
+  await expect(input(page)).toHaveValue('');
 });

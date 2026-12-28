@@ -1,6 +1,6 @@
 import { test, expect, type Page, type WebSocket as PageSocket } from '@playwright/test';
 import { localConnection } from '../scripts/local-https';
-import { signIn } from './member';
+import { currentCode, signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 
 const { frontend, backend, websocket } = localConnection(process.env);
@@ -49,6 +49,38 @@ test('@realtime 其他瀏覽器連線後，大廳的在線人數依後端推送�
   await verifyPage(page);
   await checkPolicy(page);
   await other.close();
+});
+
+test('@realtime 桌機左側列出線上成員，可以用角色代碼搜尋', async ({ page, context, isMobile }) => {
+  test.slow();
+  await signIn(context);
+  const code = await currentCode(context.request);
+  await visit(page, '/');
+  await expect(page.getByRole('banner').getByText('星野凜')).toBeVisible();
+  const members = page
+    .getByRole('navigation', { name: '主要導覽' })
+    .getByRole('region', { name: /^線上成員/ });
+  if (isMobile) {
+    await expect(members).toHaveCount(0);
+    return;
+  }
+  // 後端每 10 秒更新名單，有變動才通知，前端最多每 30 秒重讀一次。
+  await expect(members.getByRole('listitem').first()).toBeVisible({ timeout: 50_000 });
+  await members.getByLabel('搜尋名稱或代碼').fill('#' + code.toLowerCase());
+  const found = members.getByRole('listitem');
+  await expect(found).toHaveCount(1, { timeout: 50_000 });
+  await expect(found).toContainText('星野凜');
+  await expect(found).toContainText('#' + code);
+  await verifyPage(page);
+  await members.getByLabel('搜尋名稱或代碼').fill('#' + code + 'ZZ');
+  await expect(members.getByText('沒有符合的成員')).toBeVisible();
+  await verifyPage(page);
+  // 視窗較矮時，選單整個捲動，仍看得到名單。
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await members.getByText('沒有符合的成員').scrollIntoViewIfNeeded();
+  await expect(members.getByText('沒有符合的成員')).toBeInViewport();
+  await verifyPage(page);
+  await checkPolicy(page);
 });
 
 test('@realtime 登出後改用新身分連線，離線恢復後重新連線', async ({ page, context }) => {

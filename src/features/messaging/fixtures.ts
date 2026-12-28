@@ -15,6 +15,7 @@ export function said(id: number, body: string, overrides: Partial<ChatMessage> =
       job_class_id: 0,
       level: 141,
     },
+    mention: null,
     ...overrides,
   };
 }

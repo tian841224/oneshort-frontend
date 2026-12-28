@@ -458,8 +458,8 @@ test('@session @identity 明確選擇註冊，在另一個瀏覽器環境用帳�
   await name.fill('青嵐');
   await name.press('Tab');
   await expect(page.getByLabel('角色代碼')).toBeFocused();
-  await page.getByLabel('職業').selectOption({ label: '主教' });
-  await page.getByLabel('等級').fill('156');
+  await panel.getByLabel('職業').selectOption({ label: '主教' });
+  await panel.getByLabel('等級').fill('156');
   const create = panel.getByRole('button', { name: '建立角色' });
   await expect(create).toBeDisabled();
   await page.getByLabel('角色代碼').fill(player);
@@ -550,7 +550,7 @@ test('@session @identity 明確選擇註冊，在另一個瀏覽器環境用帳�
     );
     await expect(next.getByRole('button', { name: '新增角色' })).toBeEnabled();
     await expect(next.getByRole('button', { name: '綁定 Discord' })).toBeEnabled();
-    await expect(next.getByText('#' + player.toUpperCase())).toHaveCount(2);
+    await expect(next.getByRole('banner').getByText('#' + player.toUpperCase())).toHaveCount(2);
     await expect(next.getByText(accountName.toUpperCase())).toHaveCount(0);
     await verifyPage(next);
     await next.getByRole('button', { name: '設定' }).click();
@@ -565,7 +565,8 @@ test('@session @identity 明確選擇註冊，在另一個瀏覽器環境用帳�
     await next.getByRole('button', { name: '登出' }).click();
     for (const tab of [next, other]) {
       await expect(tab.getByRole('banner').getByRole('button', { name: '登入' })).toBeVisible();
-      await expect(tab.getByText('青嵐')).toHaveCount(0);
+      // 左側的線上成員是公開名單，等後端更新才會移除已登出的角色。
+      await expect(tab.locator('header, main, aside').getByText('青嵐')).toHaveCount(0);
       await expect(tab.getByRole('dialog')).toHaveCount(0);
     }
     await checkPolicy(next);
@@ -782,8 +783,8 @@ test('@session @identity 訪客使用新的 Discord 時確認角色資料，取�
   await page.getByRole('button', { name: '訪客登入' }).click();
   const nickname = '名稱長度上限共二十個字' + crypto.randomUUID().slice(0, 9);
   await page.getByLabel('角色名稱').fill(nickname);
-  await page.getByLabel('職業').selectOption({ label: '主教' });
-  await page.getByLabel('等級').fill('156');
+  await page.getByRole('dialog').getByLabel('職業').selectOption({ label: '主教' });
+  await page.getByRole('dialog').getByLabel('等級').fill('156');
   const { response } = await submitGuest(page);
   const guest = (await response.json()) as components['schemas']['IdentityGuestSessionResponse'];
   const role = page.getByRole('banner').getByRole('button', { name: new RegExp(nickname) });

@@ -89,6 +89,9 @@
   color: var(--accent);
 }
 @media (width < 1024px) {
+  .workspace > nav > div {
+    display: none;
+  }
   .workspace > main,
   .workspace > aside {
     grid-column: 1;
@@ -156,5 +159,12 @@
   }
   .workspace > nav > button:last-of-type {
     display: none;
+  }
+  /* 高度不夠時改由整個選單捲動，仍留下可以看到幾列名單的空間。 */
+  .workspace > nav > div {
+    flex: 1 0 400px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
 }

@@ -22,6 +22,7 @@ doc_type: decision
 - 各功能在 `events.ts` 註冊即時事件處理（預設依事件類型讓查詢鍵失效，例外情況如聊天訊息與在線人數直接更新快取）；`RealtimeClient` 只負責分派，不認得業務事件。
 - 例外：`chat.message_created` 直接附加到聊天列表的查詢資料，不重讀 REST；斷線或 resync 後才以 REST 補回歷史。
 - 例外：`system.online_count` 直接寫入在線人數的查詢資料，不重讀 REST。事件已帶完整的人數，與 `GET /stats/online` 的內容相同。後端每 10 秒最多推送一次給所有連線，若每次都重讀，同一個 IP 的匿名分頁會很快用完每分鐘 100 次的共用讀取額度，連帶影響其他匿名的公開讀取。遺失的事件由重連或 `system.resync` 後的重讀補回（2026-12-24 擁有者核准）。
+- `system.online_characters_changed` 會送給所有連線，且不帶內容。收到後在隨機延遲內重讀，之後的事件合併成每 30 秒最多一次，分頁在背景時不重讀。
 
 ## Alternatives
 

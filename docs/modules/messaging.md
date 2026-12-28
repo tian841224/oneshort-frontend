@@ -22,14 +22,15 @@ doc_type: module
 | 私訊 | `GET`／`POST /me/direct-rooms`、`DELETE /me/direct-rooms/{roomId}`、`GET /me/direct-rooms/{roomId}/messages`、`PATCH /me/direct-rooms/{roomId}/read` | 契約標 `x-oneshort-mounted: false` |
 | 通知 | `GET`／`PATCH`／`DELETE /me/notifications`、`GET /me/notifications/unread-count`、`PATCH`／`DELETE /me/notifications/{notificationId}` | 不使用 `/me/notification-preferences`。閒置提醒目前由 [party](party.md) 自行讀取列表 |
 | 即時事件 | `chat.message_created`、`direct.room_changed`、`notification.created`、`subscription.revoked` | 訂閱 `lobby`、`party:{id}:chat`、`guild:{id}`、`direct:{roomId}`、`account:{id}`（自動） |
-| 對其他模組 | 聊天元件 `ChatPanel` | 由 `index.ts` 匯出，`src/routes/-community.tsx` 使用，包含大廳聊天、各隊伍聊天、切換清單與未讀數。在隊的房間由 `party` 的 `useJoinedParties` 提供，兩個模組不互相引用。私訊入口於 F5.2 加入 |
+| 對其他模組 | 聊天元件 `ChatPanel` | 由 `index.ts` 匯出，`src/routes/-community.tsx` 使用，包含大廳聊天、各隊伍聊天、切換清單、未讀數與被 tag 的則數。在隊的房間由 `party` 的 `useJoinedParties` 提供，兩個模組不互相引用。私訊入口於 F5.2 加入 |
 
 ## Flow
 
 - 送出：`composer.tsx` > `conversation.tsx` 檢查身分與內容 > `hooks/use-outbox.ts` > `src/shared/realtime` 的 `sendChat` > `ack`／`error`
 - 接收：`chat.message_created` > `events.ts` > 去重後寫入聊天查詢快取
 - 載入：`src/routes/__root.tsx` > `-community-panel.tsx` > 動態載入 `-community.tsx` > `ChatPanel` > 每個聊天室一個 `Conversation`
-- 未讀：`hooks/use-unread.ts` 比對每個聊天室的快取與看過的最後一則 > `chat-list.tsx` 顯示。清單與手機分頁上的總數以 portal 放進 `AppShell` 提供的位置
+- tag：`message-list.tsx` 點選訊息 > `rules.ts` 的 `tagSender` 把「@名稱」與發言者放進草稿 > `editDraft` 在文字不再包含「@名稱」時取消 > 送出時帶 `mention_character_id`
+- 未讀與被 tag：`hooks/use-unread.ts` 比對每個聊天室的快取與看過的最後一則 > `chat-list.tsx` 顯示。手機分頁上的總數以 portal 放進 `AppShell` 提供的位置
 
 ## Shared state
 
@@ -40,9 +41,10 @@ doc_type: module
 ## Invariants and gotchas
 
 - 不引入全域狀態套件。
-- 聊天的程式不能靜態匯入 `src/routes/__root.tsx`，否則會計入[首頁 JavaScript 上限](../conventions/ui-quality.md)。身分由 `-community-panel.tsx` 讀取後傳入，等下載完才讀取會多送一次 `/me`。手機登入後就下載，才能在開啟聊天前訂閱隊伍聊天並顯示未讀數，大廳聊天等第一次開啟才讀取。未登入時第一次開啟聊天才下載。
+- 聊天的程式不能靜態匯入 `src/routes/__root.tsx`，否則會計入[首頁 JavaScript 上限](../conventions/ui-quality.md)。身分由 `-community-panel.tsx` 讀取後傳入，等下載完才讀取會多送一次 `/me`。手機登入後就下載，才能在開啟聊天前訂閱大廳與隊伍聊天，並顯示未讀數與被 tag 的則數。未登入時第一次開啟聊天才下載。
 - 重送由兩層負責，都沿用同一個 `client_msg_id`。第一次送出就被限流時，由 `hooks/use-outbox.ts` 鎖定輸入框並倒數後重送。斷線重連、後端暫時無法確認身分，以及重送時又被限流，由 `src/shared/realtime` 等待後重送，不通知畫面。後端先扣發言額度才辨識重送，因此重送會被自己上一次的額度擋下。
-- 後端以收到訊息當下的目前角色發言。身分變更到連線換新之間，`sendChat` 不送出訊息。切換角色的請求進行中，`useIsSwitchingCharacter` 讓畫面停止送出與重送。沒收到切換結果或其他分頁切換角色時，前端不知道後端的目前角色，因此以即時事件的發言者為準。後端核對發言角色後才能事先擋下，見[已知問題](../known-issues.md)。
+- 後端以收到訊息當下的目前角色發言。身分變更到連線換新之間，`sendChat` 不送出訊息。切換角色的請求進行中，`useIsSwitchingCharacter` 讓畫面停止送出與重送。沒收到切換結果或其他分頁切換角色時，前端不知道後端的目前角色，因此每則都帶畫面顯示的角色（`sender_character_id`）。後端回 `MESSAGING_CHAT_SENDER_MISMATCH` 時，`hooks/use-outbox.ts` 把還沒有結果的訊息全部交回輸入框，並重讀 `/me`。隊伍聊天的目前角色不在隊時，後端先回 `ACCESS_FORBIDDEN`，處理方式相同。
+- 單一訊框上限為 8 KiB，超過時後端直接關閉連線。`rules.ts` 的 `isTooLong` 以整個請求的 JSON 計算，tag 與角色 ID 也算在內。
 - 大廳與隊聊的歷史最多 100 則，不能往前翻頁，畫面最多保留 300 則，因此不使用虛擬捲動（[決策](../decisions/supplementary-dependencies.md)）。公會聊天與私訊有游標分頁，實作時再評估。
 
 ## 開發內容與對照
@@ -53,6 +55,7 @@ doc_type: module
 | F2.4 | 大廳聊天、`client_msg_id` 重送、訊息去重、訪客發言 | `OS-12` | — |
 | F3.7 | 隊伍聊天、聊天室切換、在隊跨頁訂閱與未讀數 | `OS-12` | `OS-30`（已實作） |
 | F4.3 | 公會聊天（`body_html`） | `OS-17` | — |
+| F5.2 | tag 發言人、核對發言角色（提前開發） | `OS-12` | `OS-80`（已完成） |
 | F5.2 | 一對一私訊、右欄切換、離開狀態 | `OS-23`、`OS-24` | `OS-27`／`OS-28` 已完成，待後端掛載路由 |
 
 ## Unverified

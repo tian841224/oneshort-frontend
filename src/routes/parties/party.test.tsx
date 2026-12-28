@@ -1010,8 +1010,10 @@ describe('讀不到房間', () => {
   async function fillGuest() {
     fireEvent.click(await screen.findByRole('button', { name: /訪客登入/ }));
     fireEvent.change(await screen.findByLabelText('角色名稱'), { target: { value: '雨音' } });
-    await screen.findByRole('option', { name: '初心者' });
-    fireEvent.change(screen.getByLabelText('職業'), { target: { value: '0' } });
+    await within(screen.getByRole('dialog')).findByRole('option', { name: '初心者' });
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('職業'), {
+      target: { value: '0' },
+    });
     fireEvent.change(screen.getByLabelText('等級'), { target: { value: '1' } });
     await waitFor(() => {
       expect(button('建立角色').disabled).toBe(false);

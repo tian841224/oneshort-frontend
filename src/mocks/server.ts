@@ -15,6 +15,7 @@ export function publicRooms(respond: HttpResponseResolver) {
 // 頂列與大廳一載入，或登入後就會讀取的資料。預設沒有內容，測試不必各自處理。
 export const server = setupServer(
   http.get(base + '/stats/online', () => HttpResponse.json({ online_count: 0 })),
+  http.get(base + '/stats/online-characters', () => HttpResponse.json(empty)),
   http.get(base + '/parties', () => HttpResponse.json(empty)),
   http.get(base + '/parties/:partyId/messages', () => HttpResponse.json(empty)),
   http.get(base + '/lobby/messages', () => HttpResponse.json(empty)),

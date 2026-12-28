@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRealtimeEvent } from '../../shared/realtime';
+import { useRealtimeEvent, useThrottledReread } from '../../shared/realtime';
 import { statsKeys } from './queries';
 
 /**
@@ -15,4 +15,13 @@ export function useOnlineCountEvents() {
       client.setQueryData(queryKey, data.online_count);
     });
   });
+}
+
+/** 所有連線都會同時收到事件，而且人多時一直有人上下線，因此錯開時間並降低重讀的次數。 */
+export function useOnlineCharactersEvents() {
+  const reread = useThrottledReread(statsKeys.allCharacters(), {
+    intervalMs: 30_000,
+    spreadMs: 5000,
+  });
+  useRealtimeEvent('system.online_characters_changed', reread);
 }

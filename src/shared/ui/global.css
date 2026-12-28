@@ -60,6 +60,8 @@
   --color-recruiting: var(--recruiting);
   --color-notice: var(--notice);
   --color-danger: var(--danger);
+  --color-mention: var(--mention);
+  --color-on-mention: var(--on-mention);
 }
 
 @layer base {

@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { canRead } from '../../shared/api';
-import { isRevoked, useRealtimeEvent } from '../../shared/realtime';
+import { isRevoked, useRealtimeEvent, useThrottledReread } from '../../shared/realtime';
 import { getJoinedParties } from './api';
-import { useThrottledReread } from './events';
 import { partyNotification } from './outcome';
 import { partyKeys, useReadAs } from './queries';
 import type { Room } from './room';

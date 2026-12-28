@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { said } from './fixtures';
-import { addMessage, isBlank, isListed, isTooLong, mergeHistory, receiveMessage } from './rules';
+import {
+  addMessage,
+  type Draft,
+  editDraft,
+  isBlank,
+  isListed,
+  isTooLong,
+  mergeHistory,
+  receiveMessage,
+  returnDraft,
+  tagSender,
+} from './rules';
 
 describe('送出前的檢查', () => {
   it.each([
@@ -13,6 +24,11 @@ describe('送出前的檢查', () => {
     expect(isBlank(body)).toBe(expected);
   });
 
+  const id = '01a23ecd-aaaa-7000-8000-000000000001';
+  const lobby = { room: 'lobby', client_msg_id: id, sender_character_id: id };
+  /** 其他欄位最長的情況：在隊伍聊天 tag 對方。 */
+  const party = { ...lobby, room: `party:${id}:chat`, mention_character_id: id };
+
   it.each([
     ['2000 個中文字', '字'.repeat(2000), false],
     ['2001 個中文字', '字'.repeat(2001), true],
@@ -24,7 +40,72 @@ describe('送出前的檢查', () => {
     // 前後空白不計入字數，但仍占用訊框的大小。
     ['文字很短但前面有 9000 個空白', ' '.repeat(9000) + '嗨', true],
   ])('%s', (_, body, expected) => {
-    expect(isTooLong(body)).toBe(expected);
+    expect(isTooLong({ ...lobby, body })).toBe(expected);
+  });
+
+  it('隊伍聊天的其他欄位較長，整個訊框不能超過 8 KiB', () => {
+    expect(isTooLong({ ...party, body: '😀'.repeat(1900) })).toBe(false);
+    expect(isTooLong({ ...party, body: '😀'.repeat(2000) })).toBe(true);
+    const longest = { ...party, body: '😀'.repeat(1976) };
+    expect(isTooLong(longest)).toBe(false);
+    const frame = JSON.stringify({ op: 'chat.send', ...longest, ref: '999999' });
+    expect(new TextEncoder().encode(frame).length).toBeLessThanOrEqual(8192);
+  });
+});
+
+describe('tag 發言人', () => {
+  const peach = said(1, '有人要一起解天空之城嗎？');
+  const berry = said(2, '我剛下班', {
+    sender: { ...peach.sender, id: '01a23ecd-aaaa-7000-8000-000000000002', name: '小莓果' },
+  });
+  const empty: Draft = { text: '', tag: null };
+  const tagged = tagSender(empty, peach);
+
+  it('在輸入框帶入「@名稱」，記住點選的訊息與發言者', () => {
+    expect(tagged).toEqual({
+      text: '@白桃氣泡 ',
+      tag: { id: peach.sender.id, name: '白桃氣泡', message_id: '1' },
+    });
+  });
+
+  it('已經輸入的文字接在後面', () => {
+    expect(tagSender({ text: '我可以一起！', tag: null }, peach).text).toBe(
+      '@白桃氣泡 我可以一起！',
+    );
+  });
+
+  it.each([
+    ['開頭', '@白桃氣泡 我可以', '@小莓果 我可以'],
+    ['中間', '我可以 @白桃氣泡 一起', '@小莓果 我可以 一起'],
+    ['後面沒有空白', '我可以@白桃氣泡', '@小莓果 我可以'],
+  ])('一次只 tag 一人，改點其他人時取代在%s的「@名稱」', (_, text, expected) => {
+    const next = tagSender({ ...tagged, text }, berry);
+    expect(next.text).toBe(expected);
+    expect(next.tag?.name).toBe('小莓果');
+  });
+
+  it.each([
+    ['接著輸入', '@白桃氣泡 我可以', true],
+    ['移到後面', '我可以 @白桃氣泡', true],
+    ['刪掉一個字', '@白桃氣 我可以', false],
+    ['全部刪除', '', false],
+  ])('%s後是否仍 tag 對方', (_, text, kept) => {
+    expect(editDraft(tagged, text)).toEqual({ text, tag: kept ? tagged.tag : null });
+  });
+
+  it('自己輸入「@名稱」不算 tag', () => {
+    expect(editDraft(empty, '@白桃氣泡 嗨')).toEqual({ text: '@白桃氣泡 嗨', tag: null });
+  });
+
+  it('退回的訊息放在正在輸入的文字前面，保留 tag 的對象，正在輸入的優先', () => {
+    const returned = { ...tagged, text: '@白桃氣泡 我可以' };
+    expect(returnDraft(empty, returned)).toEqual(returned);
+    expect(returnDraft({ text: '在嗎', tag: null }, returned)).toEqual({
+      text: '@白桃氣泡 我可以 在嗎',
+      tag: tagged.tag,
+    });
+    const typing = tagSender(empty, berry);
+    expect(returnDraft(typing, returned).tag).toEqual(typing.tag);
   });
 });
 

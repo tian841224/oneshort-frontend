@@ -371,8 +371,8 @@ describe('調整條件', () => {
     const { editSlot } = serveParty(hosted([slot(5), slot(6)], { kind: 'QUICK' }));
     await openRoom();
     await openSeat(5);
-    expect(screen.queryByLabelText('職業')).toBeNull();
-    expect(screen.queryByLabelText('最低等級')).toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByLabelText('職業')).toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByLabelText('最低等級')).toBeNull();
     fill('空位備註', '新手可');
     save();
     await closed();
@@ -763,7 +763,7 @@ describe('調整空位', () => {
     await openManage();
     press('＋ 新增空位', manage());
     press('設條件，第 6 席', manage());
-    expect(screen.queryByLabelText('最低等級')).toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByLabelText('最低等級')).toBeNull();
     fill('空位備註', '新手可');
     save();
     save();

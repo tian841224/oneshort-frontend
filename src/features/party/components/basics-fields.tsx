@@ -19,7 +19,7 @@ import { MAX_SLOTS } from '../room';
 import { isChannel, isNote, isPasswordTooLong, isTitle, isUpcoming } from '../rules';
 import { CatalogError } from './catalog-error';
 import { MapPicker } from './map-picker';
-import { Select, selectStyle } from './select';
+import { Select, selectStyle } from '../../../shared/ui/select';
 
 const sizes = Array.from({ length: MAX_SLOTS }, (_, index) => MAX_SLOTS - index);
 

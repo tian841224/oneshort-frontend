@@ -21,7 +21,7 @@ doc_type: flow
 - 會員新增、編輯、停用或刪除角色 > `POST`／`PATCH`／`DELETE /me/characters…` > 重讀 `/me`，再讓角色清單失效 > 關閉視窗並展開選單，顯示更新後的清單。
 - 切換角色 > 缺少代碼時先開「補上角色代碼」，以 `PATCH /me/characters/{characterId}` 儲存 > `PATCH /me/session` > 重讀 `/me` 與角色清單 > 頂列和「目前」標示換成新角色。
 - 啟用角色 > `PATCH /me/characters/{characterId}` 送 `is_active: true` > 重讀 `/me` > 沒有目前角色時接著以 `PATCH /me/session` 切換過去。
-- `character.updated` > `identity` 的 `events.ts` > 角色相關查詢失效 > 各處角色顯示更新
+- `character.updated` > `identity` 重讀 `/me` 與角色清單，`party` 重讀大廳列表與有這個角色的房間，`messaging` 重讀有這個角色的聊天紀錄 > 各處角色顯示更新
 
 ## Business rules
 
@@ -44,6 +44,8 @@ doc_type: flow
 - 〔後端〕僅使用 Discord 且尚無登入帳號的會員首次以 `PUT /me/pin` 啟用快速登入時，同時送出 `account_name` 和 `pin`。帳號被占用時不寫入 PIN。首次設定成功不換 session，之後變更 PIN 不影響帳號。〔前端〕尚未設定時，會員選單顯示「設定登入帳號」，設定後改為「變更 PIN」。
 - 〔後端〕變更 PIN 須送 `current_pin` 與 `pin`，不變更登入帳號。成功後帳號所有 session 失效，回應帶 `X-Oneshort-Session: changed`。〔前端〕接著開啟快速登入，帶入登入帳號，提示「PIN 已變更，請用新的 PIN 登入。」〔後端〕舊 PIN 錯誤回 401 `IDENTITY_INVALID_CREDENTIALS`，保留身分並標示欄位。遺漏或格式錯誤回 400 `IDENTITY_PIN_INVALID`。錯太多次回 429 `IDENTITY_TOO_MANY_ATTEMPTS`，與快速登入共用倒數。此路由不帶 `Idempotency-Key`。
 - 〔共用〕PIN 欄位 → 依契約 `^[0-9]{4,6}$`，不去除空白；不符時即時提示並停用送出。例子：`1234` → 可送出；`123` → 提示「PIN 請輸入 4 至 6 位半形數字。」；`12a4` → 同上；` 1234`（前有空白）→ 同上；`123456` → 可送出。已有 PIN 時舊 PIN 欄位套用同一規則。
+- 〔後端〕角色資料修改、停用或刪除時送出 `character.updated`，只送給本人的所有連線，建立與切換角色不送。隊伍不會另外收到事件。線上成員的顯示欄位變動時，另以 `system.online_characters_changed` 通知所有連線。
+- 〔前端〕收到 `character.updated` → 頂列、會員選單、大廳的房主與隊員、目前房間的席位與聊天訊息都更新，不必重新整理。目前的房間或聊天室沒有這個角色時不重讀。聊天只能重讀最近 100 則，更早的訊息沿用這 100 則中同一個角色的資料，這 100 則都沒有這個角色時維持原名。其他人的畫面要等下次重讀才更新。分頁在背景時不重讀，回到前景才更新。例子：在手機把星野凜改名為星野澪 → 開著房間頁的桌機，頂列、席位與說過的話都改為星野澪，同隊隊員的畫面仍是星野凜。
 - 〔共用〕角色頭像用 `icon_base64` 傳送本機圖檔的標準 Base64 字串，不含 `data:` 前綴，最多 699,052 字元。建立時可省略或傳 `null` 使用預設圖示。更新時省略會保留，傳 `null` 則清除。
 - 〔後端〕圖檔限 PNG、JPEG、GIF 或 WebP，原始檔最多 524,288 位元組，寬高各最多 4096 px。上傳成功後任何人均可讀取圖檔。驗證失敗依回應的 `errors` 標示 `icon_base64`。
 - 〔前端〕`icon_version` 為 `null` 時顯示預設頭像，不發出圖片請求。有版本則載入 `GET /characters/{characterId}/avatar?v={icon_version}`，等比例填滿並置中裁切。角色管理處為 34 × 34 px，`<img>` 使用 `referrerpolicy="no-referrer"`。圖片無法讀取時改用預設頭像。

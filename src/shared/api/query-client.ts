@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { type InvalidateQueryFilters, QueryClient } from '@tanstack/react-query';
 import { isRetryable } from './errors';
 
 const MAX_QUERY_RETRIES = 3;
@@ -18,4 +18,10 @@ export function createQueryClient() {
       },
     },
   });
+}
+
+/** 重讀並捨棄進行中的讀取。第一次讀取還沒完成時，只呼叫 invalidateQueries 會沿用那次的結果，漏掉期間的變動。 */
+export async function restartQueries(client: QueryClient, filters: InvalidateQueryFilters) {
+  await client.cancelQueries(filters);
+  await client.invalidateQueries(filters);
 }

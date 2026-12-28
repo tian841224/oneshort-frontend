@@ -508,7 +508,7 @@ function Room({
               className="enabled:text-title"
               disabled={!online || busy || entry.seconds > 0}
               onClick={() => {
-                open({ kind: 'leave', characters: leavers });
+                open({ kind: 'leave', characters: leavers, complete: known });
               }}
             >
               {copy.leave}

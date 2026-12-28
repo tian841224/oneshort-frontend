@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { said } from './fixtures';
 import {
   addMessage,
+  type ChatMessage,
   type Draft,
   editDraft,
   isBlank,
@@ -144,6 +145,31 @@ describe('合併訊息', () => {
     ]);
     expect(ids(mergeHistory([said(1, '一')], undefined, undefined))).toEqual(['1']);
     expect(ids(mergeHistory([], undefined, [said(5, '五')]))).toEqual(['5']);
+  });
+
+  it('保留的較舊訊息，改用紀錄中同一個角色的資料', () => {
+    const hoshino = { id: 'h', name: '星野凜', player_code: 'AB', job_class_id: 232, level: 159 };
+    const renamed = { ...hoshino, name: '星野澪', level: 160 };
+    const aoi = { ...hoshino, id: 'a', name: '青嵐' };
+    const tag = ({ id, name }: typeof hoshino) => ({ mention: { id, name } });
+    const before = [
+      said(1, '一', { sender: hoshino }),
+      said(2, '二', tag(hoshino)),
+      said(3, '三', { sender: aoi, ...tag(aoi) }),
+      said(4, '四', { sender: hoshino }),
+    ];
+    const older = (...history: ChatMessage[]) => mergeHistory(history, before, before).slice(0, 3);
+    expect(older(said(4, '四', { sender: renamed }))).toEqual([
+      said(1, '一', { sender: renamed }),
+      said(2, '二', tag(renamed)),
+      before[2],
+    ]);
+    // tag 只有名稱，其他資料維持原狀。
+    expect(older(said(4, '四', tag(renamed)))).toEqual([
+      said(1, '一', { sender: { ...hoshino, name: '星野澪' } }),
+      said(2, '二', tag(renamed)),
+      before[2],
+    ]);
   });
 
   it('重讀的紀錄和先前的內容不相連時整份取代，避免中間缺少訊息卻看不出來', () => {

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { restartQueries } from '../../shared/api';
 import {
   refetchType,
   useRealtimeEvent,
@@ -19,6 +20,8 @@ export function usePartyListEvents() {
   useRealtimeEvent('parties.changed', ({ room }) => {
     if (room === PUBLIC_ROOM) schedule();
   });
+  // 列表顯示房主與隊員的角色資料，本人的角色可能在其中。
+  useRealtimeEvent('character.updated', schedule);
 }
 
 /** 收到新的閒置提醒時重讀提醒與那間房。 */
@@ -71,13 +74,10 @@ export function usePartyEvents(
 
   const rereadQueue = useThrottledReread(partyKeys.queue(id));
 
-  /** 第一次讀取還沒完成時，直接重讀只會沿用那次的結果，漏掉期間的變動，因此先取消。 */
-  async function rereadApplications() {
+  const refresh = usePartyChanges(party, () => {
     const queryKey = partyKeys.applications(id);
-    await client.cancelQueries({ queryKey });
-    await client.invalidateQueries({ queryKey, refetchType: refetchType() });
-  }
-  const refresh = usePartyChanges(party, () => void rereadApplications());
+    void restartQueries(client, { queryKey, refetchType: refetchType() });
+  });
   useRealtimeRoom(PUBLIC_ROOM, () => void refresh());
   // 申請的變動不影響房間內容，只重讀管理者的待審申請。申請人可以一直申請再取消，因此合併重讀，
   // 避免用完管理者的讀取額度。
@@ -92,6 +92,11 @@ export function usePartyEvents(
     if (notification?.party_id !== id || notification.type === 'party.application_created') return;
     onNotified(notification);
     void refresh();
+  });
+  // 角色資料改變時，房間不會另外收到事件。
+  useRealtimeEvent('character.updated', ({ data }) => {
+    if (party.slots.some(({ member }) => member?.character?.id === data.character_id))
+      void refresh();
   });
   // 撤銷訂閱不一定代表失去資格，例如離隊後恢復看房。重讀後仍有資格就重新訂閱。
   useRealtimeEvent('subscription.revoked', () => {

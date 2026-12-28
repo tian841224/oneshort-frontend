@@ -9,8 +9,11 @@ import { CharacterInfo, CharacterOptions, type Choice } from './character-option
 
 /** 對席位上的角色要做的操作。seat 是席位的順序。 */
 export type MemberAction =
-  /** 不知道是哪些角色在隊時 characters 為空，讓所有角色一起離隊。 */
-  | { kind: 'leave'; characters: OwnCharacter[] }
+  /**
+   * 不知道是哪些角色在隊時 characters 為空，讓所有角色一起離隊。
+   * 讀不到角色清單時 complete 為 false，可能還有其他角色在隊。
+   */
+  | { kind: 'leave'; characters: OwnCharacter[]; complete: boolean }
   /** characters 是申請的角色中已知的部分。 */
   | {
       kind: 'withdraw';
@@ -106,7 +109,7 @@ export function MemberDialog({
     switch (action.kind) {
       case 'leave':
         onLeaving();
-        return write.leave(target, chosen);
+        return write.leave(target, chosen, !chosen || (action.complete && !second));
       case 'withdraw': {
         const { applications } = action;
         const { id } =
@@ -114,7 +117,7 @@ export function MemberDialog({
         return write.withdraw(target, id);
       }
       case 'remove':
-        return write.leave(target, action.character.id);
+        return write.leave(target, action.character.id, false);
       case 'kick':
         return write.kick(target, action.memberId);
     }

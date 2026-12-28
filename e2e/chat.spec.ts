@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { currentCode, signIn, switchToNew } from './member';
+import { currentCode, rename, signIn, switchToNew } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 import { closeRooms, kickSecond, openRoom } from './rooms';
 
@@ -312,6 +312,35 @@ test('@realtime 點訊息 tag 發言人，對方在別的聊天室時顯示則�
   await checkPolicy(other);
   await closeRooms();
   await other.context().close();
+});
+
+test('@realtime 在其他裝置改名後，頂列、房間席位與說過的話自動更新', async ({ page, isMobile }) => {
+  await openChat(page);
+  const text = unique('有人要一起練等嗎');
+  await send(page, text);
+  await expect(row(page, text).getByRole('time')).toBeVisible();
+  const id = await openRoom(page, '大菇菇', {
+    title: unique('菇菇練等'),
+    slots: [{}, { is_open: true }],
+  });
+  await visit(page, '/parties/' + id);
+  const banner = page.getByRole('banner');
+  const seat = page.getByRole('list', { name: '隊伍成員' }).getByRole('listitem').first();
+  await expect(seat).toContainText('星野凜');
+  await showChat(page);
+  await rooms(page).getByRole('button', { name: /^大廳/ }).click();
+  await expect(row(page, text)).toContainText('星野凜');
+  if (isMobile) await page.getByRole('button', { name: '房間', exact: true }).click();
+
+  await rename(page.request, '星野澪');
+  await expect(banner.getByText('星野澪')).toBeVisible();
+  await expect(seat).toContainText('星野澪');
+  await expect(seat).not.toContainText('星野凜');
+  await verifyPage(page);
+  await showChat(page);
+  await expect(row(page, text)).toContainText('星野澪');
+  await verifyPage(page);
+  await checkPolicy(page);
 });
 
 test('@realtime 其他分頁切換過角色時不送出，文字放回輸入框，再按一次以新的角色發言', async ({

@@ -18,7 +18,8 @@ export function useUnread(
   const rooms = channels.map((channel, index) => {
     const messages = histories[index]?.data;
     const key = messagingKeys.chat(channel).join();
-    const latest = Number(messages?.at(-1)?.message_id ?? 0);
+    // 訊息依抵達順序排列，最後一則不一定最新。
+    const latest = Math.max(0, ...(messages ?? []).map(({ message_id }) => Number(message_id)));
     const last = channel.room === reading?.room ? latest : (seen[key] ?? latest);
     return { key, messages, last };
   });

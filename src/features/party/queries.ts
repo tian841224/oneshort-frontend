@@ -10,6 +10,7 @@ import {
   canRead,
   isSessionEventPending,
   rememberLimit,
+  restartQueries,
   useIntentKey,
   usePages,
   useRetryAt,
@@ -40,6 +41,7 @@ import {
   withdrawApplication,
 } from './api';
 import { latestWarnings } from './idle';
+import type { Room } from './room';
 import type { LobbyFilters } from './rules';
 
 /** 進房前剛讀過的詳情，進入房間頁時不必馬上再讀一次。 */
@@ -205,7 +207,7 @@ export function useRefreshLists() {
   const client = useQueryClient();
   return () => {
     void client.invalidateQueries({ queryKey: partyKeys.lists() });
-    void client.invalidateQueries({ queryKey: partyKeys.joined() });
+    void restartQueries(client, { queryKey: partyKeys.joined() });
   };
 }
 
@@ -293,9 +295,16 @@ export function usePartyWrites() {
           applyToParty(target.partyId, { ...entrant(applicant), preferred_slot_id: slotId }, key),
         applicant.password,
       ),
-    /** 沒有指定角色時，讓本人的所有角色離隊。 */
-    leave: (target: Target, characterId: string | undefined) =>
-      write(target, ['leave', characterId], (key) => leaveParty(target.partyId, characterId, key)),
+    /** 沒有指定角色時，讓本人的所有角色離隊。last 代表離隊後帳號沒有角色在這支隊伍。 */
+    leave: (target: Target, characterId: string | undefined, last: boolean) =>
+      write(target, ['leave', characterId], async (key) => {
+        await leaveParty(target.partyId, characterId, key);
+        // 重讀可能失敗，先移除才不會留著已經離開的隊伍。
+        if (last)
+          client.setQueriesData<Room[]>({ queryKey: partyKeys.joined() }, (rooms) =>
+            rooms?.filter(({ id }) => id !== target.partyId),
+          );
+      }),
     confirm: (target: Target) =>
       write(target, ['confirm'], (key) => confirmLiveness(target.partyId, key)),
     kick: (target: Target, memberId: string) =>
@@ -427,6 +436,7 @@ export function useQuickJoin() {
     // 由後端挑選房間，沒收到結果時也不知道是哪一間，因此所有房間都要重讀。
     onSettled: () => {
       void client.invalidateQueries({ queryKey: partyKeys.all() });
+      void restartQueries(client, { queryKey: partyKeys.joined() });
     },
   });
 }

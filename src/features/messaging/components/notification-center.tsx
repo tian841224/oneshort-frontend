@@ -9,12 +9,8 @@ import { useMe } from '../../identity';
 import { bellCopy as copy } from '../notification-copy';
 import { useNotificationEvents, useUnreadCount } from '../notifications';
 import { Count } from './count';
-import {
-  NotificationFrame,
-  NotificationMessage,
-  NotificationSkeleton,
-  RetryButton,
-} from './notification-frame';
+import { NotificationFrame, NotificationMessage, NotificationSkeleton } from './notification-frame';
+import { RetryButton } from '../../../shared/ui/retry-button';
 import type { NotificationPanelProps } from './notification-panel';
 
 type Entry = Pick<NotificationPanelProps, 'checkParty' | 'onEnterParty'>;

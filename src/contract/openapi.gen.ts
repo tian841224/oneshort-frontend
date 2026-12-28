@@ -2939,6 +2939,7 @@ export interface components {
             /** Format: uuid */
             party_id: string;
             role: components["schemas"]["PartyMemberRole"];
+            status: components["schemas"]["PartyHistoryStatus"];
             title: string;
             type: components["schemas"]["PartyType"];
         };
@@ -2948,6 +2949,8 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @enum {string} */
+        PartyHistoryStatus: "JOINED" | "CLOSED" | "LEFT";
         /** @enum {string} */
         PartyIdleStage: "WARNED" | "FINAL_WARNED";
         PartyIdleWarningEvent: {

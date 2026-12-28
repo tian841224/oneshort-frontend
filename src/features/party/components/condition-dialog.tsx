@@ -3,7 +3,8 @@ import { useId, useState } from 'react';
 import { control, Field, FieldError, hint } from '../../../shared/ui/field';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import { catalogName, useJobClasses } from '../../catalog';
-import { createCopy, editCopy, entryCopy, filterCopy, seatCopy as copy } from '../copy';
+import { entryCopy, filterCopy } from '../copy';
+import { editCopy, formCopy, seatCopy as copy } from '../page-copy';
 import type { Condition } from '../draft';
 import { isLevelRange, isLevelText, isNote } from '../rules';
 import { CatalogError } from './catalog-error';
@@ -67,7 +68,7 @@ export function ConditionDialog({
       : reversed
         ? copy.invalidRange
         : undefined;
-  const noteError = isNote(note) ? undefined : createCopy.noteTooLong;
+  const noteError = isNote(note) ? undefined : formCopy.noteTooLong;
 
   function save() {
     if (min === undefined || max === undefined) return;
@@ -169,7 +170,7 @@ export function ConditionDialog({
                     >
                       <option value="">
                         {jobs.isPending
-                          ? createCopy.loading
+                          ? formCopy.loading
                           : jobIds.length
                             ? copy.addJob
                             : filterCopy.any}
@@ -197,7 +198,7 @@ export function ConditionDialog({
         <Field id={id + '-note'} label={copy.note} error={noteError}>
           <input
             className={control}
-            placeholder={createCopy.optional}
+            placeholder={formCopy.optional}
             {...hint(id + '-note', noteError)}
             value={note}
             onChange={({ target }) => {

@@ -23,6 +23,8 @@ import {
   closeParty,
   confirmLiveness,
   createParty,
+  getHistory,
+  getMyRooms,
   getParties,
   getParty,
   getApplicationQueue,
@@ -41,7 +43,7 @@ import {
   withdrawApplication,
 } from './api';
 import { latestWarnings } from './idle';
-import type { Room } from './room';
+import type { OwnApplication, Room } from './room';
 import type { LobbyFilters } from './rules';
 
 /** 進房前剛讀過的詳情，進入房間頁時不必馬上再讀一次。 */
@@ -51,8 +53,11 @@ export const partyKeys = {
   all: () => ['party'] as const,
   lists: () => ['party', 'list'] as const,
   list: (filters: LobbyFilters) => [...partyKeys.lists(), filters] as const,
-  /** 帳號在隊的房間。 */
-  joined: () => ['party', 'joined'] as const,
+  /** 帳號自己的房間、待審申請與參與紀錄。 */
+  mine: () => ['party', 'mine'] as const,
+  myRooms: () => [...partyKeys.mine(), 'rooms'] as const,
+  myApplications: () => [...partyKeys.mine(), 'applications'] as const,
+  myHistory: () => [...partyKeys.mine(), 'history'] as const,
   detail: (partyId: string) => ['party', 'detail', partyId] as const,
   /** 這間房的所有申請，包含本人送出的與 queue。 */
   applications: (partyId: string) => ['party', 'applications', partyId] as const,
@@ -202,12 +207,46 @@ export function useApplicationQueue(partyId: string, account: string | undefined
   });
 }
 
-/** 重讀大廳的列表與帳號在隊的房間。 */
+/**
+ * 帳號在隊的房間，包含最近關閉的。未登入時 account 為 undefined，不讀取。
+ * 重新確認身分期間 confirmed 為 false，保留上次的結果但不讀取。
+ */
+export function useMyRooms(
+  account: string | undefined,
+  { confirmed = true, select }: { confirmed?: boolean; select?: (rooms: Room[]) => Room[] } = {},
+) {
+  const readAs = useReadAs();
+  return useQuery({
+    queryKey: [...partyKeys.myRooms(), account ?? null],
+    queryFn: ({ signal }) => readAs(account, () => getMyRooms(signal)),
+    enabled: (query) => account !== undefined && confirmed && canRead(query),
+    ...(select && { select }),
+  });
+}
+
+/** 帳號所有角色的待審申請。未登入時 account 為 undefined，不讀取。 */
+export function useMyApplications(account: string | undefined) {
+  const readAs = useReadAs();
+  return useQuery({
+    queryKey: [...partyKeys.myApplications(), account ?? null],
+    queryFn: ({ signal }) => readAs(account, () => getPendingApplications(undefined, signal)),
+    enabled: (query) => account !== undefined && canRead(query),
+  });
+}
+
+export function useMyHistory(account: string) {
+  const readAs = useReadAs();
+  return usePages([...partyKeys.myHistory(), account], (cursor, signal) =>
+    readAs(account, () => getHistory(cursor, signal)),
+  );
+}
+
+/** 重讀大廳的列表，以及帳號自己的房間、申請與紀錄。 */
 export function useRefreshLists() {
   const client = useQueryClient();
   return () => {
     void client.invalidateQueries({ queryKey: partyKeys.lists() });
-    void restartQueries(client, { queryKey: partyKeys.joined() });
+    void restartQueries(client, { queryKey: partyKeys.mine() });
   };
 }
 
@@ -301,7 +340,7 @@ export function usePartyWrites() {
         await leaveParty(target.partyId, characterId, key);
         // 重讀可能失敗，先移除才不會留著已經離開的隊伍。
         if (last)
-          client.setQueriesData<Room[]>({ queryKey: partyKeys.joined() }, (rooms) =>
+          client.setQueriesData<Room[]>({ queryKey: partyKeys.myRooms() }, (rooms) =>
             rooms?.filter(({ id }) => id !== target.partyId),
           );
       }),
@@ -310,9 +349,13 @@ export function usePartyWrites() {
     kick: (target: Target, memberId: string) =>
       write(target, ['kick', memberId], (key) => kickMember(target.partyId, memberId, key)),
     withdraw: (target: Target, applicationId: string) =>
-      write(target, ['withdraw', applicationId], (key) =>
-        withdrawApplication(target.partyId, applicationId, key),
-      ),
+      write(target, ['withdraw', applicationId], async (key) => {
+        await withdrawApplication(target.partyId, applicationId, key);
+        client.setQueriesData<OwnApplication[]>(
+          { queryKey: partyKeys.myApplications() },
+          (applications) => applications?.filter(({ id }) => id !== applicationId),
+        );
+      }),
     review: (target: Target, applicationId: string, action: 'accept' | 'reject') =>
       write(target, ['review', applicationId, action], (key) =>
         reviewApplication(target.partyId, applicationId, action, key),
@@ -436,7 +479,7 @@ export function useQuickJoin() {
     // 由後端挑選房間，沒收到結果時也不知道是哪一間，因此所有房間都要重讀。
     onSettled: () => {
       void client.invalidateQueries({ queryKey: partyKeys.all() });
-      void restartQueries(client, { queryKey: partyKeys.joined() });
+      void restartQueries(client, { queryKey: partyKeys.mine() });
     },
   });
 }

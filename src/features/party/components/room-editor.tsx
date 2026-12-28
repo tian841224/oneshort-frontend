@@ -4,7 +4,8 @@ import { ApiError, errorMessage, keepsIdempotencyKey } from '../../../shared/api
 import { Button } from '../../../shared/ui/button';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import { reveal } from '../../../shared/ui/reveal';
-import { editCopy as copy, entryCopy, roomCopy, seatCopy } from '../copy';
+import { entryCopy, roomCopy } from '../copy';
+import { editCopy as copy, seatCopy } from '../page-copy';
 import {
   type Basics,
   basicsOf,

@@ -9,9 +9,25 @@ import {
 } from '../../shared/realtime';
 import { type PartyNotification, partyNotification } from './outcome';
 import { partyKeys } from './queries';
-import type { Party } from './room';
+import type { OwnApplication, Participation, Party } from './room';
 
 const PUBLIC_ROOM = 'parties:public';
+
+/**
+ * 房間有變動時呼叫。隱藏期間只有訂閱這間房才收得到，而且加入與離隊可能沒有 party.updated，
+ * 因此每一種事件都要處理。
+ */
+export function useRoomChanged(changed: (data: { party_id: string; revision: number }) => void) {
+  function handle({ data }: { data: { party_id: string; revision: number } }) {
+    changed(data);
+  }
+  useRealtimeEvent('parties.changed', handle);
+  useRealtimeEvent('party.updated', handle);
+  useRealtimeEvent('party.member_joined', handle);
+  useRealtimeEvent('party.member_left', handle);
+  useRealtimeEvent('party.status_changed', handle);
+  useRealtimeEvent('party.closed', handle);
+}
 
 /** 公開房間有變動時重讀列表。 */
 export function usePartyListEvents() {
@@ -22,6 +38,54 @@ export function usePartyListEvents() {
   });
   // 列表顯示房主與隊員的角色資料，本人的角色可能在其中。
   useRealtimeEvent('character.updated', schedule);
+}
+
+const applicationOutcomes = [
+  'party.application_accepted',
+  'party.application_rejected',
+  'party.application_auto_cancelled',
+];
+
+/**
+ * 我的隊伍與我的申請的即時更新，回傳重讀在隊房間的函式。
+ * 在隊的房間有變動時，由 useJoinedParties 重讀。
+ */
+export function useMyPartyEvents(applications: OwnApplication[] | undefined) {
+  const rereadRooms = useThrottledReread(partyKeys.myRooms());
+  const rereadApplications = useThrottledReread(partyKeys.myApplications());
+  useRealtimeRoom(PUBLIC_ROOM, () => {
+    rereadRooms();
+    rereadApplications();
+  });
+  // 本人是房主時，房間卡顯示本人的角色名稱。
+  useRealtimeEvent('character.updated', rereadRooms);
+  useRealtimeEvent('parties.changed', ({ data }) => {
+    if (
+      applications?.some(
+        ({ party }) => party.id === data.party_id && data.revision > party.revision,
+      )
+    )
+      rereadApplications();
+  });
+  useRealtimeEvent('notification.created', ({ data }) => {
+    const { type = '' } = partyNotification(data) ?? {};
+    if (applicationOutcomes.includes(type)) rereadApplications();
+  });
+  return rereadRooms;
+}
+
+/** 參與紀錄的即時更新。只有還在隊的房間會再改變。 */
+export function useMyHistoryEvents(history: Participation[] | undefined) {
+  const reread = useThrottledReread(partyKeys.myHistory());
+  useRealtimeRoom(PUBLIC_ROOM, reread);
+  useRoomChanged((data) => {
+    if (history?.some(({ party_id, status }) => party_id === data.party_id && status === 'JOINED'))
+      reread();
+  });
+  useRealtimeEvent('notification.created', ({ data }) => {
+    if (partyNotification(data)?.type === 'party.application_accepted') reread();
+  });
+  useRealtimeEvent('subscription.revoked', reread);
 }
 
 /** 收到新的閒置提醒時重讀提醒與那間房。 */
@@ -48,15 +112,9 @@ export function usePartyChanges(
       refetchType: refetchType(),
     });
   }
-  function changed({ data }: { data: { party_id: string; revision: number } }) {
+  useRoomChanged((data) => {
     if (data.party_id === id && data.revision > revision) void reread();
-  }
-  useRealtimeEvent('parties.changed', changed);
-  useRealtimeEvent('party.updated', changed);
-  useRealtimeEvent('party.member_joined', changed);
-  useRealtimeEvent('party.member_left', changed);
-  useRealtimeEvent('party.status_changed', changed);
-  useRealtimeEvent('party.closed', changed);
+  });
   return reread;
 }
 

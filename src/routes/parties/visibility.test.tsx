@@ -286,10 +286,10 @@ describe('已關閉的房間', () => {
     for (const text of ['已關閉', '開放', '16 頻', '先入隊再到入口集合。'])
       expect(screen.queryByText(text)).toBeNull();
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('button').map((item) => item.textContent)).toEqual(['回到大廳']);
-    fireEvent.click(button('回到大廳'));
+    expect(main.getAllByRole('button').map((item) => item.textContent)).toEqual(['回到紀錄']);
+    fireEvent.click(button('回到紀錄'));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/');
+      expect(router.state.location.href).toBe('/me/parties?view=history');
     });
   });
 

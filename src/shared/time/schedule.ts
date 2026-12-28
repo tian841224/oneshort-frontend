@@ -32,6 +32,11 @@ export function formatDay(iso: string, now = new Date()) {
   return day === date.format(now.getTime() - DAY_MS) ? '昨天' : day;
 }
 
+/** 段落標題的日期，同 formatDay，其他日期寫成「12 月 24 日」。 */
+export function formatDayTitle(iso: string, now?: Date) {
+  return formatDay(iso, now).replace(/^(\d+)\/(\d+)$/, '$1 月 $2 日');
+}
+
 /** 以臺灣時間顯示時刻。 */
 export function formatTime(iso: string) {
   return time.format(new Date(iso));

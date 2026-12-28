@@ -52,6 +52,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  // 離線的案例結束後，查詢要恢復讀取。
+  window.dispatchEvent(new Event('online'));
   vi.useRealTimers();
   setWidth(1024);
 });
@@ -126,7 +128,7 @@ describe('名單', () => {
       'Kuro｜#KR173000｜Lv. 173 夜使者',
       '小莓果｜Lv. 145 主教',
     );
-    expect(within(panel()).getByRole('heading').textContent).toBe('線上成員 1,284');
+    expect(within(panel()).getByRole('heading').textContent).toBe('線上成員 1,284 位');
     // 私訊還沒開放。
     expect(within(panel()).queryByRole('button', { name: /私訊/ })).toBeNull();
   });
@@ -240,6 +242,18 @@ describe('讀取失敗', () => {
     fireEvent.click(within(panel()).getByRole('button', { name: '重試' }));
     await listed('Kuro｜#KR173000｜Lv. 173 夜使者');
     expect(within(panel()).queryByRole('alert')).toBeNull();
+  });
+
+  it('離線時不能重試，恢復連線後可以', async () => {
+    serveOnline(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
+    await open();
+    await within(panel()).findByRole('alert');
+    const connected = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    expect(button('重試').disabled).toBe(true);
+    connected.mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event('online')));
+    expect(button('重試').disabled).toBe(false);
   });
 
   it('限流時倒數後才能重試', async () => {

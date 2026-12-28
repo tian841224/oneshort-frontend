@@ -91,6 +91,9 @@
   outline-offset: -4px;
 }
 .workspace > nav > button:enabled {
+  color: var(--body);
+}
+.workspace > nav > button[aria-current] {
   color: var(--accent);
 }
 @media (width < 1024px) {
@@ -111,24 +114,10 @@
     position: relative;
     background: var(--canvas);
   }
-  .workspace > nav > button:not([aria-current]):enabled {
-    color: var(--body);
-  }
 }
 @media (min-width: 1024px) {
   .site-header {
     padding-inline: calc(24px + var(--safe-left)) calc(24px + var(--safe-right));
-  }
-  .site-name {
-    flex-direction: row;
-    align-items: center;
-  }
-  /*
-   * 讓人數落在內容區左緣附近，也就是導覽欄右緣往右 19px。
-   * 扣除站名左側已占用的寬度：頂列內距 24px、標誌 34px、間距 8px。
-   */
-  .site-name > :first-child {
-    width: calc(var(--sidebar-width) + 19px - 24px - 34px - 8px);
   }
   .workspace {
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--panel-width);
@@ -159,7 +148,7 @@
     padding-inline: 16px;
     font-size: var(--text-base);
   }
-  .workspace > nav > button:first-child {
+  .workspace > nav > button[aria-current] {
     background: var(--selected);
     border-radius: var(--radius-lg);
   }

@@ -3,7 +3,8 @@ import { useForm, useWatch } from 'react-hook-form';
 import { ApiError, errorMessage } from '../../../shared/api';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import { type OwnCharacter, useOwnCharacters } from '../../identity';
-import { createCopy as copy, entryCopy, seatCopy } from '../copy';
+import { createCopy, entryCopy } from '../copy';
+import { formCopy as copy, seatCopy } from '../page-copy';
 import { type Basics, createRequest, emptyBasics, emptySeat, type Seat } from '../draft';
 import { useCreateParty, usePartyLimits } from '../queries';
 import { MAX_SLOTS } from '../room';
@@ -123,8 +124,8 @@ export default function CreateRoom({
     case 'basics':
       return (
         <FormDialog
-          title={copy.create}
-          submit={quick ? copy.create : copy.next}
+          title={createCopy.create}
+          submit={quick ? createCopy.create : copy.next}
           sending={entryCopy.sending}
           error={failure}
           ready
@@ -149,7 +150,7 @@ export default function CreateRoom({
       return (
         <FormDialog
           title={seatCopy.title}
-          submit={copy.create}
+          submit={createCopy.create}
           sending={entryCopy.sending}
           cancel={copy.back}
           error={failure}

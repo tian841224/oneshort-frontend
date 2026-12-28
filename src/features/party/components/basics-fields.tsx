@@ -4,16 +4,8 @@ import { ApiError, errorMessage } from '../../../shared/api';
 import { fromTaipei } from '../../../shared/time/schedule';
 import { control as inputStyle, Field, hint } from '../../../shared/ui/field';
 import { useMaps, useRaidTargets } from '../../catalog';
-import {
-  createCopy as copy,
-  editCopy,
-  entryCopy,
-  filterCopy,
-  kindCopy,
-  lobbyCopy,
-  methodCopy,
-  partyTypes,
-} from '../copy';
+import { entryCopy, filterCopy, lobbyCopy, partyTypes } from '../copy';
+import { editCopy, formCopy as copy, kindCopy, methodCopy } from '../page-copy';
 import type { Basics } from '../draft';
 import { MAX_SLOTS } from '../room';
 import { isChannel, isNote, isPasswordTooLong, isTitle, isUpcoming } from '../rules';

@@ -94,8 +94,8 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 | `/calendar` | 個人行事曆：彙整已入隊的各公會與一般預約隊伍（共用週曆元件） | session | — |
 | `/parties/$partyId` | 隊伍房間：詳情與 viewer 遮罩、看房／進房、單席招募開關、調整條件彈窗、申請與審核、成員操作（私訊／踢出／移除分身）、隱藏、關團；入隊後右欄切換到本房的隊伍聊天 | public／session | `party:{id}` |
 | `/me` | 帳號設定與安全：PIN、Discord 綁定與解除（角色管理與主題設定另可於原畫面彈窗開啟） | session／member | `account:{id}`（自動） |
-| `/me/applications` | 我的申請（卡片內直接取消） | session | — |
-| `/me/parties` | 我的隊伍、參與歷史 | session | — |
+| `/me/applications` | 我的申請（卡片內直接取消），和 `/me/parties` 是同一個畫面的不同分頁 | session | `parties:public`、隱藏中的在隊房間 `party:{id}` |
+| `/me/parties` | 我的隊伍，`?view=history` 為參與紀錄 | session | 同上 |
 | `/online` | 線上成員搜尋與發起私訊入口（桌機點私訊直接切右欄，手機切至私訊檢視） | public／session | `broadcast` |
 | `/messages` | 私訊清單與對話檢視（供手機版與深連結使用；桌機主操作於右欄直接切換） | session | `direct:{roomId}` |
 | `/guilds` | 探索公會與我的公會（建立公會採原畫面彈窗） | public／member | — |

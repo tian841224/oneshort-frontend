@@ -13,7 +13,11 @@ function PartyPage() {
   const { partyId } = Route.useParams();
   const { history } = useRouter();
   const navigate = Route.useNavigate();
-  const { lobby: filters, fromLogin = false } = useLocation({ select: ({ state }) => state });
+  const {
+    lobby: filters,
+    partyHistory,
+    fromLogin = false,
+  } = useLocation({ select: ({ state }) => state });
   return (
     <>
       <h1 className="sr-only">OneShort</h1>
@@ -25,6 +29,10 @@ function PartyPage() {
           history.replace(history.location.href);
         }}
         onBack={useBackToLobby()}
+        onHistory={() => {
+          if (partyHistory) history.back();
+          else void navigate({ to: '/me/parties', search: { view: 'history' } });
+        }}
         onBlocked={(reason) =>
           void navigate({
             to: '/',

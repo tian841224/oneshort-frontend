@@ -14,8 +14,8 @@ import {
   NotificationFrame,
   NotificationMessage,
   NotificationSkeleton,
-  RetryButton,
 } from './notification-frame';
+import { RetryButton } from '../../../shared/ui/retry-button';
 import { NotificationRow } from './notification-row';
 
 /** 離清單底部不到這個距離時讀取下一頁，單位為 px。 */

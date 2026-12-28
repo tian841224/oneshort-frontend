@@ -2,7 +2,8 @@ import { ChevronDown, Search } from 'lucide-react';
 import { type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
 import { control, hint } from '../../../shared/ui/field';
-import { createCopy as copy, filterCopy } from '../copy';
+import { filterCopy } from '../copy';
+import { formCopy as copy } from '../page-copy';
 
 type GameMap = components['schemas']['CatalogMapItem'];
 

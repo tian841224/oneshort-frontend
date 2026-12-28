@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { useJobClasses } from '../../catalog';
-import { editCopy, vacancyCopy } from '../copy';
+import { vacancyCopy } from '../copy';
+import { editCopy } from '../page-copy';
 import type { Condition } from '../draft';
 import { jobText, levelText } from '../vacancy';
 

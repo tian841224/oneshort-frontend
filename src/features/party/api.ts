@@ -20,14 +20,14 @@ export async function getParties(
   return data;
 }
 
-/** 帳號在隊的房間。後端會一併列出 72 小時內關閉的，因此排除。同時在隊的房間很少，只讀第一頁。 */
-export async function getJoinedParties(signal: AbortSignal) {
+/** 帳號在隊的房間，包含 72 小時內關閉的。同時在隊的房間很少，只讀第一頁。 */
+export async function getMyRooms(signal: AbortSignal) {
   const { data } = await api.GET('/parties', {
     signal,
     params: { query: { mine: true, limit: PAGE_SIZE } },
   });
   if (!data) throw new Error('在隊的房間缺少回應內容');
-  return data.items.filter(({ status }) => status !== 'CLOSED');
+  return data.items;
 }
 
 export async function getParty(partyId: string, signal: AbortSignal) {
@@ -104,14 +104,24 @@ export async function confirmLiveness(partyId: string, key: string) {
   await api.POST('/parties/{partyId}/liveness', { params: writeTo(partyId, key) });
 }
 
-/** 本人在這間房的待審申請。 */
-export async function getPendingApplications(partyId: string, signal: AbortSignal) {
+/** 本人的待審申請，新的在前。沒有指定房間時包含所有房間，一次最多取一頁。 */
+export async function getPendingApplications(partyId: string | undefined, signal: AbortSignal) {
   const { data } = await api.GET('/me/applications', {
     signal,
-    params: { query: { party_id: partyId, limit: PAGE_SIZE } },
+    params: { query: { ...(partyId && { party_id: partyId }), limit: PAGE_SIZE } },
   });
   if (!data) throw new Error('申請列表缺少回應內容');
   return data.items.filter(({ status }) => status === 'PENDING');
+}
+
+/** 本人最近參與的房間，新加入的在前。 */
+export async function getHistory(cursor: string | undefined, signal: AbortSignal) {
+  const { data } = await api.GET('/me/party-history', {
+    signal,
+    params: { query: { limit: PAGE_SIZE, ...(cursor && { cursor }) } },
+  });
+  if (!data) throw new Error('參與紀錄缺少回應內容');
+  return data;
 }
 
 /** 管理者要審核的申請，先送出的在前。一次最多取一頁，處理後重讀會補上後面的。 */

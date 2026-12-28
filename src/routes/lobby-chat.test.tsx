@@ -828,6 +828,40 @@ describe('聊天面板', () => {
     vi.doUnmock('./-community');
   });
 
+  it('手機沒有登入時，開啟聊天後才讀取歷史並訂閱大廳', async () => {
+    setWidth(390);
+    server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
+    const read = serveHistory(said(1, '一'));
+    await openApp('/');
+    await screen.findByRole('heading', { name: '所有房間' });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '登入中' })).toBeNull();
+    });
+    const before = FakeSocket.opened.at(-1);
+    if (before && before.readyState !== FakeSocket.OPEN) {
+      act(() => {
+        before.accept();
+      });
+    }
+    await advance(1000);
+    expect(read).not.toHaveBeenCalled();
+    expect(FakeSocket.opened.flatMap((socket) => socket.rooms('subscribe'))).not.toContain('lobby');
+    fireEvent.click(button('聊天'));
+    await screen.findByRole('log', { name: '大廳聊天訊息' });
+    await waitFor(() => {
+      expect(read).toHaveBeenCalled();
+    });
+    const socket = FakeSocket.last;
+    if (socket.readyState !== FakeSocket.OPEN) {
+      act(() => {
+        socket.accept();
+      });
+    }
+    await waitFor(() => {
+      expect(FakeSocket.opened.flatMap((item) => item.rooms('subscribe'))).toContain('lobby');
+    });
+  });
+
   it('旋轉螢幕而切換成手機或桌機版面時，輸入中的文字與等待中的訊息仍在', async () => {
     await openLobby();
     send('第一則');

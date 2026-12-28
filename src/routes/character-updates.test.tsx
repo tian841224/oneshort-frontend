@@ -195,7 +195,12 @@ it('聊天室裡只有別人 tag 自己的訊息時也更新，名稱和訊息�
 
 it('分頁在背景時不重讀，回到前景才更新', async () => {
   const { update, list } = serveMember();
-  const messages = [said(1, '大家好', { sender: hoshino })];
+  const initial = party(2, {}, [slot(5, { member: seated(hoshino) }), slot(6)]);
+  const { state, read: readParty } = serveParty({
+    ...initial,
+    viewer: { ...initial.viewer, is_visitor: true },
+  });
+  let messages = [said(1, '大家好', { sender: hoshino })];
   const readChat = vi.fn();
   const readMe = vi.fn();
   server.use(
@@ -208,18 +213,31 @@ it('分頁在背景時不重讀，回到前景才更新', async () => {
       return undefined;
     }),
   );
-  await open();
+  await open('/parties/' + initial.id);
+  await screen.findByRole('list', { name: '隊伍成員' });
   await waitFor(() => {
     expect(rows()[1]).toContain('星野凜');
   });
+  expect(seats()[1]).toContain('星野凜');
   setVisibility('hidden');
-  for (const read of [list, readMe, readChat]) read.mockClear();
-  void update(hoshino.id, { name: '星野澪' }, null);
+  const reads = [list, readMe, readChat, readParty];
+  for (const read of reads) read.mockClear();
+  void update(hoshino.id, { name: '星野澪', level: 160 }, null);
+  messages = [said(1, '大家好', { sender: renamed })];
+  state.party = {
+    ...state.party,
+    slots: state.party.slots.map((item) =>
+      item.slot_order === 5 ? { ...item, member: seated(renamed) } : item,
+    ),
+  };
   updated();
-  await advance(3000);
-  for (const read of [list, readMe, readChat]) expect(read).not.toHaveBeenCalled();
+  // 房間剛讀過 5 秒內不會因回到前景而重讀，要靠背景收到的事件標記過期。
+  await advance(1000);
+  for (const read of reads) expect(read).not.toHaveBeenCalled();
   setVisibility('visible');
   await waitFor(() => {
     expect(banner()).toContain('星野澪');
+    expect(rows()[1]).toContain('星野澪');
+    expect(seats()[1]).toContain('星野澪');
   });
 });

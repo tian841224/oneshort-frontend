@@ -49,15 +49,16 @@ export function ChatList({
                 <Icon size={18} aria-hidden="true" className="shrink-0 max-lg:hidden" />
                 <span className="flex min-w-0 flex-1 items-center gap-1.5 max-lg:h-8.5 max-lg:rounded-entry max-lg:px-3 max-lg:group-aria-current:bg-selected">
                   <span className="truncate text-left max-lg:max-w-42 lg:flex-1">{title}</span>
+                  {/* 隊伍名稱可能以數字結尾，沒有分隔會和則數讀成同一個數字。 */}
                   <Count
                     tone="mention"
                     count={mentions}
-                    label={copy.mentions(mentions)}
+                    label={'，' + copy.mentions(mentions)}
                     className="h-5 min-w-5 text-xs"
                   />
                   <Count
                     count={unread}
-                    label={copy.unread(unread)}
+                    label={'，' + copy.unread(unread)}
                     className="h-5 min-w-5 text-xs"
                   />
                 </span>

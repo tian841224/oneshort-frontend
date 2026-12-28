@@ -96,6 +96,13 @@ describe('parseSource', () => {
     expect(() => parseSource(JSON.stringify({ ...source, commit: 'develop' }))).toThrow('commit');
   });
 
+  it.each([
+    ['少一碼', source.sha256.slice(1)],
+    ['含十六進位以外的字元', 'g' + source.sha256.slice(1)],
+  ])('sha256 %s時拒絕', (_, sha256) => {
+    expect(() => parseSource(JSON.stringify({ ...source, sha256 }))).toThrow('64 碼十六進位');
+  });
+
   it('repository 不是本專案的後端 repo 時拒絕', () => {
     expect(() =>
       parseSource(JSON.stringify({ ...source, repository: 'someone/oneshort-backend' })),

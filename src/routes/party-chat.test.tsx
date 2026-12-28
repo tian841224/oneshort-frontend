@@ -383,9 +383,9 @@ describe('未讀數', () => {
     receive(said(4, '我到了', { sender: roles.aoi }), place(raid));
     receive(said(5, '還缺主教'), place(dragon));
     receive(said(6, '大廳的訊息'));
-    await listed('大廳聊天', '炎魔兩場・入口集合2 則未讀', '龍王首推，會帶流程1 則未讀');
+    await listed('大廳聊天', '炎魔兩場・入口集合，2 則未讀', '龍王首推，會帶流程，1 則未讀');
     choose(/炎魔兩場/);
-    await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程1 則未讀');
+    await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程，1 則未讀');
     expect(rows()).toHaveLength(5);
     // 正在看時直接顯示，不計數。
     receive(said(7, '出發'), place(raid));
@@ -395,7 +395,7 @@ describe('未讀數', () => {
     expect(entries()?.[1]).toBe('炎魔兩場・入口集合');
     choose('大廳聊天');
     receive(said(8, '等我'), place(raid));
-    await listed('大廳聊天', '炎魔兩場・入口集合1 則未讀', '龍王首推，會帶流程1 則未讀');
+    await listed('大廳聊天', '炎魔兩場・入口集合，1 則未讀', '龍王首推，會帶流程，1 則未讀');
   });
 
   it('訊息抵達的順序顛倒時，看過的不計入未讀', async () => {
@@ -422,7 +422,7 @@ describe('未讀數', () => {
       for (let id = 1; id <= 100; id++)
         FakeSocket.last.emit('chat.message_created', said(id, '嗨'), place(raid));
     });
-    await listed('大廳聊天', '炎魔兩場・入口集合100 則未讀');
+    await listed('大廳聊天', '炎魔兩場・入口集合，100 則未讀');
     expect(within(button(/炎魔兩場/)).getByText('99+')).toBeTruthy();
   });
 
@@ -443,12 +443,16 @@ describe('未讀數', () => {
     receive(said(6, '還缺主教'), place(dragon));
     receive(said(7, '@星野凜 換你', { ...taggedMe, sender: roles.aoi }), place(dragon));
     await listed(
-      '大廳聊天1 則 tag 你的訊息',
+      '大廳聊天，1 則 tag 你的訊息',
       '炎魔兩場・入口集合',
-      '龍王首推，會帶流程1 則 tag 你的訊息2 則未讀',
+      '龍王首推，會帶流程，1 則 tag 你的訊息，2 則未讀',
     );
     choose(/大廳聊天/);
-    await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程1 則 tag 你的訊息2 則未讀');
+    await listed(
+      '大廳聊天',
+      '炎魔兩場・入口集合',
+      '龍王首推，會帶流程，1 則 tag 你的訊息，2 則未讀',
+    );
     choose(/龍王首推/);
     await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程');
   });
@@ -461,7 +465,7 @@ describe('未讀數', () => {
     state.messages = { [raid.id]: [said(1, '一'), said(2, '二'), said(3, '三')] };
     await reconnect();
     await advance(5000);
-    await listed('大廳聊天', '炎魔兩場・入口集合2 則未讀');
+    await listed('大廳聊天', '炎魔兩場・入口集合，2 則未讀');
   });
 
   it('手機還沒開啟聊天就訂閱並顯示總數，有人 tag 時改為顯示 tag 的則數', async () => {
@@ -493,7 +497,11 @@ describe('未讀數', () => {
       expect(content(tab().getByRole('button', { name: /聊天/ }))).toBe('3 則未讀聊天');
     });
     expect(inPanel()).toBe(true);
-    expect(entries()).toEqual(['大廳', '炎魔兩場・入口集合1 則未讀', '龍王首推，會帶流程2 則未讀']);
+    expect(entries()).toEqual([
+      '大廳',
+      '炎魔兩場・入口集合，1 則未讀',
+      '龍王首推，會帶流程，2 則未讀',
+    ]);
     choose(/龍王首推/);
     await waitFor(() => {
       expect(content(tab().getByRole('button', { name: /聊天/ }))).toBe('1 則未讀聊天');
@@ -809,7 +817,7 @@ describe('失去資格', () => {
     await listed('大廳聊天', '炎魔兩場・入口集合');
     choose(/炎魔兩場/);
     receive(said(1, '@星野凜 要一起嗎', taggedMe));
-    await listed('大廳聊天1 則 tag 你的訊息', '炎魔兩場・入口集合');
+    await listed('大廳聊天，1 則 tag 你的訊息', '炎魔兩場・入口集合');
     const { promise, resolve } = pendingResponse();
     const same: unknown = await (await fetch(base + '/me')).json();
     server.use(http.get(base + '/me', () => promise));
@@ -818,7 +826,7 @@ describe('失去資格', () => {
     });
     await listed('大廳聊天');
     resolve(HttpResponse.json(same as object));
-    await listed('大廳聊天1 則 tag 你的訊息', '炎魔兩場・入口集合');
+    await listed('大廳聊天，1 則 tag 你的訊息', '炎魔兩場・入口集合');
   });
 
   it('換帳號後移除前一個帳號的內容與未讀數，同一間房重新讀取', async () => {

@@ -12,7 +12,7 @@ export { ApiError, isRetryable, NetworkError, type ErrorCode, type ProblemField 
 export { keepsIdempotencyKey, useIdempotencyKey, useIntentKey } from './idempotency';
 export { errorMessage } from './messages';
 export { usePages } from './pages';
-export { createQueryClient } from './query-client';
+export { createQueryClient, restartQueries } from './query-client';
 export { canRead, rememberLimit, retryDeadline, useRetryAt, useRetrySeconds } from './retry';
 export { useSecretMutation } from './secret-mutation';
 export {

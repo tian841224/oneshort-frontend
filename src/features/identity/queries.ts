@@ -16,6 +16,7 @@ import {
   notifySessionChanged,
   onSessionEvent,
   rememberLimit,
+  restartQueries,
   retryDeadline,
   type SessionListener,
   sessionEventSettled,
@@ -529,7 +530,7 @@ function currentCharacter(role: Role): NonNullable<NonNullable<Me>['character']>
 export async function rereadIdentity(client: QueryClient) {
   // 清單要等會員身分確認後才能讀取。兩個一起重讀時，清單會因身分尚未確認而失敗。
   await client.invalidateQueries({ queryKey: identityKeys.me() });
-  await client.invalidateQueries({ queryKey: identityKeys.allCharacters() });
+  await restartQueries(client, { queryKey: identityKeys.allCharacters() });
 }
 
 /** 先寫入後端回傳的角色，畫面不必等重讀。目前角色已換成別的角色時不能覆寫。 */

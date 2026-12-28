@@ -27,12 +27,12 @@ doc_type: module
 | 通知 | `GET /me/notifications` | 只用來找閒置提醒，和[通知中心](messaging.md)的清單分開讀取 |
 | 對其他模組 | 帳號在隊的房間 `useJoinedParties` | 由 `index.ts` 匯出，`src/routes/-community.tsx` 用來顯示各隊伍的聊天 |
 | 對其他模組 | 確認能否進房 `useCheckParty`、前往房間頁 `useEnterParty` | 由 `index.ts` 匯出，`src/routes/-notifications.tsx` 用來從通知進房，大廳也用後者 |
-| 即時事件 | `parties.changed`、`party.updated`、`party.status_changed`、`party.closed`、`party.member_joined`、`party.member_left`、`party.application_created`、`party.application_cancelled`、`party.idle_warning`、`notification.created`、`subscription.revoked` | 訂閱 `parties:public`、`party:{id}` |
+| 即時事件 | `parties.changed`、`party.updated`、`party.status_changed`、`party.closed`、`party.member_joined`、`party.member_left`、`party.application_created`、`party.application_cancelled`、`party.idle_warning`、`notification.created`、`character.updated`、`subscription.revoked` | 訂閱 `parties:public`、`party:{id}`、`account:{id}`（自動） |
 
 ## Flow
 
 - 讀取：元件 > `queries.ts` > `api.ts` > `src/shared/api`
-- 即時：`parties:public` 第一次訂閱成功、`parties.changed` > 節流讓列表失效，最多每 2 秒一次；`party.*`、`parties.changed` > 依 `revision` 判斷是否讓詳情失效；`party.application_created`、`party.application_cancelled` 只讓管理者的待審申請失效，與列表相同，最多每 2 秒一次；`notification.created` 由 `outcome.ts` 解析，屬於這間房時說明原因並重讀
+- 即時：`parties:public` 第一次訂閱成功、`parties.changed` > 節流讓列表失效，最多每 2 秒一次；`party.*`、`parties.changed` > 依 `revision` 判斷是否讓詳情失效；`party.application_created`、`party.application_cancelled` 只讓管理者的待審申請失效，與列表相同，最多每 2 秒一次；`notification.created` 由 `outcome.ts` 解析，屬於這間房時說明原因並重讀；`character.updated` 比照 `parties.changed` 讓列表失效，席位上有這個角色時重讀詳情
 - 進房、入席與申請：大廳與房間頁共用 `hooks/use-party-entry.ts`，負責重讀房間、要求密碼與選角。寫入經 `queries.ts` 的 `usePartyWrites()`，離隊、移除分身、踢出、取消申請與審核也使用它。不論成敗都重讀詳情，並讓列表與申請失效
 - 席位上的操作：離隊、移除分身、踢出與取消申請共用 `components/member-dialog.tsx` 的確認視窗，審核使用 `components/review-dialog.tsx`。操作結果與進房共用房間頁的同一則說明，只顯示最近一次
 - 建房：同樣由 `use-party-entry.ts` 確認身分與目前角色，再開啟 `components/create-room.tsx`。視窗在開啟時才下載，避免增加首頁的 JavaScript。大廳自行載入，不使用 `React.lazy`，下載失敗時才能留在大廳說明原因並再試一次。送出內容由 `draft.ts` 的 `createRequest()` 組成
@@ -45,14 +45,14 @@ doc_type: module
 - 大廳的篩選條件放在 `/` 的搜尋參數，欄位名稱與契約相同，由 `rules.ts` 的 `lobbySearch` 驗證。手機開啟中的預覽以瀏覽紀錄的 `partyPreview` 記錄房間 ID，不放網址。從大廳進入房間時以 `lobby` 記錄篩選條件，「回到大廳」有這個值就用瀏覽器返回。看不到房間而退回大廳時，以 `partyBlocked` 記錄房間 ID 與原因：`closed`、`removed`（本人被踢出或移出）與 `private`（需要密碼，但使用者沒有登入，也不是剛直接開啟網址）由大廳顯示通知，`locked`（還沒驗證）與 `expired`（曾經看得到）由大廳等身分讀完後接著要求輸入密碼。大廳掛載後就取出並從瀏覽紀錄清除，後續由 `useBlockedRoom()` 處理，每次退回只處理一次，並等使用者在大廳的操作結束。從登入頁或 Discord 返回時以 `fromLogin` 記錄，房間頁同樣取出後清除，據此判斷不是剛直接開啟網址。退回大廳後的失敗原因不記在房間上，游標移到房間卡時仍保留。
 - 查詢鍵 `['party', 'list', filters]`、`['party', 'detail', partyId, accountId]`、`['party', 'applications', partyId, accountId]`（本人送出的）、`['party', 'applications', partyId, 'queue', accountId]`（管理者要審核的）、`['party', 'idle-warnings', accountId]`（閒置提醒）、`['party', 'joined', accountId]`（帳號在隊的房間）、`['party', 'mine', params]`。詳情含本人的資格，依帳號分開保存：未登入時 `accountId` 為 `null`；身分未知（`/me` 讀取中或失敗）時為 `'unknown'`，沒有畫面使用後立即丟棄（`gcTime: 0`），身分確認後不沿用。詳情、閒置提醒、在隊的房間與兩種待審申請在送出讀取前與收到回應後，都先等到身分變動的通知都已送達，且 `/me` 沒有進行中的重讀（含暫停或被新的重讀取代），再確認目前身分仍是 `accountId`。帳號不同，或等待後又收到新的換人通知，就丟棄結果，錯誤回應也一樣，因此離開畫面後才完成的重讀也不會存到別人的鍵。已知限制：契約沒有標明回應屬於哪個帳號，分頁沒收到換人通知，而且在 `/me` 讀完後才換人或 `/me` 重讀失敗時，無法辨識換人，後端仍依實際登入的帳號授權。讓詳情失效時省略 `accountId`；`guild` 生成配對後讓 `['party', ...]` 失效。
 - 寫入的限流期限記在 QueryClient，分成一般寫入（`['party', 'write-retry-at']`）與送出密碼（`['party', 'password-retry-at']`），關閉視窗或換頁後仍保留。元件以 `usePartyLimits()` 讀取剩餘秒數，停用範圍見 [party-join](../flows/party-join.md)。
-- 帳號在隊的房間（`joined.ts`）在寫入後重讀，並依核准通知、`revision` 較新的房間變動與 `subscription.revoked` 更新。撤銷 `party:{id}:chat` 時先移除該房並取消進行中的讀取，再重讀，因為進行中的讀取可能帶回移除前的內容。同時撤銷多支隊伍時，畫面還沒更新就會收到下一則，因此以快取的內容計算。後端會一併列出 72 小時內關閉的房間，由 `api.ts` 排除。
+- 帳號在隊的房間（`joined.ts`）在寫入後重讀。離隊成功且確定帳號沒有其他角色在隊時先移除該房，重讀失敗才不會留著已離開的隊伍。讀不到角色清單時無法確定，等重讀的結果。另外依核准通知、`revision` 較新的房間變動與 `subscription.revoked` 更新。撤銷 `party:{id}:chat` 時先移除該房並取消進行中的讀取，再重讀，因為進行中的讀取可能帶回移除前的內容。同時撤銷多支隊伍時，畫面還沒更新就會收到下一則，因此以快取的內容計算。後端會一併列出 72 小時內關閉的房間，由 `api.ts` 排除。
 
 ## Invariants and gotchas
 
 - `parties.changed` 只帶 `party_id` 與 `revision`，列表快取可能同時含多組篩選與游標分頁，因此以節流讓列表失效為主；詳情查詢的 `revision` 已不舊於事件時跳過重讀（[realtime-query-invalidation](../decisions/realtime-query-invalidation.md)）。
 - 個人行事曆的週曆元件放 `src/shared/ui/`，不依賴 party 的資料型別。
 - 契約依通知的 `type` 定義 `data`，`outcome.ts` 合併各類型用得到的欄位，格式不符的欄位當作沒有。
-- 待審申請第一次讀取還沒完成時，TanStack Query 的失效只會沿用那次的結果。`events.ts` 訂閱成功、房間變動或收到個人通知時先取消再重讀，收到申請事件則等讀完後的下一輪再重讀。
+- 第一次讀取還沒完成時，TanStack Query 的失效只會沿用那次的結果。待審申請在訂閱成功、房間變動或收到個人通知時，以及帳號在隊的房間在寫入後，都以 `src/shared/api` 的 `restartQueries()` 先取消再重讀。收到申請事件則等讀完後的下一輪再重讀。
 - 申請人可以一直申請再取消，因此申請事件合併重讀，申請的個人通知也不另外重讀，避免用完管理者的讀取額度。
 - 被移出後看不到房間，和看房中密碼變更、房間關閉的回應相同，而且撤銷訂閱通常比踢出通知早到。隊員不需密碼，也看得到隱藏的房間，因此房間頁以「上次讀到時仍在隊，也不是自己離隊」判斷是被移出。管理者不會被移出，上次讀到時已關閉的房間也不算。已知限制：在其他分頁離隊、登入失效，或分頁在背景期間房間關閉且超過保留期限時，看不到房間也會說明為被移出。
 - 刪除角色不會讓它離隊，因此以包含已刪除角色的 `useOwnCharacters()` 判斷席位是不是本人的，加入時才只取啟用中的角色。清單讀取失敗時只有目前角色，另外以 `useKnowsOwnCharacters()` 確認讀到了才顯示「踢出」。契約沒有標示席位是不是本人的，清單未列出的角色會當成其他人，待後端提供欄位（見 [Roadmap](../roadmap.md)）。

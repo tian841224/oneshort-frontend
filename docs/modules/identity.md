@@ -42,7 +42,7 @@ doc_type: module
 - 跨分頁通知與建角回覆 `IDENTITY_ALREADY_AUTHENTICATED` 共用重讀流程。清空查詢時以帳號 ID、身分類型與角色 ID 比對，區分已確認未登入和原身分未知。升級視窗只保留比對與預填所需的訪客角色資料。接續動作只接收最新查詢結果。
 - 訪客建角、快速登入、會員建角、編輯角色和 Discord 授權各有一個 `['identity', '<用途>-retry-at']` 鍵，保存這個分頁收到 429 後可重新送出的時間，關閉視窗不會清除倒數。角色管理、變更 PIN 與解除綁定共用編輯角色的倒數。舊 PIN 連續輸錯則與快速登入共用倒數。後端仍會依請求來源判斷是否限流。
 - `GET /me` 的 `character` 使用 `IdentityMeCurrentCharacter`，含 `updated_at`、`player_code` 與 `icon_version`。快速登入與 Discord 登入均用 `IdentityCharacterItem`。三者都可能為 `null`，登入後重新讀取 `/me`。登入方式從 `login_methods` 取得。
-- `useCharacters()` 依帳號 ID 查詢角色清單。`useCreateCharacter()` 以每次意圖的冪等鍵建立角色。成功後讓 `/me` 與角色清單失效，依 `character.id` 確認目前角色。清單要等會員身分確認後才能讀取，因此先重讀 `/me` 再讓清單失效。身分事件會清除角色清單。每次成功重讀 `/me` 後，只保留目前會員的角色清單。
+- `useCharacters()` 依帳號 ID 查詢角色清單。`useCreateCharacter()` 以每次意圖的冪等鍵建立角色。成功後讓 `/me` 與角色清單失效，依 `character.id` 確認目前角色。清單要等會員身分確認後才能讀取，因此先重讀 `/me` 再讓清單失效。身分事件會清除角色清單。每次成功重讀 `/me` 後，只保留目前會員的角色清單。`character.updated` 由 `IdentityProvider` 掛載的 `events.ts` 處理，重讀順序相同。其他模組顯示的角色資料由各自的 `events.ts` 重讀。
 
 ## Invariants and gotchas
 

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, type PropsWithChildren } from 'react';
+import { useCharacterEvents } from '../events';
 import { useIdentityFlow, type Entry, type Resume } from '../hooks/use-identity-flow';
 import { useMe } from '../queries';
 import { IdentityDialog } from './identity-dialog';
@@ -7,6 +8,7 @@ const PromptContext = createContext<ReturnType<typeof useIdentityFlow> | null>(n
 
 export function IdentityProvider({ children }: PropsWithChildren) {
   const flow = useIdentityFlow();
+  useCharacterEvents();
   return (
     <PromptContext value={flow}>
       {children}

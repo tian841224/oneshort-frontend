@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { server } from '../mocks/server';
+import { publicRooms, server } from '../mocks/server';
 import { advance, button, dialog, openApp, setWidth } from '../mocks/app';
 import {
   accept,
@@ -129,8 +129,8 @@ function revoke(data: object) {
 }
 
 /** 炎魔兩場的房間頁。seat 是坐在第 5 席的角色。 */
-function servePage(viewer: Partial<Party['viewer']>, seat = slot(5)) {
-  const initial = party(2, { title: raid.title }, [seat, slot(6)]);
+function servePage(viewer: Partial<Party['viewer']>, seat = slot(5), last = slot(6)) {
+  const initial = party(2, { title: raid.title }, [seat, last]);
   return serveParty(
     { ...initial, viewer: { ...initial.viewer, ...viewer } },
     { characters: [roles.hoshino, roles.aoi] },
@@ -231,6 +231,97 @@ describe('聊天室清單', () => {
     expect(FakeSocket.last.rooms('unsubscribe')).toContain(place(raid));
   });
 
+  it.each([
+    ['加入隊伍', '/parties/' + raid.id, '加入隊伍，第 5 席'],
+    ['快速加入', '/', '快速加入'],
+  ])('第一次讀取還沒完成就以「%s」入隊時，不沿用入隊前的名單', async (_, path, name) => {
+    const { state } = servePage({ is_visitor: true });
+    const { promise, resolve } = pendingResponse();
+    const reading = vi.fn();
+    server.use(
+      publicRooms(() => HttpResponse.json({ items: [raid], next_cursor: null })),
+      http.get(base + '/parties', ({ request }) => {
+        if (!new URL(request.url).searchParams.has('mine')) return undefined;
+        reading();
+        const items = state.party.viewer.is_member ? [raid] : [];
+        return reading.mock.calls.length === 1
+          ? promise
+          : HttpResponse.json({ items, next_cursor: null });
+      }),
+      http.post(base + '/parties/quick-join', () => {
+        state.party = party(
+          2,
+          { title: raid.title, viewer: { ...state.party.viewer, is_member: true } },
+          [seat, slot(6)],
+        );
+        return HttpResponse.json({ party_id: raid.id, slot_id: seat.id });
+      }),
+    );
+    await open(path);
+    fireEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByRole('button', { name: '離開隊伍' });
+    resolve(HttpResponse.json({ items: [], next_cursor: null }));
+    await listed('大廳聊天', '炎魔兩場・入口集合');
+  });
+
+  /** 之後重讀在隊的房間都失敗。 */
+  function failMine() {
+    const failed = vi.fn();
+    server.use(
+      http.get(base + '/parties', ({ request }) => {
+        if (!new URL(request.url).searchParams.has('mine')) return undefined;
+        failed();
+        return problem(400, 'REQUEST_VALIDATION_FAILED');
+      }),
+    );
+    return failed;
+  }
+  async function leave(everyone = false) {
+    fireEvent.click(await screen.findByRole('button', { name: '離開隊伍' }));
+    if (everyone) fireEvent.click(dialog('離開隊伍').getByRole('radio', { name: '全部角色' }));
+    fireEvent.click(dialog('離開隊伍').getByRole('button', { name: '離開隊伍' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '離開隊伍' })).toBeNull();
+    });
+  }
+
+  it('離隊後重讀失敗時仍移除該隊，還有其他角色在隊時保留', async () => {
+    serveParties([raid, dragon]);
+    servePage({ is_member: true }, seat, slot(6, { member: seated(roles.aoi) }));
+    await open('/parties/' + raid.id);
+    await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程');
+    const failed = failMine();
+    await leave();
+    expect(failed).toHaveBeenCalled();
+    expect(entries()).toEqual(['大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程']);
+    await leave();
+    await listed('大廳聊天', '龍王首推，會帶流程');
+    expect(title()).toBe('大廳聊天');
+  });
+
+  it('所有角色一次離隊後，重讀失敗時仍移除該隊', async () => {
+    serveParties([raid, dragon]);
+    servePage({ is_member: true }, seat, slot(6, { member: seated(roles.aoi) }));
+    await open('/parties/' + raid.id);
+    await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程');
+    const failed = failMine();
+    await leave(true);
+    await listed('大廳聊天', '龍王首推，會帶流程');
+    expect(failed).toHaveBeenCalled();
+  });
+
+  it('讀不到自己的角色清單時，不知道是否還有角色在隊，離隊後保留該隊', async () => {
+    server.use(http.get(base + '/me/characters', () => problem(400, 'REQUEST_VALIDATION_FAILED')));
+    serveParties([raid]);
+    servePage({ is_member: true }, seat, slot(6, { member: seated(roles.aoi) }));
+    await open('/parties/' + raid.id);
+    await listed('大廳聊天', '炎魔兩場・入口集合');
+    const failed = failMine();
+    await leave();
+    expect(failed).toHaveBeenCalled();
+    expect(entries()).toEqual(['大廳聊天', '炎魔兩場・入口集合']);
+  });
+
   it('申請被核准後，不論在哪一頁都出現該隊', async () => {
     const { state } = serveParties([]);
     await open();
@@ -305,6 +396,21 @@ describe('未讀數', () => {
     choose('大廳聊天');
     receive(said(8, '等我'), place(raid));
     await listed('大廳聊天', '炎魔兩場・入口集合1 則未讀', '龍王首推，會帶流程1 則未讀');
+  });
+
+  it('訊息抵達的順序顛倒時，看過的不計入未讀', async () => {
+    serveParties([raid]);
+    await open();
+    await listed('大廳聊天', '炎魔兩場・入口集合');
+    choose(/炎魔兩場/);
+    receive(said(3, '後說的'), place(raid));
+    receive(said(2, '先說的'), place(raid));
+    await waitFor(() => {
+      expect(rows()).toHaveLength(3);
+    });
+    choose('大廳聊天');
+    await screen.findByRole('log', { name: '大廳聊天訊息' });
+    expect(entries()).toEqual(['大廳聊天', '炎魔兩場・入口集合']);
   });
 
   it('超過 99 則時顯示 99+', async () => {

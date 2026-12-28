@@ -75,6 +75,7 @@ export function receiveMessage(messages: ChatMessage[], message: ChatMessage) {
 /**
  * 以重讀的紀錄取代開始讀取前的內容，並保留讀取期間抵達的訊息。
  * 紀錄只有最近的部分，更早的訊息仍相連時一併保留，正在看的內容才不會消失。
+ * 保留的訊息改用紀錄中同一個角色的資料，改名後才不會新舊名稱並存。
  */
 export function mergeHistory(
   history: ChatMessage[],
@@ -83,9 +84,22 @@ export function mergeHistory(
 ) {
   const known = new Set(before.map(({ message_id }) => message_id));
   const overlap = before.findIndex(({ message_id }) => message_id === history[0]?.message_id);
+  const latest = new Map<string, Partial<ChatMessage['sender']>>();
+  for (const { sender, mention } of history) {
+    if (mention) latest.set(mention.id, { ...latest.get(mention.id), ...mention });
+    latest.set(sender.id, sender);
+  }
+  const older = before.slice(0, Math.max(overlap, 0)).map((message) => ({
+    ...message,
+    sender: { ...message.sender, ...latest.get(message.sender.id) },
+    mention: message.mention && {
+      ...message.mention,
+      name: latest.get(message.mention.id)?.name ?? message.mention.name,
+    },
+  }));
   return current
     .filter(({ message_id }) => !known.has(message_id))
-    .reduce(addMessage, [...before.slice(0, Math.max(overlap, 0)), ...history])
+    .reduce(addMessage, [...older, ...history])
     .slice(-MAX_MESSAGES);
 }
 

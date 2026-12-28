@@ -21,7 +21,7 @@ doc_type: module
 | 聊天歷史 | `GET /lobby/messages`、`GET /parties/{partyId}/messages`、`GET /guilds/{guildId}/messages` | 發送只走 WebSocket `chat.send` |
 | 私訊 | `GET`／`POST /me/direct-rooms`、`DELETE /me/direct-rooms/{roomId}`、`GET /me/direct-rooms/{roomId}/messages`、`PATCH /me/direct-rooms/{roomId}/read` | 契約標 `x-oneshort-mounted: false` |
 | 通知 | `GET`／`PATCH`／`DELETE /me/notifications`、`GET /me/notifications/unread-count`、`PATCH /me/notifications/{notificationId}` | 不使用單筆的 `DELETE` 與 `/me/notification-preferences`。閒置提醒由 [party](party.md) 自行讀取列表 |
-| 即時事件 | `chat.message_created`、`direct.room_changed`、`notification.created`、`subscription.revoked` | 訂閱 `lobby`、`party:{id}:chat`、`guild:{id}`、`direct:{roomId}`、`account:{id}`（自動） |
+| 即時事件 | `chat.message_created`、`direct.room_changed`、`notification.created`、`character.updated`、`subscription.revoked` | 訂閱 `lobby`、`party:{id}:chat`、`guild:{id}`、`direct:{roomId}`、`account:{id}`（自動） |
 | 對其他模組 | 聊天元件 `ChatPanel` | 由 `index.ts` 匯出，`src/routes/-community.tsx` 使用，包含大廳聊天、各隊伍聊天、切換清單、未讀數與被 tag 的則數。在隊的房間由 `party` 的 `useJoinedParties` 提供，兩個模組不互相引用。私訊入口於 F5.2 加入 |
 | 對其他模組 | 通知中心 `NotificationCenter` | 由 `index.ts` 匯出，`src/routes/-notifications.tsx` 使用。能否進房與前往房間由 `party` 的 `useCheckParty`、`useEnterParty` 提供 |
 
@@ -29,10 +29,11 @@ doc_type: module
 
 - 送出：`composer.tsx` > `conversation.tsx` 檢查身分與內容 > `hooks/use-outbox.ts` > `src/shared/realtime` 的 `sendChat` > `ack`／`error`
 - 接收：`chat.message_created` > `events.ts` > 去重後寫入聊天查詢快取
+- 角色更新：`character.updated` > `events.ts` > 紀錄中有這個角色說過或被 tag 的訊息時重讀
 - 載入：`src/routes/__root.tsx` > `-community-panel.tsx` > 動態載入 `-community.tsx` > `ChatPanel` > 每個聊天室一個 `Conversation`
 - tag：`message-list.tsx` 點選訊息 > `rules.ts` 的 `tagSender` 把「@名稱」與發言者放進草稿 > `editDraft` 在文字不再包含「@名稱」時取消 > 送出時帶 `mention_character_id`
 - 通知：`src/routes/__root.tsx` > `-notifications.tsx` > `NotificationCenter`（鈴鐺、未讀數與外框）> 打開時動態載入 `notification-panel.tsx` > `notification-content.ts` 把各類通知轉成圖示、說明與房間
-- 未讀與被 tag：`hooks/use-unread.ts` 比對每個聊天室的快取與看過的最後一則 > `chat-list.tsx` 顯示。手機分頁上的總數以 portal 放進 `AppShell` 提供的位置
+- 未讀與被 tag：`hooks/use-unread.ts` 比對每個聊天室的快取與看過的最大 `message_id`（訊息依抵達順序排列，最後一則不一定最新）> `chat-list.tsx` 顯示。手機分頁上的總數以 portal 放進 `AppShell` 提供的位置
 
 ## Shared state
 

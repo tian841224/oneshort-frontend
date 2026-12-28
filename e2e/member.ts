@@ -4,6 +4,7 @@ import type { components } from '../src/contract/openapi.gen';
 
 type Me = components['schemas']['IdentityMeResponse'];
 type CreateCharacter = components['schemas']['IdentityCreateCharacterRequest'];
+type UpdateCharacter = components['schemas']['IdentityUpdateCharacterRequest'];
 type UpdateSession = components['schemas']['IdentityUpdateSessionRequest'];
 
 const { frontend, backend } = localConnection(process.env);
@@ -22,6 +23,16 @@ export async function signIn({ request }: { request: APIRequestContext }) {
 export async function currentCode(request: APIRequestContext) {
   const { character } = (await (await request.get(api + '/me')).json()) as Me;
   return character?.player_code ?? '';
+}
+
+/** 修改目前角色的名稱，和在其他裝置修改相同。 */
+export async function rename(request: APIRequestContext, name: string) {
+  const { character } = (await (await request.get(api + '/me')).json()) as Me;
+  const renamed = await request.patch(api + '/me/characters/' + (character?.id ?? ''), {
+    headers: { origin: frontend, 'idempotency-key': crypto.randomUUID() },
+    data: { name } satisfies UpdateCharacter,
+  });
+  expect(renamed.ok(), await renamed.text()).toBe(true);
 }
 
 /** 新增角色並切換過去。頁面不知道，和在其他分頁切換相同。 */

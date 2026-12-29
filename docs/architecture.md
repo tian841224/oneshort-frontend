@@ -98,8 +98,9 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 | `/me/parties` | 我的隊伍，`?view=history` 為參與紀錄 | session | 同上 |
 | `/online` | 線上成員搜尋與發起私訊入口（桌機點私訊直接切右欄，手機切至私訊檢視） | public／session | `broadcast` |
 | `/messages` | 私訊清單與對話檢視（供手機版與深連結使用；桌機主操作於右欄直接切換） | session | `direct:{roomId}` |
-| `/guilds` | 探索公會與我的公會（建立公會採原畫面彈窗） | public／member | — |
-| `/guilds/$guildId` | 公會首頁、原地展開公告、成員（含加入時間）、入會審核、公會隊伍、公會行事曆、BOSS 配對（偏好採原畫面彈窗）；右欄切公會聊天 | public／member | `guild:{id}`、`guild:{id}:officers` |
+| `/guilds` | 探索公會、已加入的公會、建立公會視窗 | public（已加入清單與建立限會員） | `account:{id}`（自動接收入會審核結果） |
+| `/guilds/$guildId` | 公會首頁、主要成員、入會、成員名單入口、設定與解散。後續規劃原地展開公告、公會隊伍、公會行事曆、BOSS 配對（偏好採原畫面彈窗）與右欄公會聊天 | public（入會限會員，名單入口限該公會成員，設定與解散限會長） | `account:{id}`（自動接收入會審核結果）、`guild:{id}`（該公會成員） |
+| `/guilds/$guildId/members` | 成員名單與加入時間、離會。會長與幹部可審核入會、依職務移除成員，會長可調整職務與轉讓會長 | member（限該公會成員） | `guild:{id}`，會長與幹部另訂閱 `guild:{id}:officers` |
 | `/announcements`、`/bug-reports` | 系統公告、問題回報 | public | `broadcast` |
 | `/auth/login`、`/auth/discord/callback` | Discord 登入失敗的返回頁與回呼，站內帳號登入、註冊在原頁開啟視窗 | public | — |
 | `/admin/*` | 公告、跑馬燈、封禁、全站隊伍與公會、回報、統計 | admin | — |

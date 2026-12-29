@@ -1,6 +1,7 @@
-import { createFileRoute, notFound } from '@tanstack/react-router';
+import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import * as v from 'valibot';
-import { GuildHome } from '../../features/guild';
+import { guildCopy, GuildHome } from '../../features/guild';
+import { buttonVariants } from '../../shared/ui/button';
 
 export const Route = createFileRoute('/guilds/$guildId')({
   beforeLoad: ({ params }) => {
@@ -19,6 +20,15 @@ function Home() {
       <GuildHome
         key={guildId}
         guildId={guildId}
+        membersLink={
+          <Link
+            className={buttonVariants({ variant: 'secondary' })}
+            to="/guilds/$guildId/members"
+            params={{ guildId }}
+          >
+            {guildCopy.roster}
+          </Link>
+        }
         onGone={() => void navigate({ to: '/guilds', state: { guildGone: true }, replace: true })}
       />
     </>

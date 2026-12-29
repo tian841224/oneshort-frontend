@@ -1,5 +1,5 @@
 import { Crown, Settings, Users } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/api';
 import { guildText } from '../../../shared/text';
 import { Button } from '../../../shared/ui/button';
@@ -8,13 +8,22 @@ import { Initial } from '../../../shared/ui/initial';
 import { useMe } from '../../identity';
 import type { GuildDetail } from '../api';
 import { guildCopy as copy, joinLabel, roleLabel } from '../copy';
-import { GuildEvents } from '../events';
+import { GuildEvents, useJoinResult } from '../events';
 import { guildIcon } from '../icons';
-import { useGuild } from '../queries';
+import { useGuild, useGuildFormOwner } from '../queries';
 import { headingStyle, sectionStyle, Unread } from './guild-card';
 import { GuildForm } from './guild-form';
+import { GuildJoin } from './guild-join';
 
-export function GuildHome({ guildId, onGone }: { guildId: string; onGone: () => void }) {
+export function GuildHome({
+  guildId,
+  onGone,
+  membersLink,
+}: {
+  guildId: string;
+  onGone: () => void;
+  membersLink: ReactNode;
+}) {
   const me = useMe();
   const online = useOnline();
   const account = !me.isSuccess
@@ -23,7 +32,10 @@ export function GuildHome({ guildId, onGone }: { guildId: string; onGone: () => 
       ? me.data.account.id
       : null;
   const query = useGuild(guildId, account);
+  useJoinResult(account);
   const guild = query.isFetchedAfterMount && query.isSuccess ? query.data : undefined;
+  const owner = useGuildFormOwner(guild, account);
+  const joining = guild && account !== undefined ? { guild, account } : owner;
   const [editing, setEditing] = useState<{ account: string; guild: GuildDetail }>();
   if (editing && me.isSuccess && editing.account !== account) setEditing(undefined);
   const gone = query.error instanceof ApiError && query.error.code === 'GUILD_NOT_FOUND';
@@ -44,9 +56,21 @@ export function GuildHome({ guildId, onGone }: { guildId: string; onGone: () => 
   const disabled = !online || !canManage || query.fetchStatus !== 'idle';
   return (
     <div>
-      {account && guild?.my_role && <GuildEvents guildId={guildId} onDisbanded={leave} />}
+      {account && guild?.my_role && (
+        <GuildEvents guildId={guildId} accountId={account} onDisbanded={leave} />
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2 lg:mb-6">
         <h2 className={headingStyle + ' mr-auto'}>{copy.home}</h2>
+        {joining && !joining.guild.my_role && (
+          <GuildJoin
+            guild={joining.guild}
+            accountId={joining.account}
+            suspended={!!unread}
+            disabled={
+              !!unread || !online || me.fetchStatus !== 'idle' || query.fetchStatus !== 'idle'
+            }
+          />
+        )}
         {canManage && (
           <Button
             className="px-3"
@@ -63,7 +87,13 @@ export function GuildHome({ guildId, onGone }: { guildId: string; onGone: () => 
         )}
       </div>
       {unread && !editing && <Unread query={unread} />}
-      {guild && <Profile guild={guild} account={account} />}
+      {guild && (
+        <Profile
+          guild={guild}
+          account={account}
+          membersLink={account && guild.my_role ? membersLink : null}
+        />
+      )}
       {editing && (
         <GuildForm
           guild={guild ?? editing.guild}
@@ -80,7 +110,15 @@ export function GuildHome({ guildId, onGone }: { guildId: string; onGone: () => 
   );
 }
 
-function Profile({ guild, account }: { guild: GuildDetail; account: string | null | undefined }) {
+function Profile({
+  guild,
+  account,
+  membersLink,
+}: {
+  guild: GuildDetail;
+  account: string | null | undefined;
+  membersLink: ReactNode;
+}) {
   const description = guildText(guild.description_html);
   const officers = guild.officers
     .filter((member) => member.role === 'LEADER' || member.role === 'OFFICER')
@@ -116,7 +154,10 @@ function Profile({ guild, account }: { guild: GuildDetail; account: string | nul
         </p>
       </section>
       <section className="mt-6 lg:mt-8">
-        <h3 className={sectionStyle}>{copy.officers}</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className={sectionStyle}>{copy.officers}</h3>
+          {membersLink}
+        </div>
         <ul className="mt-3 grid gap-2.5 lg:gap-3" aria-label={copy.officers}>
           {officers.map(({ account_id, display_name, player_code, role }) => {
             const self = account === account_id;

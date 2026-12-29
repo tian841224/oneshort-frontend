@@ -1,5 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { isDescription, isGuildName, isGuildPassword } from './rules';
+import {
+  canKick,
+  canManageRole,
+  canReview,
+  isDescription,
+  isGuildName,
+  isGuildPassword,
+  isReviewReason,
+  orderedMembers,
+} from './rules';
+import { ERROR_MESSAGES } from '../../shared/i18n/error-messages';
+
+it('名單讀完後不保留已離開的幹部，降職者回到一般成員原本的位置', () => {
+  const officer = {
+    role: 'OFFICER',
+    joined_at: '2026-12-29T12:00:00Z',
+    account_id: 'a',
+    display_name: '小雨',
+    player_code: null,
+  } as const;
+  const left = { ...officer, account_id: 'b' };
+  const first = { ...officer, account_id: 'c', role: 'MEMBER' } as const;
+  const demoted = { ...officer, role: 'MEMBER' } as const;
+  expect(orderedMembers([left, officer], [first, demoted], false)).toEqual([first, demoted]);
+});
+
+it('婉拒理由選填，依原文計算字數且不能含零字元', () => {
+  expect(isReviewReason('')).toBe(true);
+  expect(isReviewReason('🌱'.repeat(500))).toBe(true);
+  expect(isReviewReason('🌱'.repeat(500) + ' ')).toBe(false);
+  expect(isReviewReason('\0')).toBe(false);
+});
+
+it('各職務只能對權限範圍內的其他成員操作', () => {
+  for (const role of [null, 'MEMBER', 'OFFICER', 'LEADER'] as const) {
+    expect(canReview(role)).toBe(role === 'OFFICER' || role === 'LEADER');
+    for (const target of [null, 'MEMBER', 'OFFICER', 'LEADER'] as const) {
+      for (const self of [true, false]) {
+        const manage = !self && role === 'LEADER' && (target === 'OFFICER' || target === 'MEMBER');
+        expect(canManageRole(role, target, self)).toBe(manage);
+        expect(canKick(role, target, self)).toBe(
+          manage || (!self && role === 'OFFICER' && target === 'MEMBER'),
+        );
+      }
+    }
+  }
+});
+
+it('申請與入會錯誤說明可採取的下一步', () => {
+  expect(ERROR_MESSAGES.GUILD_PASSWORD_INCORRECT).toBe('公會密碼錯誤，請重新輸入。');
+  expect(ERROR_MESSAGES.GUILD_JOIN_REQUEST_NOT_FOUND).toBe('這筆申請已處理或不存在。');
+});
 
 describe('公會名稱', () => {
   it('必填，前後空白列入字數，以 Unicode 碼位計算', () => {

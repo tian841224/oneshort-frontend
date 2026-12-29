@@ -132,13 +132,16 @@ describe('公會列表', () => {
     await screen.findByRole('button', { name: /秒後可重試/ });
     expect(limited).toHaveBeenCalledOnce();
   });
-  it.each(['已加入', '詳情'])(
+  it.each(['已加入', '詳情', '詳情 503'])(
     '%s 讀取限流後切換頁面再回來，仍有倒數且不再請求',
     async (section) => {
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
       serveMember();
       const limited = vi.fn(() => {
-        const response = problem(429, 'REQUEST_RATE_LIMITED');
+        const response =
+          section === '詳情 503'
+            ? problem(503, 'SYSTEM_INTERNAL_ERROR')
+            : problem(429, 'REQUEST_RATE_LIMITED');
         response.headers.set('Retry-After', '60');
         return response;
       });

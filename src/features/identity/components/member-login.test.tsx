@@ -16,6 +16,8 @@ async function press(name: string) {
     expect(button(name).disabled).toBe(false);
   });
   fireEvent.click(button(name));
+  if (name === '設定登入帳號' || name === '變更 PIN')
+    await screen.findByLabelText(name === '變更 PIN' ? '目前的 PIN' : 'PIN');
 }
 
 async function open(options?: Parameters<typeof serveMember>[0]) {
@@ -36,6 +38,25 @@ const discordOnly = {
   account: { account_name: null },
   login_methods: { discord: true, pin: false },
 };
+
+it('只有打開 PIN 視窗才下載表單，下載失敗時可重試，不會送出 PIN', async () => {
+  const { client, pin } = await open();
+  client.setQueryDefaults(['pin-dialog'], { retry: false });
+  expect(client.getQueryState(['pin-dialog'])).toBeUndefined();
+  vi.doMock('./pin-dialog', () => {
+    throw new Error('下載失敗');
+  });
+  try {
+    fireEvent.click(button('變更 PIN'));
+    await screen.findByText('無法載入 PIN 表單，請重試。');
+    expect(screen.queryByLabelText('目前的 PIN')).toBeNull();
+  } finally {
+    vi.doUnmock('./pin-dialog');
+  }
+  await press('重試');
+  await screen.findByLabelText('目前的 PIN');
+  expect(pin).not.toHaveBeenCalled();
+});
 
 async function changePin(current = '0123', next = '567890') {
   await press('變更 PIN');

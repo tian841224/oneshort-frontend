@@ -247,22 +247,29 @@ async function verifySession(
   client: QueryClient,
   account: string | undefined,
   kind: 'MEMBER' | 'GUEST' = 'MEMBER',
+  waitForReads = false,
 ) {
+  function same(data: Me | undefined) {
+    return account === undefined
+      ? data === null
+      : data?.account.id === account && data.account.kind === kind;
+  }
   function matches() {
     const { data, ready } = getMeState(client);
-    return (
-      ready &&
-      (account === undefined
-        ? data === null
-        : data?.account.id === account && data.account.kind === kind)
-    );
+    return ready && same(data);
   }
   // 只用共用查詢更新目前身分。持有跨分頁鎖時不能等候在背景暫停的自動重試。
   if (matches()) {
     const actual = await client
       .query({ ...meOptions, staleTime: 0, networkMode: 'always', retry: false })
       .catch(() => undefined);
-    if (actual !== undefined && matches()) return;
+    if (waitForReads && same(actual)) {
+      // 多份清單同時完成時，下一次核對可能先於本次回應的處理開始。寫入持鎖期間不等候。
+      do {
+        await pendingIdentityRead(client);
+      } while (client.getQueryState(identityKeys.me())?.fetchStatus === 'fetching');
+    }
+    if (same(actual) && matches()) return;
   }
   throw new ApiError({ status: 0, detail: '無法確認目前的帳號，請重新整理後再試。' });
 }
@@ -278,17 +285,34 @@ export function useMemberWrite() {
   };
 }
 
+// 僅合併在核對請求發出前就已讀完的資料。之後到達的回應仍需重新核對 Cookie。
+const queuedReads = new WeakMap<QueryClient, { account: string; result: Promise<void> }>();
+
+async function confirmRead(client: QueryClient, account: string, refreshMember: boolean) {
+  do {
+    await pendingIdentityRead(client);
+  } while (client.getQueryState(identityKeys.me())?.fetchStatus === 'fetching');
+  if (refreshMember) {
+    if (queuedReads.get(client)?.account === account) queuedReads.delete(client);
+    return verifySession(client, account, 'MEMBER', true);
+  }
+  const { data, ready } = getMeState(client);
+  if (!ready || data?.account.id !== account) throw new Error('無法確認目前的帳號');
+}
+
 /**
  * 確認 Cookie 目前屬於 account，不是或無法確認時拋出錯誤。
  * 重讀失敗後 useMe() 仍留著先前的身分，但狀態是失敗，不能當成依據。
  */
 export function useConfirmAccount() {
   const client = useQueryClient();
-  return async (account: string, refreshMember = false) => {
-    await pendingIdentityRead(client);
-    if (refreshMember) return verifySession(client, account);
-    const { data, ready } = getMeState(client);
-    if (!ready || data?.account.id !== account) throw new Error('無法確認目前的帳號');
+  return (account: string, refreshMember = false) => {
+    if (!refreshMember) return confirmRead(client, account, false);
+    const queued = queuedReads.get(client);
+    if (queued?.account === account) return queued.result;
+    const result = confirmRead(client, account, true);
+    queuedReads.set(client, { account, result });
+    return result;
   };
 }
 

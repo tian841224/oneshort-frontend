@@ -24,6 +24,11 @@ describe('createQueryClient', () => {
     expect(retry(0, new NetworkError(new TypeError('Failed to fetch')))).toBe(true);
   });
 
+  it('503 指定等待秒數時不啟動自動重試', () => {
+    const retry = retryOf(createQueryClient());
+    expect(retry(0, new ApiError({ status: 503, retryAfterSeconds: 30 }))).toBe(false);
+  });
+
   it('讀取遇到 4xx 不重試', () => {
     const retry = retryOf(createQueryClient());
 

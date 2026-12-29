@@ -48,7 +48,7 @@ export function useQuickForm(flow: ReturnType<typeof useIdentityFlow>) {
   const registering = intent === 'register';
   const upgrading = registering && Boolean(flow.guest);
   const role = useMemberFields(editingRole, flow.guest?.character);
-  const auth = useQuickAuth();
+  const auth = useQuickAuth(flow.guest?.account.id);
   const seconds = useRetrySeconds(
     registering && !editingRole ? Math.max(auth.retryAt, auth.statusRetryAt) : auth.retryAt,
   );

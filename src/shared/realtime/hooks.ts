@@ -52,6 +52,9 @@ export function sendChat(
   });
 }
 
+/** 身分查詢已確認換人，但未收到原本會觸發重連的分頁通知。 */
+export const reconnectRealtime = realtime.reconnect;
+
 /** 在根版面掛載一次，維持整個分頁的即時連線。 */
 export function useRealtimeConnection() {
   const client = useQueryClient();

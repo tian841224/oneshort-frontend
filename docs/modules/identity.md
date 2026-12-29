@@ -28,6 +28,11 @@ doc_type: module
 ## Flow
 
 - 身分查詢由 `useMe()` 經 `api.ts` 呼叫 `src/shared/api`。`GET /me` 關閉 session 事件，只有 401 `ACCESS_SESSION_REQUIRED` 轉為 `null`，其餘錯誤保留錯誤碼。
+- Discord 返回頁專用的登入、升級和綁定請求放在 `callback/queries.ts` 與 `callback/api.ts`，隨返回頁載入，和會員選單共用身分快取與限流倒數。
+- 公會讀取會籍時，`useConfirmAccount()` 回傳的函式可指定第二個參數為 `true`，透過同一筆身分查詢向後端確認會員。公會寫入由 `useMemberWrite()` 核對原會員後才執行。若漏收分頁通知，重讀時發現帳號或身分類別改變，立即以目前身分重建即時連線，不重複觸發登入流程。
+- 初次讀取身分或收到登出通知後，若身分尚未確認就遇到讀取失敗，無論自動或手動重試，成功後都重建一次即時連線。這段期間其他分頁可能已登入，沿用匿名連線會收不到公會職務異動。已確認的同一會員例行重讀時不重連。
+- 同源分頁用 Web Locks 協調變更登入狀態的請求（建立訪客、快速登入、Discord 回呼與升級、登出及變更 PIN）與公會表單送出。送出與核對寫入結果時，從讀取身分到寫入完成共用同一把鎖，避免身分回應在途中時 Cookie 被另一個分頁換掉。直接操作 Cookie 或未使用這把鎖的其他用戶端不在協調範圍內，授權仍由後端判斷。
+- 若另一分頁已在操作，這次請求不排隊，待使用者重試。會員寫入在取得鎖前先等既有的身分查詢結束，持鎖時只做不會自動重試的核對。快速登入須比對原本的訪客或未登入狀態，設定 PIN 與公會表單須比對原會員。換人或無法核對就不送出。
 - `useIdentityFlow()` 管理一次身分請求的來源與接續動作。`useGuestForm()` 在建角時讀取職業清單，以 React Hook Form 管理輸入，再透過 `useCreateGuest()` 送出。建立回應只供比對，完整身分以重讀的 `/me` 為準。
 - `useQuickForm()` 僅在註冊時透過 `useQuickAuth()` 查詢登入帳號狀態。登入與註冊均以 `account_name`、`pin` 和必填的 `intent`（`login` 或 `register`）送出。訪客升級確認與會員建角共用 `useMemberFields()`，與訪客建角共用 `useProfileFields()`。顯示角色資料才讀取職業清單。
 - `useDiscordRedirect()` 取得授權網址並檢查網域，把返回位置和用途（登入或綁定）存入 `sessionStorage` 後整頁前往。`DiscordCallback` 在請求前清除網址參數。登入時依回應返回原頁、開啟升級確認或前往 `/auth/login`。綁定時返回原頁，成功則展開會員選單，失敗則由 `IdentityDialog` 說明原因。

@@ -26,12 +26,14 @@ doc_type: module
 ## Flow
 
 - 讀取：元件 > `queries.ts` > `api.ts` > `src/shared/api`
-- 建立與設定：共用同一張表單。選擇圖示時把同源的圖檔讀成 Base64，再放進 `POST /guilds` 或 `PATCH /guilds/{guildId}`
+- 建立與設定：共用同一張表單。送出前由公會查詢層透過 `shared/api` 讀取選定的同源圖檔，轉為 Base64 後放進 `POST /guilds` 或 `PATCH /guilds/{guildId}`
+- 會籍與職務：進入頁面或身分恢復後，等待本次查詢完成才顯示。讀取會籍後及寫入前使用身分模組的共用查詢核對會員，沿用其失敗狀態與限流倒數。
+- 離開頁面時清除會籍和職務資料。讀取遇到 429 時另按帳號和資源保留倒數，切換頁面或重讀身分不會提前解除限流。
 - 權限收回：`guild.member_role_changed`／`guild.member_left`／`guild.disbanded`／`subscription.revoked` > 公會與成員查詢失效 > 幹部畫面依新資料收起
 
 ## Shared state
 
-- 查詢鍵 `['guild', 'list', params]`、`['guild', 'detail', guildId]`、`['guild', 'members', guildId]`、`['guild', 'match', guildId, ...]`。
+- 查詢鍵 `['guild', 'list', params]`、`['guild', 'mine', accountId]`、`['guild', 'detail', guildId, accountId]`、`['guild', 'members', guildId]`、`['guild', 'match', guildId, ...]`。
 - 生成配對後讓 `party` 匯出的查詢鍵失效（公會隊伍、個人行事曆）。
 - 內建公會圖示放在 `src/features/guild/icons/`：`guild-default.png` 是預設盾徽，`guild-01.png` 到 `guild-32.png` 是可挑選的圖示，都是 160 × 160 的 PNG。
 
@@ -59,4 +61,4 @@ doc_type: module
 
 ## Unverified
 
-- 尚無程式，只有內建圖示的圖檔；F4 依實作核對查詢鍵。
+- 主要成員沒有角色 ID 或頭像版本，目前以名稱首字顯示。成員名單與配對查詢鍵待對應功能開發時核對。

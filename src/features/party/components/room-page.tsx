@@ -9,10 +9,10 @@ import { useOnline } from '../../../shared/ui/connectivity';
 import { useJobClasses } from '../../catalog';
 import { useKnowsOwnCharacters, useMe, useOwnCharacters } from '../../identity';
 import { entryCopy, lobbyCopy, roomCopy } from '../copy';
-import { closeReasonCopy, editCopy, pageCopy as copy, statusCopy } from '../page-copy';
+import { closeReasonCopy, editCopy, explain, pageCopy as copy, statusCopy } from '../page-copy';
 import { usePartyEvents } from '../events';
 import { type PartyEntry, usePartyEntry } from '../hooks/use-party-entry';
-import { explain, type PartyNotification } from '../outcome';
+import type { PartyNotification } from '../outcome';
 import {
   useApplicationQueue,
   useCloseParty,

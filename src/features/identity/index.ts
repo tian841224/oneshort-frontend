@@ -2,6 +2,7 @@ export { DiscordCallback } from './components/discord-callback';
 export { IdentityEntry } from './components/identity-entry';
 export {
   IdentityProvider,
+  useIdentityPrompt,
   useIdentitySettled,
   useRequestIdentity,
 } from './components/identity-provider';
@@ -15,6 +16,7 @@ export {
   useIsSwitchingCharacter,
   useKnowsOwnCharacters,
   useMe,
+  useMemberWrite,
   useOwnCharacters,
   useReadMeState,
 } from './queries';

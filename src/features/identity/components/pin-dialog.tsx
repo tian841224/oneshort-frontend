@@ -3,6 +3,7 @@ import { identityCopy, pinCopy as copy } from '../copy';
 import { usePinForm } from '../hooks/use-pin-form';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import { AccountField, PinField } from './profile-fields';
+import { useIdentityPrompt } from './identity-provider';
 
 /** 第一次設定登入帳號和 PIN，或變更既有的 PIN。 */
 export function PinDialog({
@@ -11,7 +12,11 @@ export function PinDialog({
 }: Parameters<typeof usePinForm>[0] & { onCancel: () => void }) {
   const id = useId();
   const { changing } = options;
-  const { fields, errors, pending, ready, failure, seconds, submit } = usePinForm(options);
+  const { pinNotSent } = useIdentityPrompt();
+  const { fields, errors, pending, ready, failure, seconds, submit } = usePinForm(
+    options,
+    pinNotSent,
+  );
   return (
     <FormDialog
       title={changing ? copy.change : copy.account}

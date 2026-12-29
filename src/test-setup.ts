@@ -2,6 +2,16 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { FakeSocket } from './mocks/fake-socket';
 
+// jsdom 沒有 Web Locks。跨分頁的互斥由端對端測試驗證。
+if (typeof navigator !== 'undefined' && !('locks' in navigator)) {
+  Object.assign(navigator, {
+    locks: {
+      request: (_name: string, _options: LockOptions, run: (lock: object) => Promise<unknown>) =>
+        run({}),
+    },
+  });
+}
+
 // jsdom 缺少原生對話框方法。焦點限制、鍵盤與背景互動由瀏覽器測試驗證。
 if (typeof HTMLDialogElement !== 'undefined' && !('showModal' in HTMLDialogElement.prototype)) {
   Object.assign(HTMLDialogElement.prototype, {

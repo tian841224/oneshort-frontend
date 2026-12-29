@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { roles } from '../identity/fixtures';
 import { seated, slot } from './fixtures';
+import { explain } from './page-copy';
 import {
   fitsSlot,
   isChannel,
@@ -200,6 +201,34 @@ describe('網址中的房間編號', () => {
     for (const id of ['', '1', '../me', '01a23ecd-0000-7000-8000-000000000002/x']) {
       expect(isPartyId(id)).toBe(false);
     }
+  });
+});
+
+describe('房間頁的申請與席位異動說明', () => {
+  const party_id = '01a23ecd-0000-7000-8000-000000000002';
+
+  it.each([
+    ['NO_COMPATIBLE_SLOT', '已沒有適合的空位，你的申請已取消。'],
+    ['ACCEPTED_ELSEWHERE', '你已加入其他即時隊伍，申請已取消。'],
+    ['SETTINGS_CHANGED', '房間設定已變更，你的申請已取消。'],
+    ['NEW_REASON', '你的申請已取消。'],
+    ['toString', '你的申請已取消。'],
+  ])('自動取消的原因是 %s 時顯示對應說明', (reason, expected) => {
+    expect(explain({ type: 'party.application_auto_cancelled', party_id, reason }, [])).toBe(
+      expected,
+    );
+  });
+
+  const { hoshino, aoi, amane } = roles;
+  it.each<[string[], string]>([
+    [[amane.id, hoshino.id], '星野凜、雨音已被移出這支隊伍。'],
+    [['unknown', aoi.id, aoi.id], '青嵐已被移出這支隊伍。'],
+    [['unknown'], '你已被移出這支隊伍。'],
+  ])('收到移出通知 %j 時只列出本人受影響的角色', (character_ids, expected) => {
+    const characters = [hoshino, aoi, amane];
+    expect(explain({ type: 'party.member_removed', party_id, character_ids }, characters)).toBe(
+      expected,
+    );
   });
 });
 

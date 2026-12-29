@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
+import { reconnectRealtime } from '../../shared/realtime';
 import {
   ApiError,
   canRead,
@@ -23,9 +24,9 @@ import {
   useIdempotencyKey,
   useRetryAt,
   useSecretMutation,
+  withSessionLock,
 } from '../../shared/api';
 import {
-  completeDiscordLogin,
   createCharacter,
   createGuest,
   deleteCharacter,
@@ -33,21 +34,19 @@ import {
   getDiscordAuthorizeUrl,
   getMe,
   getQuickStatus,
-  linkDiscord,
   logout,
   quickLogin,
   switchCharacter,
   unlinkDiscord,
   updateCharacter,
   updatePin,
-  upgradeWithDiscord,
 } from './api';
 import { isDeletedRole, otherRoles } from './rules';
 
 type Me = Awaited<ReturnType<typeof getMe>>;
 type Role = Awaited<ReturnType<typeof getCharacters>>[number];
 
-const identityKeys = {
+export const identityKeys = {
   me: () => ['identity', 'me'] as const,
   allCharacters: () => ['identity', 'characters'] as const,
   characters: (account: string) => [...identityKeys.allCharacters(), account] as const,
@@ -77,13 +76,14 @@ function resetMe(client: QueryClient) {
   void client.resetQueries(filter);
 }
 
+const meOptions = queryOptions({
+  queryKey: identityKeys.me(),
+  gcTime: Infinity,
+  queryFn: ({ signal }) => getMe(signal),
+});
+
 export function useMe() {
-  return useQuery({
-    queryKey: identityKeys.me(),
-    gcTime: Infinity,
-    enabled: canRead,
-    queryFn: ({ signal }) => getMe(signal),
-  });
+  return useQuery({ ...meOptions, enabled: canRead });
 }
 
 function getMeState(client: QueryClient) {
@@ -136,51 +136,9 @@ export function useDiscordAuthorize(intent: Parameters<typeof getDiscordAuthoriz
   return { authorize: () => mutateAsync(), retryAt };
 }
 
-/** Discord 的各種請求共用同一個限流倒數。 */
-function useDiscordExchange<Body, Result>(exchange: (body: Body) => Promise<Result>) {
-  const client = useQueryClient();
-  const send = useSecretMutation(exchange);
-  return async (body: Body) => {
-    try {
-      return await send(body);
-    } catch (error) {
-      rememberLimit(client, identityKeys.discordRetryAt(), error);
-      throw error;
-    }
-  };
-}
-
-export function useDiscordCallback() {
-  return useDiscordExchange(completeDiscordLogin);
-}
-
-export function useDiscordUpgrade() {
-  const retryAt = useRetryAt(identityKeys.discordRetryAt());
-  return { upgrade: useDiscordExchange(upgradeWithDiscord), retryAt };
-}
-
 /** 後端拒絕綁定或解除時，已登出遭封禁的帳號，但回應不會通知身分變更。 */
-function notifyBanned(error: unknown) {
+export function notifyBanned(error: unknown) {
   if (error instanceof ApiError && error.code === 'IDENTITY_ACCOUNT_BANNED') notifySessionChanged();
-}
-
-export function useLinkDiscord() {
-  const client = useQueryClient();
-  // 授權碼只能用一次，每次授權都是新的操作，不沿用冪等鍵。
-  const send = useDiscordExchange((body: Parameters<typeof linkDiscord>[0]) =>
-    linkDiscord(body, crypto.randomUUID()),
-  );
-  return async (body: Parameters<typeof linkDiscord>[0]) => {
-    try {
-      const login_methods = await send(body);
-      saveMe(client, (me) => ({ ...me, login_methods }));
-    } catch (error) {
-      notifyBanned(error);
-      // 可能已經綁定。重讀後由選單顯示實際狀態。
-      if (isUncertain(error)) void client.invalidateQueries({ queryKey: identityKeys.me() });
-      throw error;
-    }
-  };
 }
 
 export function useUnlinkDiscord(account: string) {
@@ -218,7 +176,7 @@ export function useUnlinkDiscord(account: string) {
 
 type QuickRequest = Parameters<typeof quickLogin>[0];
 
-export function useQuickAuth() {
+export function useQuickAuth(guestId?: string) {
   const client = useQueryClient();
   const retryAt = useRetryAt(identityKeys.quickRetryAt());
   const statusRetryAt = useRetryAt(identityKeys.statusRetryAt());
@@ -242,7 +200,10 @@ export function useQuickAuth() {
     },
     async submit(body: QuickRequest) {
       try {
-        return await send(body);
+        return await withSessionLock(async () => {
+          await verifySession(client, guestId, 'GUEST');
+          return send(body);
+        });
       } catch (error) {
         rememberLimit(client, identityKeys.quickRetryAt(), error);
         // 訪客失效後送出升級欄位會被視為格式錯誤，回應不一定有身分異動標頭。
@@ -282,15 +243,50 @@ export async function pendingIdentityRead(client: QueryClient) {
   }
 }
 
+async function verifySession(
+  client: QueryClient,
+  account: string | undefined,
+  kind: 'MEMBER' | 'GUEST' = 'MEMBER',
+) {
+  function matches() {
+    const { data, ready } = getMeState(client);
+    return (
+      ready &&
+      (account === undefined
+        ? data === null
+        : data?.account.id === account && data.account.kind === kind)
+    );
+  }
+  // 只用共用查詢更新目前身分。持有跨分頁鎖時不能等候在背景暫停的自動重試。
+  if (matches()) {
+    const actual = await client
+      .query({ ...meOptions, staleTime: 0, networkMode: 'always', retry: false })
+      .catch(() => undefined);
+    if (actual !== undefined && matches()) return;
+  }
+  throw new ApiError({ status: 0, detail: '無法確認目前的帳號，請重新整理後再試。' });
+}
+
+export function useMemberWrite() {
+  const client = useQueryClient();
+  return async <T>(account: string, write: () => Promise<T>) => {
+    await pendingIdentityRead(client);
+    return withSessionLock(async () => {
+      await verifySession(client, account);
+      return write();
+    });
+  };
+}
+
 /**
  * 確認 Cookie 目前屬於 account，不是或無法確認時拋出錯誤。
  * 重讀失敗後 useMe() 仍留著先前的身分，但狀態是失敗，不能當成依據。
  */
 export function useConfirmAccount() {
   const client = useQueryClient();
-  return async (account: string) => {
-    // 分頁可能沒收到換人通知，回到前景時才重讀身分。
+  return async (account: string, refreshMember = false) => {
     await pendingIdentityRead(client);
+    if (refreshMember) return verifySession(client, account);
     const { data, ready } = getMeState(client);
     if (!ready || data?.account.id !== account) throw new Error('無法確認目前的帳號');
   };
@@ -671,7 +667,7 @@ export async function confirmMember(account: string) {
 }
 
 /** 指定 account 時，身分已換成別的帳號就不寫入。 */
-function saveMe(client: QueryClient, change: (me: NonNullable<Me>) => Me, account?: string) {
+export function saveMe(client: QueryClient, change: (me: NonNullable<Me>) => Me, account?: string) {
   client.setQueryData<Me>(identityKeys.me(), (me) =>
     me && (!account || me.account.id === account) ? change(me) : me,
   );
@@ -681,11 +677,12 @@ function saveMe(client: QueryClient, change: (me: NonNullable<Me>) => Me, accoun
 /** PIN 錯誤次數與快速登入共用，兩邊共用同一個倒數。 */
 export function useUpdatePin(account: string) {
   const client = useQueryClient();
+  const write = useMemberWrite();
   const send = useSecretMutation(updatePin);
   const retryAt = Math.max(useRetryAt(identityKeys.quickRetryAt()), useRoleRetryAt());
   async function submit(body: Parameters<typeof updatePin>[0]) {
     try {
-      await send(body);
+      await write(account, () => send(body));
     } catch (error) {
       const guessed = error instanceof ApiError && error.code === 'IDENTITY_TOO_MANY_ATTEMPTS';
       rememberLimit(
@@ -755,8 +752,12 @@ export function useSessionSync(
   });
   useEffect(() => {
     const filter = { queryKey: identityKeys.me(), exact: true };
+    let previous = getMeState(client).data;
+    let unconfirmed = !!client.getQueryState(identityKeys.me())?.fetchFailureCount;
     const unsubscribe = onSessionEvent((reason) => {
       if (reason !== 'member-required') {
+        previous = undefined;
+        unconfirmed = getMeState(client).limited;
         // 重新確認期間不得讓其他功能沿用上個帳號的資料。
         client.removeQueries({ queryKey: identityKeys.allCharacters() });
         resetMe(client);
@@ -766,7 +767,23 @@ export function useSessionSync(
     const cache = client.getQueryCache();
     const stop = cache.subscribe((event) => {
       if (event.type !== 'updated' || event.query !== cache.find(filter)) return;
-      if (event.action.type === 'success') read();
+      if (event.action.type === 'success') {
+        const current = getMeState(client).data;
+        // 漏收其他分頁的通知時，舊連線仍屬於上個身分。只需重連，不再次重設剛確認的身分。
+        if (
+          current !== undefined &&
+          (previous === undefined
+            ? unconfirmed
+            : previous?.account.id !== current?.account.id ||
+              previous?.account.kind !== current?.account.kind)
+        )
+          reconnectRealtime();
+        previous = current;
+        unconfirmed = false;
+        read();
+      }
+      // 自動重試成功時不會收到最終的 error，仍須核對尚未確認身分時建立的連線。
+      if (event.action.type === 'failed' || event.action.type === 'error') unconfirmed = true;
       if (event.action.type === 'error') fail();
     });
     return () => {

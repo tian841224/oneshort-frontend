@@ -81,6 +81,7 @@ export const roleCopy = {
 };
 
 export const pinCopy = {
+  notSent: 'PIN 未送出',
   account: '設定登入帳號',
   change: '變更 PIN',
   submit: '變更',
@@ -99,11 +100,8 @@ export const pinCopy = {
 
 export const linkCopy = {
   linked: '已綁定',
-  completing: '正在完成 Discord 綁定…',
   openFailed: '無法前往 Discord，請再試一次。',
   failedTitle: '無法綁定 Discord',
-  unconfirmedTitle: '無法確認綁定結果',
-  unconfirmed: '無法確認 Discord 是否已綁定，請從選單查看。',
   unlinkTitle: '解除 Discord 綁定？',
   unlinkHint: (account: string) => `解除後，請用登入帳號 ${account} 和 PIN 登入。`,
   unlink: '解除綁定',
@@ -116,11 +114,6 @@ export const discordCopy = {
   remindTitle: '使用 Discord 登入？',
   remind: '若登入其他帳號，你會離開目前的隊伍，訪客資料也不會保留。',
   proceed: '前往 Discord',
-  completing: '正在完成 Discord 登入…',
-  expired: 'Discord 授權已過期',
-  guestKept: '訪客身分仍然保留。',
-  reauthorizeHint: '請重新授權，再確認角色資料。',
-  reauthorize: '重新授權',
   failedTitle: '登入失敗',
   failed: 'Discord 登入失敗，請再試一次。',
   unconfirmed: 'Discord 登入失敗，請再試一次。',

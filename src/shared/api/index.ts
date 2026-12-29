@@ -7,7 +7,13 @@ export const api = createApiClient({
   emitSession: emitSessionEvent,
 });
 
-export { asBackgroundWrite, asUserAction, withoutSessionEvents, type ApiClient } from './client';
+export {
+  asBackgroundWrite,
+  asUserAction,
+  readStaticFile,
+  withoutSessionEvents,
+  type ApiClient,
+} from './client';
 export { ApiError, isRetryable, NetworkError, type ErrorCode, type ProblemField } from './errors';
 export { keepsIdempotencyKey, useIdempotencyKey, useIntentKey } from './idempotency';
 export { errorMessage } from './messages';
@@ -21,6 +27,7 @@ export {
   notifySessionExpired,
   onSessionEvent,
   sessionEventSettled,
+  withSessionLock,
   type SessionListener,
   type SessionReason,
 } from './session-events';

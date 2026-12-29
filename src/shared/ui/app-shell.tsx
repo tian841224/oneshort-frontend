@@ -62,16 +62,16 @@ function Connectivity() {
 
 const ROOMS = '房間';
 const PARTIES = '隊伍';
+const GUILDS = '公會';
 const NOTICES = '通知';
 const CHAT = '聊天';
 const sections = [
   { label: ROOMS, icon: LayoutGrid },
   { label: PARTIES, icon: Users },
-  { label: '公會', icon: Castle },
+  { label: GUILDS, icon: Castle },
   { label: NOTICES, icon: Bell },
   { label: CHAT, icon: MessagesSquare },
 ];
-const OPEN_SECTIONS = [ROOMS, PARTIES, NOTICES, CHAT];
 
 interface PanelCover {
   close: () => void;
@@ -127,9 +127,10 @@ export function AppShell({
   notifications,
   account,
   status,
-  inParties,
+  section = ROOMS,
   onRooms,
   onParties,
+  onGuilds,
 }: {
   children: ReactNode;
   /** 右側欄原本的內容，手機在「聊天」顯示。一直保持掛載，切換頁面或旋轉螢幕時狀態不會遺失。 */
@@ -138,12 +139,12 @@ export function AppShell({
   notifications?: (props: NotificationsProps) => ReactNode;
   account?: ReactNode;
   status?: ReactNode;
-  /** 主畫面屬於「隊伍」，否則屬於「房間」。 */
-  inParties?: boolean;
+  section?: typeof ROOMS | typeof PARTIES | typeof GUILDS;
   /** 前往「房間」。手機從通知或聊天返回原本的主畫面時不呼叫。 */
   onRooms?: () => void;
   /** 前往「隊伍」，同上。 */
   onParties?: () => void;
+  onGuilds?: () => void;
 }) {
   /** 手機蓋住主畫面的分頁。桌機固定顯示主畫面與聊天，不使用。 */
   const [selected, setSelected] = useState<string>();
@@ -154,7 +155,7 @@ export function AppShell({
   const [noticeTab, setNoticeTab] = useState<HTMLElement | null>(null);
   const [pane, setPane] = useState<HTMLElement | null>(null);
   const isDesktop = useIsDesktop();
-  const main = inParties ? PARTIES : ROOMS;
+  const main = section;
   const current = (isDesktop ? undefined : selected) ?? main;
   const showChat = current === CHAT;
   const covered = cover !== null && current === main;
@@ -205,7 +206,6 @@ export function AppShell({
             <button
               key={label}
               type="button"
-              disabled={!OPEN_SECTIONS.includes(label)}
               aria-current={label === current ? 'page' : undefined}
               onClick={() => {
                 if (label === NOTICES || label === CHAT) {
@@ -215,7 +215,7 @@ export function AppShell({
                 setSelected(undefined);
                 if (label === main && cover && !isDesktop) cover.close();
                 else if (label !== main || current === main)
-                  (label === PARTIES ? onParties : onRooms)?.();
+                  (label === PARTIES ? onParties : label === GUILDS ? onGuilds : onRooms)?.();
               }}
             >
               <span className="relative">

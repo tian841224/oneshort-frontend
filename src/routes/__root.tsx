@@ -18,8 +18,13 @@ function RootLayout() {
   useRealtimeConnection();
   const backToLobby = useBackToLobby();
   const navigate = useNavigate();
-  const inParties = useRouterState({
-    select: ({ matches }) => matches.some(({ routeId }) => routeId === '/_mine'),
+  const section = useRouterState({
+    select: ({ matches }) =>
+      matches.some(({ routeId }) => routeId === '/_mine')
+        ? ('隊伍' as const)
+        : matches.some(({ routeId }) => routeId.startsWith('/guilds/'))
+          ? ('公會' as const)
+          : ('房間' as const),
   });
   const notFound = useRouterState({
     select: (state) =>
@@ -31,9 +36,10 @@ function RootLayout() {
       <AppShell
         account={<IdentityEntry />}
         status={<OnlineCount />}
-        inParties={inParties}
+        section={section}
         onRooms={backToLobby}
         onParties={() => void navigate({ to: '/me/parties' })}
+        onGuilds={() => void navigate({ to: '/guilds' })}
         notifications={(props) => <Notifications {...props} />}
         panel={(props) => <CommunityPanel {...props} />}
       >

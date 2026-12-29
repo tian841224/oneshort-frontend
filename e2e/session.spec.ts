@@ -845,6 +845,82 @@ async function signInMember(page: Page, name: string) {
   return { accountName, pin: '1234' };
 }
 
+async function expectSessionBusy(page: Page, label: string, path: string) {
+  const other = await page.context().newPage();
+  await visit(other, '/e2e/session.html');
+  let writes = 0;
+  page.on('request', (request) => {
+    if (request.url() === backend + '/api/v3' + path) writes++;
+  });
+  const panel = page.getByRole('dialog');
+  const submit = panel.getByRole('button', { name: label, exact: true });
+  const busy = panel.getByText('其他分頁正在處理操作，請稍後再試。');
+  try {
+    // 模擬另一個分頁尚未完成的身分變更，關閉該分頁才釋放鎖。
+    await other.evaluate(() => {
+      void navigator.locks.request(
+        'oneshort-session',
+        () =>
+          new Promise<void>((resolve) => {
+            window.addEventListener(
+              'pagehide',
+              () => {
+                resolve();
+              },
+              { once: true },
+            );
+          }),
+      );
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(async () =>
+          (await navigator.locks.query()).held?.some((lock) => lock.name === 'oneshort-session'),
+        ),
+      )
+      .toBe(true);
+    await submit.click();
+    await expect(busy).toBeVisible();
+    await expect(submit).toBeEnabled();
+    expect(
+      await page.evaluate(async () =>
+        (await navigator.locks.query()).pending?.some((lock) => lock.name === 'oneshort-session'),
+      ),
+    ).toBe(false);
+    expect(writes).toBe(0);
+  } finally {
+    await other.close();
+  }
+  await page.evaluate(() => navigator.locks.request('oneshort-session', () => undefined));
+  await expect(busy).toBeVisible();
+  expect(writes).toBe(0);
+  await checkPolicy(page);
+}
+
+test('@session @identity @session-lock 其他分頁變更身分時，不排隊送出 PIN 變更', async ({
+  page,
+}) => {
+  expect(frontend).toBe('https://localhost:3000');
+  expect(backend).toBe('https://localhost:8080');
+  await visit(page, '/e2e/session.html');
+  expect(new URL(page.url()).origin).toBe(frontend);
+  const { pin } = await signInMember(page, '星野凜');
+  await page.getByRole('banner').getByText('星野凜').click();
+  await page.getByRole('button', { name: '變更 PIN' }).click();
+  const change = page.getByRole('dialog', { name: '變更 PIN' });
+  await change.getByLabel('目前的 PIN').fill(pin);
+  await change.getByLabel('新的 PIN').fill('012345');
+  await expectSessionBusy(page, '變更', '/me/pin');
+});
+
+test('@session @identity @session-lock 其他分頁建立訪客時，不排隊送出匿名快速登入', async ({
+  page,
+}) => {
+  await openQuick(page);
+  await fillCredentials(page, 'maple' + crypto.randomUUID().slice(0, 8));
+  await expectSessionBusy(page, '登入', '/auth/quick-login');
+});
+
 test('@session @identity 會員新增、切換、編輯、停用、啟用與刪除角色', async ({ page }) => {
   test.setTimeout(90_000);
   await signInMember(page, '星野凜');

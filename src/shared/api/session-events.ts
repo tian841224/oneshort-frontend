@@ -1,3 +1,5 @@
+import { ApiError } from './errors';
+
 /**
  * session 事件：`changed` 讓身分重讀並重建 WebSocket，`expired` 另外開啟登入對話框。
  * `member-required` 表示身分仍有效但不是會員，只開啟登入對話框。
@@ -14,6 +16,16 @@ export interface SessionChannel {
 }
 
 const CHANNEL_NAME = 'oneshort-session';
+
+/** 同源分頁共用 Cookie。需要核對帳號的寫入從核對到送出都不能穿插登入或登出。 */
+export function withSessionLock<T>(run: () => Promise<T>) {
+  // 若排隊，輪到這個分頁時 Cookie 可能已換成另一個帳號。
+  return navigator.locks.request(CHANNEL_NAME, { ifAvailable: true }, (lock) => {
+    if (!lock) throw new ApiError({ status: 0, detail: '其他分頁正在處理操作，請稍後再試。' });
+    return run();
+  });
+}
+
 // 跨分頁訊息只帶「已變更」，不帶任何身分資料。
 const CHANGED_MESSAGE = { type: 'changed' } as const;
 

@@ -6,6 +6,7 @@ import {
   asUserAction,
   NetworkError,
   withoutSessionEvents,
+  withSessionLock,
 } from '../../shared/api';
 
 function isSignedOut(error: unknown) {
@@ -26,7 +27,7 @@ export async function getMe(signal: AbortSignal) {
 }
 
 export async function createGuest(body: components['schemas']['IdentityCreateGuestRequest']) {
-  const { data } = await api.POST('/guest-sessions', { body });
+  const { data } = await withSessionLock(() => api.POST('/guest-sessions', { body }));
   if (!data) throw new Error('建立訪客缺少回應內容');
   return data;
 }
@@ -57,35 +58,6 @@ export async function getDiscordAuthorizeUrl(intent: 'login' | 'link') {
   return data.authorize_url;
 }
 
-export async function completeDiscordLogin(query: { code: string; state: string }) {
-  const { data } = await api.GET('/auth/discord/callback', {
-    params: { query },
-    cache: 'no-store',
-  });
-  if (!data) throw new Error('Discord 登入缺少回應內容');
-  return data;
-}
-
-export async function upgradeWithDiscord(
-  body: components['schemas']['IdentityDiscordUpgradeRequest'],
-) {
-  const { data } = await api.POST('/auth/discord/upgrade', { body });
-  if (!data) throw new Error('Discord 升級缺少回應內容');
-  return data;
-}
-
-export async function linkDiscord(
-  body: components['schemas']['IdentityLinkDiscordRequest'],
-  key: string,
-) {
-  const { data } = await api.POST('/me/identities/discord', {
-    params: { header: { 'Idempotency-Key': key } },
-    body,
-  });
-  if (!data) throw new Error('綁定 Discord 缺少回應內容');
-  return data.login_methods;
-}
-
 export async function unlinkDiscord(key: string) {
   await api.DELETE('/me/identities/discord', {
     params: { header: { 'Idempotency-Key': key } },
@@ -95,7 +67,7 @@ export async function unlinkDiscord(key: string) {
 export async function logout() {
   try {
     // 身分已失效等於已登出，只重讀身分，不要求重新登入。
-    await api.POST('/auth/logout', { middleware: [asBackgroundWrite] });
+    await withSessionLock(() => api.POST('/auth/logout', { middleware: [asBackgroundWrite] }));
   } catch (error) {
     if (!isSignedOut(error)) throw error;
   }

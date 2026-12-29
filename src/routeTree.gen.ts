@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as MineRouteImport } from './routes/_mine'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
+import { Route as GuildsIndexRouteImport } from './routes/guilds/index'
+import { Route as GuildsGuildIdRouteImport } from './routes/guilds/$guildId'
 import { Route as PartiesPartyIdRouteImport } from './routes/parties/$partyId'
 import { Route as MineMeApplicationsRouteImport } from './routes/_mine/me/applications'
 import { Route as MineMePartiesRouteImport } from './routes/_mine/me/parties'
@@ -29,6 +31,16 @@ const MineRoute = MineRouteImport.update({
 const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/auth/login',
   path: '/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuildsIndexRoute = GuildsIndexRouteImport.update({
+  id: '/guilds/',
+  path: '/guilds/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuildsGuildIdRoute = GuildsGuildIdRouteImport.update({
+  id: '/guilds/$guildId',
+  path: '/guilds/$guildId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PartiesPartyIdRoute = PartiesPartyIdRouteImport.update({
@@ -55,7 +67,9 @@ const AuthDiscordCallbackRoute = AuthDiscordCallbackRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth/login': typeof AuthLoginRoute
+  '/guilds/$guildId': typeof GuildsGuildIdRoute
   '/parties/$partyId': typeof PartiesPartyIdRoute
+  '/guilds/': typeof GuildsIndexRoute
   '/me/applications': typeof MineMeApplicationsRoute
   '/me/parties': typeof MineMePartiesRoute
   '/auth/discord/callback': typeof AuthDiscordCallbackRoute
@@ -63,7 +77,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth/login': typeof AuthLoginRoute
+  '/guilds/$guildId': typeof GuildsGuildIdRoute
   '/parties/$partyId': typeof PartiesPartyIdRoute
+  '/guilds': typeof GuildsIndexRoute
   '/me/applications': typeof MineMeApplicationsRoute
   '/me/parties': typeof MineMePartiesRoute
   '/auth/discord/callback': typeof AuthDiscordCallbackRoute
@@ -73,7 +89,9 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_mine': typeof MineRouteWithChildren
   '/auth/login': typeof AuthLoginRoute
+  '/guilds/$guildId': typeof GuildsGuildIdRoute
   '/parties/$partyId': typeof PartiesPartyIdRoute
+  '/guilds/': typeof GuildsIndexRoute
   '/_mine/me/applications': typeof MineMeApplicationsRoute
   '/_mine/me/parties': typeof MineMePartiesRoute
   '/auth/discord/callback': typeof AuthDiscordCallbackRoute
@@ -83,7 +101,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth/login'
+    | '/guilds/$guildId'
     | '/parties/$partyId'
+    | '/guilds/'
     | '/me/applications'
     | '/me/parties'
     | '/auth/discord/callback'
@@ -91,7 +111,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth/login'
+    | '/guilds/$guildId'
     | '/parties/$partyId'
+    | '/guilds'
     | '/me/applications'
     | '/me/parties'
     | '/auth/discord/callback'
@@ -100,7 +122,9 @@ export interface FileRouteTypes {
     | '/'
     | '/_mine'
     | '/auth/login'
+    | '/guilds/$guildId'
     | '/parties/$partyId'
+    | '/guilds/'
     | '/_mine/me/applications'
     | '/_mine/me/parties'
     | '/auth/discord/callback'
@@ -110,7 +134,9 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   MineRoute: typeof MineRouteWithChildren
   AuthLoginRoute: typeof AuthLoginRoute
+  GuildsGuildIdRoute: typeof GuildsGuildIdRoute
   PartiesPartyIdRoute: typeof PartiesPartyIdRoute
+  GuildsIndexRoute: typeof GuildsIndexRoute
   AuthDiscordCallbackRoute: typeof AuthDiscordCallbackRoute
 }
 
@@ -135,6 +161,20 @@ declare module '@tanstack/react-router' {
       path: '/auth/login'
       fullPath: '/auth/login'
       preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guilds/': {
+      id: '/guilds/'
+      path: '/guilds'
+      fullPath: '/guilds/'
+      preLoaderRoute: typeof GuildsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guilds/$guildId': {
+      id: '/guilds/$guildId'
+      path: '/guilds/$guildId'
+      fullPath: '/guilds/$guildId'
+      preLoaderRoute: typeof GuildsGuildIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/parties/$partyId': {
@@ -184,7 +224,9 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   MineRoute: MineRouteWithChildren,
   AuthLoginRoute: AuthLoginRoute,
+  GuildsGuildIdRoute: GuildsGuildIdRoute,
   PartiesPartyIdRoute: PartiesPartyIdRoute,
+  GuildsIndexRoute: GuildsIndexRoute,
   AuthDiscordCallbackRoute: AuthDiscordCallbackRoute,
 }
 export const routeTree = rootRouteImport

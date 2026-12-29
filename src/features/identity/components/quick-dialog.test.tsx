@@ -428,8 +428,10 @@ it.each([true, false])(
     const read = vi.fn(() =>
       expired ? problem(401, 'ACCESS_SESSION_REQUIRED') : HttpResponse.json(guest),
     );
-    server.use(http.get(base + '/me', read));
-    post.mockImplementationOnce(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
+    post.mockImplementationOnce(() => {
+      server.use(http.get(base + '/me', read));
+      return problem(400, 'REQUEST_VALIDATION_FAILED');
+    });
     fill('角色代碼', 'abc123');
     await waitFor(() => {
       expect(action('確認升級').disabled).toBe(false);

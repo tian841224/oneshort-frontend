@@ -26,18 +26,21 @@ function errorField(error: ApiError): keyof Values | undefined {
 }
 
 /** changing 為 true 時變更既有的 PIN，否則第一次設定登入帳號和 PIN。 */
-export function usePinForm({
-  account,
-  changing,
-  onDone,
-  onUncertain,
-}: {
-  account: components['schemas']['IdentityMeResponse']['account'];
-  changing: boolean;
-  onDone: () => void;
-  /** 沒收到變更結果。所有登入可能都已失效，新的 PIN 也可能已生效。 */
-  onUncertain: () => void;
-}) {
+export function usePinForm(
+  {
+    account,
+    changing,
+    onDone,
+    onUncertain,
+  }: {
+    account: components['schemas']['IdentityMeResponse']['account'];
+    changing: boolean;
+    onDone: () => void;
+    /** 沒收到變更結果。所有登入可能都已失效，新的 PIN 也可能已生效。 */
+    onUncertain: () => void;
+  },
+  onNotSent: () => void,
+) {
   const { retryAt, change, setUp } = useUpdatePin(account.id);
   const seconds = useRetrySeconds(retryAt);
   const [pending, setPending] = useState(false);
@@ -86,7 +89,10 @@ export function usePinForm({
       onDone();
     } catch (error) {
       if (changing && isUncertain(error)) onUncertain();
-      else report(error);
+      else {
+        if (error instanceof ApiError && error.status === 0) onNotSent();
+        report(error);
+      }
     } finally {
       sending.current = false;
       setPending(false);

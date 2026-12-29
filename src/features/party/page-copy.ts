@@ -1,7 +1,47 @@
 import type { components } from '../../contract/openapi.gen';
-import { joinCopy } from './copy';
+import type { OwnCharacter } from '../identity';
+import { joinCopy, outcomeCopy } from './copy';
+import type { PartyNotification } from './outcome';
 
 // 首頁不會用到的文案，獨立成檔才不會計入首頁首次載入的大小。
+
+/** 申請或席位消失的原因。names 是受影響的角色，不知道時為空字串。 */
+const roomOutcomeCopy = {
+  rejected: '你的申請未通過。',
+  cancelled: '你的申請已取消。',
+  /** 依後端的取消原因。 */
+  reasons: {
+    NO_COMPATIBLE_SLOT: '已沒有適合的空位，你的申請已取消。',
+    ACCEPTED_ELSEWHERE: '你已加入其他即時隊伍，申請已取消。',
+    SETTINGS_CHANGED: '房間設定已變更，你的申請已取消。',
+  } as Partial<Record<string, string>>,
+  kicked: (names: string) => `${names || '你'}已被踢出這支隊伍。`,
+};
+
+/** 在房間頁說明本人的申請或席位為什麼消失。畫面本身已經看得出結果時為 undefined。 */
+export function explain(
+  { type, reason = '', character_id, character_ids = [] }: PartyNotification,
+  characters: OwnCharacter[],
+) {
+  const names = characters
+    .filter(({ id }) => id === character_id || character_ids.includes(id))
+    .map(({ name }) => name)
+    .join('、');
+  switch (type) {
+    case 'party.application_rejected':
+      return roomOutcomeCopy.rejected;
+    case 'party.application_auto_cancelled':
+      return Object.hasOwn(roomOutcomeCopy.reasons, reason)
+        ? roomOutcomeCopy.reasons[reason]
+        : roomOutcomeCopy.cancelled;
+    case 'party.member_kicked':
+      return roomOutcomeCopy.kicked(names);
+    case 'party.member_removed':
+      return outcomeCopy.removed(names);
+    default:
+      return undefined;
+  }
+}
 
 export const kindCopy: Record<components['schemas']['PartyKind'], string> = {
   STANDARD: '一般隊伍',

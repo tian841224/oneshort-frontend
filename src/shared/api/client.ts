@@ -79,6 +79,19 @@ export function createApiClient({
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
+export async function readStaticFile(src: string) {
+  const url = new URL(src, location.origin);
+  if (url.origin !== location.origin) throw new Error('靜態檔案必須與網站同源');
+  const response = await fetch(url, {
+    mode: 'same-origin',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+  });
+  if (!response.ok) throw new Error('無法讀取靜態檔案');
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 /** 後端網址只來自建置時的公開環境變數；沒設定時直接報錯，不退回同源，避免請求打到錯的地方。 */
 export function apiBaseUrlFrom(env: { VITE_API_BASE_URL?: string }): string {
   const baseUrl = env.VITE_API_BASE_URL;

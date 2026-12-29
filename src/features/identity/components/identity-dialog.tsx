@@ -77,7 +77,7 @@ export function IdentityDialog({ flow }: { flow: Flow }) {
     <ResponsiveDialog
       open
       mode="compact"
-      title={changed ? copy.changed : copy.checking}
+      title={changed ? copy.changed : flow.checkingTitle}
       onClose={flow.cancel}
       footer={
         <Button variant="secondary" onClick={flow.cancel}>

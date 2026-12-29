@@ -7,6 +7,7 @@ import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
 import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
 import { discordCopy, identityCopy, linkCopy, quickCopy } from '../copy';
+import { callbackCopy } from '../callback-copy';
 import {
   clearRedirect,
   type DiscordFailure,
@@ -16,7 +17,8 @@ import {
   useDiscordRedirect,
 } from '../hooks/use-discord-redirect';
 import { useMemberFields } from '../hooks/use-member-fields';
-import { isUncertain, useDiscordCallback, useDiscordUpgrade, useLinkDiscord } from '../queries';
+import { useDiscordCallback, useDiscordUpgrade, useLinkDiscord } from '../callback/queries';
+import { isUncertain } from '../queries';
 import { DiscordGlyph } from './discord-glyph';
 import { useIdentityPrompt } from './identity-provider';
 import { MemberFields } from './profile-fields';
@@ -121,7 +123,7 @@ function ExpiredDialog({ returnTo, onClose }: { returnTo: string; onClose: () =>
     <ResponsiveDialog
       open
       mode="compact"
-      title={discordCopy.expired}
+      title={callbackCopy.expired}
       busy={leaving}
       onClose={onClose}
       footer={
@@ -140,15 +142,15 @@ function ExpiredDialog({ returnTo, onClose }: { returnTo: string; onClose: () =>
               void authorize();
             }}
           >
-            {seconds ? commonCopy.retryIn(seconds) : discordCopy.reauthorize}
+            {seconds ? commonCopy.retryIn(seconds) : callbackCopy.reauthorize}
           </Button>
         </>
       }
     >
       <p className="py-1 text-lg leading-6.5">
-        {discordCopy.guestKept}
+        {callbackCopy.guestKept}
         <br />
-        {discordCopy.reauthorizeHint}
+        {callbackCopy.reauthorizeHint}
       </p>
       {error && (
         <p role="alert" className="mt-3 text-sm text-danger">
@@ -206,7 +208,7 @@ export function DiscordCallback({
       // 登入已過期或已不是會員時，會開啟登入視窗說明。
       if (code !== 'ACCESS_SESSION_REQUIRED' && code !== 'ACCESS_MEMBER_REQUIRED') {
         if (isUncertain(error) && code !== 'IDENTITY_DISCORD_UNAVAILABLE')
-          rejectLink(linkCopy.unconfirmed, linkCopy.unconfirmedTitle);
+          rejectLink(callbackCopy.unconfirmed, callbackCopy.unconfirmedTitle);
         else rejectLink(errorMessage(error));
       }
     }
@@ -315,7 +317,7 @@ export function DiscordCallback({
         <DiscordGlyph size={32} />
       </span>
       <h1 className="text-base font-bold">
-        {linking ? linkCopy.completing : discordCopy.completing}
+        {linking ? callbackCopy.completingLink : callbackCopy.completing}
       </h1>
     </div>
   );

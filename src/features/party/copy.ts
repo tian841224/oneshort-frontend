@@ -81,17 +81,7 @@ export const idleCopy = {
   offlineInTime: '連線失敗，請在倒數結束前重試。',
 };
 
-/** 申請或席位消失的原因。names 是受影響的角色，不知道時為空字串。 */
 export const outcomeCopy = {
-  rejected: '你的申請未通過。',
-  cancelled: '你的申請已取消。',
-  /** 依後端的取消原因。 */
-  reasons: {
-    NO_COMPATIBLE_SLOT: '已沒有適合的空位，你的申請已取消。',
-    ACCEPTED_ELSEWHERE: '你已加入其他即時隊伍，申請已取消。',
-    SETTINGS_CHANGED: '房間設定已變更，你的申請已取消。',
-  } as Partial<Record<string, string>>,
-  kicked: (names: string) => `${names || '你'}已被踢出這支隊伍。`,
   removed: (names: string) => `${names || '你'}已被移出這支隊伍。`,
 };
 

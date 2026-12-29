@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { expect, it, vi } from 'vitest';
 import { server } from '../../../mocks/server';
@@ -43,6 +43,87 @@ async function changePin(current = '0123', next = '567890') {
   fill('新的 PIN', next);
   await press('變更');
 }
+
+async function preparePin(options?: typeof discordOnly) {
+  if (options) {
+    await press('設定登入帳號');
+    fill('登入帳號', 'MAPLE7');
+    fill('PIN', '0123');
+  } else {
+    await press('變更 PIN');
+    fill('目前的 PIN', '0123');
+    fill('新的 PIN', '567890');
+  }
+  const submit = button(options ? '儲存' : '變更');
+  await waitFor(() => {
+    expect(submit.disabled).toBe(false);
+  });
+  return submit;
+}
+
+it.each([
+  ['首次設定', discordOnly, () => problem(503, 'SYSTEM_INTERNAL_ERROR')],
+  ['變更', undefined, () => HttpResponse.error()],
+  ['首次設定遇到限流', discordOnly, () => limited('REQUEST_RATE_LIMITED', 3)],
+  ['變更遇到限流', undefined, () => limited('REQUEST_RATE_LIMITED', 3)],
+] as const)('%s前無法核對身分，提示 PIN 未送出，重試只查身分', async (label, options, failure) => {
+  const { pin, state } = await open(options);
+  const submit = await preparePin(options);
+  const read = vi
+    .fn<() => Response>(() => HttpResponse.json(state.me))
+    .mockImplementationOnce(failure);
+  server.use(http.get(base + '/me', read));
+  vi.useFakeTimers();
+  const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  try {
+    fireEvent.click(submit);
+    await tick(100);
+    screen.getByRole('dialog', { name: 'PIN 未送出' });
+    expect(screen.queryByLabelText(/PIN/, { selector: 'input' })).toBeNull();
+    expect(pin).not.toHaveBeenCalled();
+    if (label.includes('限流')) {
+      expect(button('3 秒後可重試').disabled).toBe(true);
+      await tick(2899);
+      const retry = button('1 秒後可重試');
+      expect(retry.disabled).toBe(true);
+      fireEvent.click(retry);
+      await tick(101);
+    }
+    expect(read).toHaveBeenCalledOnce();
+    expect(button('重試').disabled).toBe(false);
+    fireEvent.click(button('重試'));
+    await tick(100);
+    expect(read).toHaveBeenCalledTimes(2);
+    button(/星野凜/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(pin).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('其他分頁正在變更身分，首次設定 PIN 不排隊，使用者再次按下儲存才會送出', async () => {
+  const { pin } = await open(discordOnly);
+  const submit = await preparePin(discordOnly);
+  const lock = vi
+    .spyOn(navigator.locks, 'request')
+    .mockImplementationOnce((_name, _options, run) => Promise.resolve(run(null)));
+  try {
+    fireEvent.click(submit);
+    await screen.findByText('其他分頁正在處理操作，請稍後再試。');
+    expect(lock).toHaveBeenCalledExactlyOnceWith(
+      'oneshort-session',
+      { ifAvailable: true },
+      expect.any(Function),
+    );
+    expect(pin).not.toHaveBeenCalled();
+    await press('儲存');
+    await screen.findByRole('button', { name: '變更 PIN' });
+    expect(pin).toHaveBeenCalledExactlyOnceWith({ account_name: 'MAPLE7', pin: '0123' });
+  } finally {
+    lock.mockRestore();
+  }
+});
 
 it('只有 Discord 登入的會員設定登入帳號和 PIN，維持登入並改為可變更 PIN', async () => {
   const { pin } = await open(discordOnly);

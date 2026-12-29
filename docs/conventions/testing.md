@@ -168,7 +168,7 @@ doc_type: module
 **CI 關卡**（所有 PR 與 push 到 `develop`、`master` 時執行；`develop` 的 ruleset 列為必要檢查的 job 全部通過才能合併，AI PR 的自動合併也會等它們通過）
 
 1. `check` job：`pnpm check`（靜態檢查、契約一致性、單元與元件測試含覆蓋率、建置與大小檢查）。契約一致性不需要後端 repo 權杖，見 [contract-from-backend-openapi](../decisions/contract-from-backend-openapi.md)。
-2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 支援本機 HTTPS 的後端，以後端的 `deploy/compose.local.yaml` 起資料庫，執行 migrate 與 seed-catalog。用 `scripts/ci-https.sh` 在隔離環境簽發 localhost 測試憑證，僅在該環境讓 Node 和測試瀏覽器信任簽發 CA。設定兩端的 TLS 路徑後啟動後端，等 `/readyz` 回應成功再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）。失敗時僅上傳 Playwright HTML 報告，保留 3 天。只有匿名的 `ui.spec.ts` 會附失敗時的 trace。會建立身分的測試放在 `session.spec.ts`、`realtime.spec.ts`、`chat.spec.ts`、`party.spec.ts` 與 `notifications.spec.ts`，停用 trace，避免記錄 Cookie 和 Set-Cookie。憑證與私鑰留在 runner 暫存目錄。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
+2. `e2e` job：依 `src/contract/source.json` 的 commit checkout 支援本機 HTTPS 的後端，以後端的 `deploy/compose.local.yaml` 起資料庫，執行 migrate 與 seed-catalog。用 `scripts/ci-https.sh` 在隔離環境簽發 localhost 測試憑證，僅在該環境讓 Node 和測試瀏覽器信任簽發 CA。設定兩端的 TLS 路徑後啟動後端，等 `/readyz` 回應成功再跑 `pnpm test:e2e`（三種裝置、axe、CSP 違規偵測）。失敗時僅上傳 Playwright HTML 報告，保留 3 天。只有匿名的 `ui.spec.ts` 會附失敗時的 trace。凡會建立身分的測試都要停用 trace，避免記錄 Cookie 和 Set-Cookie。憑證與私鑰留在 runner 暫存目錄。全部端對端測試超過 15 分鐘時，再改為 PR 只跑 `@smoke` 並另排每日完整執行，屆時寫決策文件。
 3. 資安檢查（`ci.yml` 的 `gitleaks`、`Workflow lint`、`Dependency review`、`pnpm audit`，以及 `codeql.yml`）見 [security](security.md) 的「供應鏈與 CI 檢查」；F0.0 建立，`pnpm audit` 於 F0.1 補上。
 
 `develop` 應要求 `check`、`e2e`、`gitleaks`、`Workflow lint`、`Dependency review`、`pnpm audit`、`Analyze (actions)`、`Analyze (javascript-typescript)`、`CodeQL` 全部通過。變更規則時保留其他既有保護，核對實際檢查名稱與最新提交結果後才啟用自動修正。

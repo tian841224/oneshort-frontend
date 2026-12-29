@@ -7,7 +7,7 @@ import {
   useRetrySeconds,
 } from '../../../shared/api';
 import { useOnline } from '../../../shared/ui/connectivity';
-import { identityCopy, linkCopy } from '../copy';
+import { identityCopy, linkCopy, pinCopy } from '../copy';
 import { useMe, useReadMeState, useRefreshCharacters, useSessionSync } from '../queries';
 
 type Me = components['schemas']['IdentityMeResponse'];
@@ -46,6 +46,7 @@ interface Prompt {
   accountName?: string | undefined;
   /** 不開登入表單、只顯示說明時的標題。 */
   title?: string | undefined;
+  checkingTitle?: string;
   /** 核對後確認是訪客時仍開啟登入，不當成已有可用的身分。 */
   allowGuest?: boolean;
   /** 已是會員時不開登入表單，只顯示 notice 或 hint。 */
@@ -106,7 +107,14 @@ export function useIdentityFlow() {
   function openLogin(
     options: Pick<
       Prompt,
-      'source' | 'returnTo' | 'notice' | 'hint' | 'accountName' | 'title' | 'notifyMember'
+      | 'source'
+      | 'returnTo'
+      | 'notice'
+      | 'hint'
+      | 'accountName'
+      | 'title'
+      | 'notifyMember'
+      | 'intent'
     >,
   ) {
     if (active.current) return;
@@ -356,6 +364,17 @@ export function useIdentityFlow() {
     hint: prompt?.hint,
     accountName: prompt?.accountName,
     title: prompt?.title,
+    checkingTitle: prompt?.checkingTitle ?? identityCopy.checking,
+    pinNotSent: () => {
+      if (active.current || !me.data || readMeState().ready) return;
+      setPrompt({
+        step: 'checking',
+        entry: 'quick',
+        source: null,
+        checkingTitle: pinCopy.notSent,
+        expected: identify(me.data),
+      });
+    },
     sourceConfirmed,
     confirmingMember: prompt?.expected?.account.kind === 'MEMBER',
     request,

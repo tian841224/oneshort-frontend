@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { server } from '../../mocks/server';
 import { createQueryClient, notifySessionChanged } from '../../shared/api';
 import { base, created, guest, member, problem, profile } from './fixtures';
-import { useCreateGuest, useMe, useSessionSync } from './queries';
+import { useCreateGuest, useMe, useSessionSync, useQuickAuth, useUpdatePin } from './queries';
 
 afterEach(() => {
   focusManager.setFocused(undefined);
@@ -16,21 +16,82 @@ afterEach(() => {
 
 function setup(client = createQueryClient()) {
   const expired = vi.fn<() => void>();
+  const onFailure = vi.fn<() => void>();
   function Wrapper({ children }: PropsWithChildren) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   }
 
   const hook = renderHook(
     () => {
-      useSessionSync((reason) => {
-        if (reason === 'expired') expired();
-      });
-      return { me: useMe(), guest: useCreateGuest() };
+      useSessionSync(
+        (reason) => {
+          if (reason === 'expired') expired();
+        },
+        undefined,
+        onFailure,
+      );
+      return {
+        me: useMe(),
+        guest: useCreateGuest(),
+        quick: useQuickAuth(),
+        pin: useUpdatePin(member.account.id),
+      };
     },
     { wrapper: Wrapper },
   );
-  return { ...hook, expired, client };
+  return { ...hook, expired, onFailure, client };
 }
+
+it.each(['快速登入', '設定 PIN'])(
+  '%s 前漏收另一分頁換人通知，核對後停止身分寫入',
+  async (operation) => {
+    const quick = operation === '快速登入';
+    const post = vi.fn(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
+    server.use(
+      http.get(base + '/me', () =>
+        quick ? problem(401, 'ACCESS_SESSION_REQUIRED') : HttpResponse.json(member),
+      ),
+      http.post(base + '/auth/quick-login', post),
+      http.put(base + '/me/pin', post),
+    );
+    const { result, client } = setup();
+    await waitFor(() => {
+      expect(result.current.me.isSuccess).toBe(true);
+    });
+    const changed = quick
+      ? guest
+      : { ...member, account: { ...member.account, id: '01a23ecd-d6b0-7a12-8256-2496582960b1' } };
+    server.use(http.get(base + '/me', () => HttpResponse.json(changed)));
+    await act(async () => {
+      const submit = quick
+        ? result.current.quick.submit({ intent: 'login', account_name: 'OS9A', pin: '0123' })
+        : result.current.pin.setUp('OS9A', '0123');
+      await expect(submit).rejects.toMatchObject({
+        detail: '無法確認目前的帳號，請重新整理後再試。',
+      });
+    });
+    expect(post).not.toHaveBeenCalled();
+    expect(client.getQueryData(['identity', 'me'])).toEqual(changed);
+  },
+);
+
+it.each([
+  ['503', () => problem(503, 'SYSTEM_INTERNAL_ERROR')],
+  ['連線中斷', () => HttpResponse.error()],
+] as const)('身分查詢遇到%s，自動重試耗盡才通知一次失敗', async (_label, response) => {
+  vi.useFakeTimers();
+  const read = vi.fn(response);
+  server.use(http.get(base + '/me', read));
+  const { result, onFailure } = setup();
+  await act(() => vi.advanceTimersByTimeAsync(6500));
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(result.current.me.isPending).toBe(true);
+  expect(onFailure).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(read).toHaveBeenCalledTimes(4);
+  expect(result.current.me.isError).toBe(true);
+  expect(onFailure).toHaveBeenCalledOnce();
+});
 
 it('身分被限流時重掛、聚焦、重連都不重送，session 事件清除舊資料但保留期限', async () => {
   vi.useFakeTimers();

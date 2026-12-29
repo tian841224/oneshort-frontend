@@ -1,8 +1,11 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { type ComponentProps, useEffect, useId, useRef, useState } from 'react';
 import type { components } from '../../../contract/openapi.gen';
 import { commonCopy } from '../../../shared/i18n/common-copy';
 import { useOnline } from '../../../shared/ui/connectivity';
+import { ResponsiveDialog } from '../../../shared/ui/dialog';
+import { RetryButton } from '../../../shared/ui/retry-button';
 import { reveal } from '../../../shared/ui/reveal';
 import { SettingsDialog } from '../../../shared/ui/theme-settings';
 import { Initial } from '../../../shared/ui/initial';
@@ -14,7 +17,7 @@ import { useLogout } from '../queries';
 import { UnlinkDiscordDialog } from './discord-link-dialog';
 import { AddRoleDialog, EditRoleDialog, PlayerCodeDialog } from './member-role-dialog';
 import { CurrentRole, Forward, type Me, MemberRoles, type RoleInfo } from './menu-roles';
-import { PinDialog } from './pin-dialog';
+import type { PinDialog as PinForm } from './pin-dialog';
 import { RoleDialog } from './role-dialog';
 
 type Dialog =
@@ -23,6 +26,37 @@ type Dialog =
 
 const row =
   'flex min-h-11.5 w-full items-center justify-between gap-2 rounded-md px-3 text-left font-bold text-title enabled:hover:bg-secondary disabled:text-muted';
+
+function PinDialog(props: ComponentProps<typeof PinForm>) {
+  const online = useOnline();
+  const download = useQuery({
+    queryKey: ['pin-dialog'],
+    queryFn: async () => (await import('./pin-dialog')).PinDialog,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  const Form = download.data;
+  if (Form) return <Form {...props} />;
+  return (
+    <ResponsiveDialog
+      open
+      mode="compact"
+      title={props.changing ? pinCopy.change : pinCopy.account}
+      onClose={props.onCancel}
+    >
+      {!online || download.isError ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="alert" className="text-danger">
+            {online ? pinCopy.failed : commonCopy.offline}
+          </p>
+          <RetryButton query={download} onRetry={download.refetch} />
+        </div>
+      ) : (
+        <p role="status">{pinCopy.loading}</p>
+      )}
+    </ResponsiveDialog>
+  );
+}
 
 function Divider() {
   return <div className="mx-1.5 my-2 border-t border-divider" />;

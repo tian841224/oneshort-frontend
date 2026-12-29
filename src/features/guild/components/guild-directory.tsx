@@ -8,6 +8,7 @@ import { Select, selectStyle } from '../../../shared/ui/select';
 import { useIdentityPrompt, useRequestIdentity } from '../../identity';
 import type { GuildFilters, JoinMode, MyGuild } from '../api';
 import { guildCopy as copy, joinCopy } from '../copy';
+import { useJoinResult } from '../events';
 import { useGuilds, useMyGuilds } from '../queries';
 import { isGuildName } from '../rules';
 import { GuildCards, headingStyle, Message, sectionStyle, Unread } from './guild-card';
@@ -30,6 +31,7 @@ export function GuildDirectory({
   const account =
     me.isSuccess && me.data?.account.kind === 'MEMBER' ? me.data.account.id : undefined;
   const joined = useMyGuilds(account);
+  useJoinResult(account);
   const [creating, setCreating] = useState<string>();
   const [created, setCreated] = useState<string>();
   if (creating && me.isSuccess && creating !== account) setCreating(undefined);

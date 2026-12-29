@@ -81,6 +81,8 @@ export const roleCopy = {
 };
 
 export const pinCopy = {
+  loading: '正在載入 PIN 表單…',
+  failed: '無法載入 PIN 表單，請重試。',
   notSent: 'PIN 未送出',
   account: '設定登入帳號',
   change: '變更 PIN',

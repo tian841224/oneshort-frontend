@@ -14,6 +14,14 @@ export type GuildFilters = Pick<
 >;
 export type CreateGuild = Schemas['GuildCreateGuildRequest'];
 export type UpdateGuild = Schemas['GuildUpdateGuildRequest'];
+export type GuildMember = Schemas['GuildMemberResponse'];
+export type PendingRequest = Schemas['GuildPendingRequestItem'];
+export type GuildAction =
+  | { kind: 'join'; body: Schemas['GuildJoinGuildRequest'] }
+  | { kind: 'review'; requestId: string; body: Schemas['GuildReviewJoinRequest'] }
+  | { kind: 'role'; accountId: string; role: Exclude<GuildRole, 'LEADER'> }
+  | { kind: 'kick' | 'transfer'; accountId: string }
+  | { kind: 'leave' };
 
 export async function readIcon(src: string) {
   if (!guildIcons.some((icon) => icon.src === src)) throw new Error('未知的公會圖示');
@@ -122,4 +130,80 @@ export async function updateGuild(guildId: string, body: UpdateGuild, key: strin
 
 export async function disbandGuild(guildId: string, key: string) {
   await api.DELETE('/guilds/{guildId}', { params: writeParams(guildId, key) });
+}
+
+export async function getMembers(guildId: string, cursor: string | undefined, signal: AbortSignal) {
+  const { data } = await api.GET('/guilds/{guildId}/members', {
+    signal,
+    params: { path: { guildId }, query: cursor ? { cursor } : {} },
+  });
+  if (!data) throw new Error('公會成員名單缺少回應內容');
+  return data;
+}
+
+export async function getJoinRequests(
+  guildId: string,
+  cursor: string | undefined,
+  signal: AbortSignal,
+) {
+  const { data } = await api.GET('/guilds/{guildId}/join-requests', {
+    signal,
+    params: { path: { guildId }, query: cursor ? { cursor } : {} },
+  });
+  if (!data) throw new Error('入會申請缺少回應內容');
+  return data;
+}
+
+export async function joinGuild(
+  guildId: string,
+  body: Schemas['GuildJoinGuildRequest'],
+  key: string,
+) {
+  const { data } = await api.POST('/guilds/{guildId}/join-requests', {
+    body,
+    params: writeParams(guildId, key),
+  });
+  if (data?.status !== 'PENDING' && data?.status !== 'JOINED') throw new Error('入會結果不明');
+  return data.status;
+}
+
+export async function reviewJoinRequest(
+  guildId: string,
+  requestId: string,
+  body: Schemas['GuildReviewJoinRequest'],
+  key: string,
+) {
+  await api.PATCH('/guilds/{guildId}/join-requests/{requestId}', {
+    params: { ...writeParams(guildId, key), path: { guildId, requestId } },
+    body,
+  });
+}
+
+export async function changeGuildRole(
+  guildId: string,
+  accountId: string,
+  role: Exclude<GuildRole, 'LEADER'>,
+  key: string,
+) {
+  await api.PATCH('/guilds/{guildId}/members/{accountId}', {
+    params: { ...writeParams(guildId, key), path: { guildId, accountId } },
+    body: { role },
+  });
+}
+
+export async function kickGuildMember(guildId: string, accountId: string, key: string) {
+  await api.DELETE('/guilds/{guildId}/members/{accountId}', {
+    params: { ...writeParams(guildId, key), path: { guildId, accountId } },
+  });
+}
+
+export async function transferGuild(guildId: string, accountId: string, key: string) {
+  await api.POST('/guilds/{guildId}/leadership-transfers', {
+    params: writeParams(guildId, key),
+    body: { account_id: accountId },
+  });
+}
+
+export async function leaveGuild(guildId: string, key: string) {
+  await api.DELETE('/guilds/{guildId}/members/me', { params: writeParams(guildId, key) });
 }

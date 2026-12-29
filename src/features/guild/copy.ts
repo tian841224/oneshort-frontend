@@ -16,6 +16,7 @@ export const guildCopy = {
   empty: '目前沒有可探索的公會。',
   members: (count: number) => String(count) + ' 位',
   home: '公會首頁',
+  roster: '公會成員',
   settings: '公會設定',
   description: '公會介紹',
   noDescription: '尚未填寫公會介紹。',

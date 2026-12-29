@@ -11,10 +11,16 @@ describe('errorMessage', () => {
     ).toBe('這個功能需要會員身分');
   });
 
-  it('功能錯誤碼沒有文案時顯示後端的 detail', () => {
+  it('公會額滿時使用前端文案', () => {
     expect(
       errorMessage(new ApiError({ status: 409, code: 'GUILD_FULL', detail: '公會人數已滿' })),
-    ).toBe('公會人數已滿');
+    ).toBe('公會已額滿。');
+  });
+
+  it('功能錯誤碼沒有文案時顯示後端的 detail', () => {
+    expect(
+      errorMessage(new ApiError({ status: 404, code: 'GUILD_NOT_FOUND', detail: '找不到公會' })),
+    ).toBe('找不到公會');
   });
 
   it('錯誤碼是物件原型上的名稱時不會被當成文案', () => {

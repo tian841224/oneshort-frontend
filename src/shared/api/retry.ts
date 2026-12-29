@@ -2,9 +2,11 @@ import { type Query, type QueryClient, skipToken, useQuery } from '@tanstack/rea
 import { useCallback, useSyncExternalStore } from 'react';
 import { ApiError } from './errors';
 
-/** 429 帶 Retry-After 時可以再次讀取的時間，其他錯誤為 0。 */
+/** 限流或服務暫停時依 Retry-After 等待，其他錯誤為 0。 */
 export function retryDeadline(error: unknown, receivedAt: number) {
-  return error instanceof ApiError && error.status === 429 && error.retryAfterSeconds
+  return error instanceof ApiError &&
+    (error.status === 429 || error.status === 503) &&
+    error.retryAfterSeconds
     ? receivedAt + error.retryAfterSeconds * 1000
     : 0;
 }
@@ -43,7 +45,7 @@ export function useRetrySeconds(deadline: number) {
   );
 }
 
-/** 寫入的限流期限記在 QueryClient，關閉表單不會解除後端限流。 */
+/** 寫入遇到限流或服務暫停時遵守 Retry-After，關閉表單不會解除等待。 */
 export function rememberLimit(client: QueryClient, queryKey: readonly string[], error: unknown) {
   const deadline = retryDeadline(error, Date.now());
   if (deadline) client.setQueryData<number>(queryKey, (at = 0) => Math.max(at, deadline));

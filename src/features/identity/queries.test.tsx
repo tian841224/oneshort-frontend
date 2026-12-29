@@ -6,7 +6,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { server } from '../../mocks/server';
 import { createQueryClient, notifySessionChanged } from '../../shared/api';
 import { base, created, guest, member, problem, profile } from './fixtures';
-import { useCreateGuest, useMe, useSessionSync, useQuickAuth, useUpdatePin } from './queries';
+import {
+  useConfirmAccount,
+  useCreateGuest,
+  useMe,
+  useSessionSync,
+  useQuickAuth,
+  useUpdatePin,
+} from './queries';
 
 afterEach(() => {
   focusManager.setFocused(undefined);
@@ -32,6 +39,7 @@ function setup(client = createQueryClient()) {
       );
       return {
         me: useMe(),
+        confirm: useConfirmAccount(),
         guest: useCreateGuest(),
         quick: useQuickAuth(),
         pin: useUpdatePin(member.account.id),
@@ -41,6 +49,27 @@ function setup(client = createQueryClient()) {
   );
   return { ...hook, expired, onFailure, client };
 }
+
+it.each([true, false])(
+  '同時核對多份會籍資料，依目前是否仍為原會員決定採用結果（%s）',
+  async (same) => {
+    server.use(http.get(base + '/me', () => HttpResponse.json(member)));
+    const { result } = setup();
+    await waitFor(() => {
+      expect(result.current.me.isSuccess).toBe(true);
+    });
+    const read = vi.fn(() => HttpResponse.json(same ? member : guest));
+    server.use(http.get(base + '/me', read));
+    await act(async () => {
+      const check = () => result.current.confirm(member.account.id, true);
+      const outcomes = await Promise.allSettled([check(), check(), check()]);
+      expect(outcomes.map((item) => item.status)).toEqual(
+        Array(3).fill(same ? 'fulfilled' : 'rejected'),
+      );
+    });
+    expect(read).toHaveBeenCalledOnce();
+  },
+);
 
 it.each(['快速登入', '設定 PIN'])(
   '%s 前漏收另一分頁換人通知，核對後停止身分寫入',

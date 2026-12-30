@@ -119,6 +119,14 @@ function openHome(mode: JoinMode) {
   });
   server.use(
     http.get(base + '/me', () => HttpResponse.json(account)),
+    http.get(base + '/me/guilds', () =>
+      HttpResponse.json({
+        items: current.my_role
+          ? [{ ...current, my_role: current.my_role, joined_at: current.updated_at }]
+          : [],
+        next_cursor: null,
+      } satisfies components['schemas']['PageGuildMyGuildItem']),
+    ),
     http.get(path, () => HttpResponse.json(current)),
     http.post(path + '/join-requests', async ({ request }) =>
       post(await request.json(), request.headers.get('Idempotency-Key')),
@@ -127,7 +135,18 @@ function openHome(mode: JoinMode) {
   render(
     <QueryClientProvider client={client}>
       <IdentityProvider>
-        <GuildHome guildId={current.id} onGone={vi.fn()} membersLink="公會成員" />
+        <GuildHome
+          guildId={current.id}
+          onGone={vi.fn()}
+          page="home"
+          onReturn={vi.fn()}
+          links={{
+            intro: '介紹',
+            members: <span>公會成員</span>,
+            announcements: '公告',
+            settings: '設定',
+          }}
+        />
       </IdentityProvider>
     </QueryClientProvider>,
   );
@@ -260,6 +279,37 @@ it('密碼入會設定變動後仍需密碼，再送時顯示這次的欄位錯�
   await screen.findByText('公會密碼錯誤，請重新輸入。');
   expect(screen.queryByText('入會方式已變更，請確認後再試。')).toBeNull();
   expect(post).toHaveBeenCalledTimes(2);
+});
+
+it('非成員詳情先回覆，入會核對身分途中背景重讀已確認的空清單不會中斷直接加入', async () => {
+  const initial = pendingResponse();
+  const { client, post } = openHome('OPEN');
+  server.use(http.get(base + '/me/guilds', () => initial.promise, { once: true }));
+  await waitFor(() => {
+    expect(client.getQueryData(['guild', 'detail', guild.id, account.account.id])).toMatchObject({
+      my_role: null,
+    });
+  });
+  initial.resolve(HttpResponse.json({ items: [], next_cursor: null }));
+  await screen.findByRole('button', { name: '直接加入' });
+  const check = pendingResponse();
+  const request = vi.fn(() => check.promise);
+  server.use(http.get(base + '/me', request, { once: true }));
+  await click('直接加入');
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledOnce();
+  });
+  act(() => {
+    void client.invalidateQueries({ queryKey: ['guild', 'mine'] });
+  });
+  expect(client.isFetching({ queryKey: ['guild', 'mine'] })).toBe(1);
+  expect(post).not.toHaveBeenCalled();
+  check.resolve(HttpResponse.json(account));
+  await waitFor(() => {
+    expect(post).toHaveBeenCalledOnce();
+  });
+  await screen.findByText('公會成員');
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('直接加入回 409 已是成員，先提示，重讀會籍後才開放成員入口', async () => {

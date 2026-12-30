@@ -1,0 +1,31 @@
+.guild-html {
+  overflow-wrap: anywhere;
+}
+
+.guild-html :where(ul, ol) {
+  padding-inline-start: 1.5em;
+  list-style: revert;
+}
+
+.guild-html :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: bold;
+  font-size: 1.1em;
+}
+
+.guild-html blockquote {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: 0.75em;
+}
+
+.guild-html pre {
+  white-space: pre-wrap;
+}
+
+.guild-html a {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.guild-html p:empty {
+  min-height: 1lh;
+}

@@ -34,7 +34,6 @@ export const formCopy = {
   disband: '解散公會',
   disbandWarning: '所有成員都會離會，公會的隊伍也會關閉，而且無法復原。',
   count: (members: number) => `${String(members)} 位`,
-  revoked: '你已經不是會長，無法修改公會設定。',
   verify: '核對結果',
   unknown: '尚未收到結果，請核對這次操作是否成功。',
 };

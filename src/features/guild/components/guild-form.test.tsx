@@ -1,5 +1,5 @@
-import { focusManager, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { focusManager, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { expect, it, vi } from 'vitest';
 import { server } from '../../../mocks/server';
@@ -37,20 +37,40 @@ async function submit(name: string) {
   fireEvent.click(button(name));
 }
 
-async function open(initial?: GuildDetail) {
+async function open(initial?: GuildDetail, inline = false) {
   const client = createQueryClient();
+  const accountId = 'account';
   const handlers = { onClose: vi.fn(), onCreated: vi.fn(), onDisbanded: vi.fn() };
   server.use(
-    http.get(url + '/me', () => HttpResponse.json({ account: { id: 'account', kind: 'MEMBER' } })),
+    http.get(url + '/me', () => HttpResponse.json({ account: { id: accountId, kind: 'MEMBER' } })),
   );
-  function Page({ detail, disabled }: { detail: GuildDetail | undefined; disabled: boolean }) {
+  function Page({
+    detail,
+    disabled,
+    recovery,
+  }: {
+    detail: GuildDetail | undefined;
+    disabled: boolean;
+    recovery: boolean;
+  }) {
     const { data } = useMe();
+    useQuery({
+      queryKey: ['guild', 'mine', accountId],
+      queryFn: () => (detail ? [{ ...detail, joined_at: detail.created_at }] : []),
+    });
+    useQuery({
+      queryKey: ['guild', 'detail', detail?.id, accountId],
+      queryFn: () => detail ?? null,
+      enabled: !!detail,
+    });
     return (
       data && (
         <GuildForm
           onClose={handlers.onClose}
-          accountId={data.account.id}
+          accountId={accountId}
           disabled={disabled}
+          inline={inline}
+          recovery={recovery && <button type="button">重試</button>}
           {...(detail
             ? { guild: detail, onDisbanded: handlers.onDisbanded }
             : { onCreated: handlers.onCreated })}
@@ -58,23 +78,117 @@ async function open(initial?: GuildDetail) {
       )
     );
   }
-  function frame(detail?: GuildDetail, disabled = false) {
+  function frame(detail?: GuildDetail, disabled = false, recovery = false) {
     return (
       <QueryClientProvider client={client}>
-        <Page detail={detail} disabled={disabled} />
+        <Page detail={detail} disabled={disabled} recovery={recovery} />
       </QueryClientProvider>
     );
   }
   const view = render(frame(initial));
-  await screen.findByRole('dialog', { name: initial ? '公會設定' : '建立公會' });
+  await screen.findByRole(inline && initial ? 'form' : 'dialog', {
+    name: initial ? '公會設定' : '建立公會',
+  });
   return {
     ...handlers,
     client,
-    refresh: (detail: GuildDetail, disabled = false) => {
-      view.rerender(frame(detail, disabled));
+    refresh: (detail: GuildDetail, disabled = false, recovery = false) => {
+      view.rerender(frame(detail, disabled, recovery));
     },
   };
 }
+
+it('設定分頁直接顯示具名表單，儲存只送變更的欄位', async () => {
+  const patch = vi.fn<(body: unknown) => void>();
+  server.use(
+    http.patch(url + '/guilds/' + guild.id, async ({ request }) => {
+      patch(await request.json());
+      return HttpResponse.json(guild);
+    }),
+  );
+  const { onClose } = await open(guild, true);
+  const form = within(screen.getByRole('form', { name: '公會設定' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  form.getByRole('heading', { name: '公會設定' });
+  expect(form.getByRole<HTMLButtonElement>('button', { name: '儲存' }).disabled).toBe(true);
+  fill('公會名稱', '水世界');
+  await submit('儲存');
+  await waitFor(() => {
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+  expect(patch).toHaveBeenCalledExactlyOnceWith({ name: '水世界' });
+});
+
+it('設定分頁改選需審核後清除密碼，送出只更新加入方式', async () => {
+  const patch = vi.fn<(body: unknown) => void>();
+  server.use(
+    http.patch(url + '/guilds/' + guild.id, async ({ request }) => {
+      patch(await request.json());
+      return HttpResponse.json(guild);
+    }),
+  );
+  const { onClose } = await open(guild, true);
+  const mode = screen.getByRole<HTMLSelectElement>('combobox', { name: '加入方式' });
+  expect(mode.value).toBe('PASSWORD');
+  fill('公會密碼', 'maple');
+  fireEvent.change(mode, { target: { value: 'OPEN' } });
+  expect(screen.queryByLabelText('公會密碼')).toBeNull();
+  fireEvent.change(mode, { target: { value: 'PASSWORD' } });
+  expect(input('公會密碼').value).toBe('');
+  fireEvent.change(mode, { target: { value: 'APPROVAL' } });
+  await submit('儲存');
+  await waitFor(() => {
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+  expect(patch).toHaveBeenCalledExactlyOnceWith({ join_mode: 'APPROVAL' });
+});
+
+it('設定分頁選圖及返回解散確認都保留草稿並歸還焦點，取消不送出', async () => {
+  const write = vi.fn(() => HttpResponse.error());
+  server.use(
+    http.patch(url + '/guilds/' + guild.id, write),
+    http.delete(url + '/guilds/' + guild.id, write),
+  );
+  const { onClose } = await open(guild, true);
+  fill('公會名稱', '水世界');
+  button('選擇圖示').focus();
+  fireEvent.click(button('選擇圖示'));
+  screen.getByRole('dialog', { name: '選擇公會圖示' });
+  fireEvent.click(button('公會圖示 1'));
+  expect(document.activeElement).toBe(button('選擇圖示'));
+  expect(input('公會名稱').value).toBe('水世界');
+  button('解散公會').focus();
+  fireEvent.click(button('解散公會'));
+  const confirm = within(screen.getByRole('dialog', { name: '解散公會' }));
+  confirm.getByText('所有成員都會離會，公會的隊伍也會關閉，而且無法復原。');
+  fireEvent.click(confirm.getByRole('button', { name: '返回' }));
+  expect(document.activeElement).toBe(button('解散公會'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(input('公會名稱').value).toBe('水世界');
+  expect(screen.getByRole('img', { name: '公會圖示' }).getAttribute('src')).toContain(
+    'guild-01.png',
+  );
+  fireEvent.click(button('取消'));
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('設定分頁重讀失敗時只在視窗提供重試，確認失去會長資格後清除草稿', async () => {
+  const { refresh } = await open(guild, true);
+  fill('公會名稱', '水世界');
+  refresh(guild, true, true);
+  within(screen.getByRole('dialog', { name: '公會設定' })).getByRole('button', { name: '重試' });
+  expect(screen.queryByDisplayValue('水世界')).toBeNull();
+  refresh({ ...guild, my_role: 'OFFICER' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('form', { name: '公會設定' })).toBeNull();
+  expect(screen.queryByDisplayValue('水世界')).toBeNull();
+  expect(screen.queryByRole('button', { name: '儲存' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '解散公會' })).toBeNull();
+  refresh(guild);
+  expect(input('公會名稱').value).toBe('弓箭手村');
+  expect(button('儲存').disabled).toBe(true);
+});
 
 it('背景身分重讀失敗並因失焦而暫停時，送出不占用另一分頁登出所需的鎖', async () => {
   const { client } = await open();
@@ -303,7 +417,7 @@ it.each(['OPEN', 'APPROVAL'] as const)(
   },
 );
 
-it('解散須再次確認，返回保留草稿，確認視窗中失去會長資格會停用儲存並移除解散', async () => {
+it('解散須再次確認，返回保留草稿，確認視窗中失去會長資格會卸載設定與解散視窗', async () => {
   const { refresh } = await open(guild);
   fill('公會名稱', '水世界');
   const disband = button('解散公會');
@@ -318,9 +432,9 @@ it('解散須再次確認，返回保留草稿，確認視窗中失去會長資�
   expect(input('公會名稱').value).toBe('水世界');
   fireEvent.click(button('解散公會'));
   refresh({ ...guild, my_role: 'OFFICER' });
-  await screen.findByText('你已經不是會長，無法修改公會設定。');
-  expect(input('公會名稱').matches(':disabled')).toBe(true);
-  expect(button('儲存').disabled).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByLabelText('公會名稱')).toBeNull();
+  expect(screen.queryByRole('button', { name: '儲存' })).toBeNull();
   expect(screen.queryByRole('button', { name: '解散公會' })).toBeNull();
   expect(screen.queryByRole('button', { name: '取消' })).toBeNull();
 });
@@ -397,7 +511,7 @@ it.each(['建立公會', '儲存', '解散公會', '核對結果'])(
       http.delete(url + '/guilds/' + guild.id, write),
     );
     const editing = action === '儲存' || action === '解散公會';
-    await open(editing ? guild : undefined);
+    const { client } = await open(editing ? guild : undefined);
     fill('公會名稱', '水世界');
     if (action === '解散公會') fireEvent.click(button(action));
     if (action === '核對結果') {
@@ -413,6 +527,7 @@ it.each(['建立公會', '儲存', '解散公會', '核對結果'])(
     expect((await screen.findByRole('alert')).textContent).toBe(
       '無法確認目前的帳號，請重新整理後再試。',
     );
+    expect(client.getQueryData(['identity', 'me'])).toMatchObject({ account: { id: 'other' } });
     await sessionEventSettled();
     expect(write).not.toHaveBeenCalled();
   },

@@ -1,5 +1,7 @@
 import type { GuildRole, JoinMode } from './api';
 
+export const guildChanged = '公會資料已變更，請重新確認。';
+
 export const guildCopy = {
   title: '公會',
   create: '建立公會',
@@ -16,6 +18,9 @@ export const guildCopy = {
   empty: '目前沒有可探索的公會。',
   members: (count: number) => String(count) + ' 位',
   home: '公會首頁',
+  announcements: '公會公告',
+  navigation: '公會功能',
+  tabs: { intro: '介紹', announcements: '公告', members: '成員', settings: '設定' },
   roster: '公會成員',
   settings: '公會設定',
   description: '公會介紹',

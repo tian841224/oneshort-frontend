@@ -16,7 +16,13 @@ export type CreateGuild = Schemas['GuildCreateGuildRequest'];
 export type UpdateGuild = Schemas['GuildUpdateGuildRequest'];
 export type GuildMember = Schemas['GuildMemberResponse'];
 export type PendingRequest = Schemas['GuildPendingRequestItem'];
+export type Announcement = Schemas['GuildAnnouncementResponse'];
+export type AnnouncementChange =
+  | { operation: 'create'; body: Schemas['GuildCreateAnnouncementRequest'] }
+  | { operation: 'update'; announcementId: string; body: Schemas['GuildUpdateAnnouncementRequest'] }
+  | { operation: 'delete'; announcementId: string };
 export type GuildAction =
+  | { kind: 'announcement'; change: AnnouncementChange }
   | { kind: 'join'; body: Schemas['GuildJoinGuildRequest'] }
   | { kind: 'review'; requestId: string; body: Schemas['GuildReviewJoinRequest'] }
   | { kind: 'role'; accountId: string; role: Exclude<GuildRole, 'LEADER'> }
@@ -66,6 +72,33 @@ export async function getGuild(guildId: string, signal: AbortSignal) {
   const { data } = await api.GET('/guilds/{guildId}', { signal, params: { path: { guildId } } });
   if (!data) throw new Error('公會首頁缺少回應內容');
   return data;
+}
+
+function validAnnouncement(item: Announcement | undefined, guildId: string) {
+  return (
+    !!item?.id &&
+    item.guild_id === guildId &&
+    typeof item.title === 'string' &&
+    typeof item.body_html === 'string' &&
+    typeof item.pinned === 'boolean' &&
+    (item.author_account_id === null || typeof item.author_account_id === 'string') &&
+    Number.isFinite(Date.parse(item.created_at)) &&
+    Number.isFinite(Date.parse(item.updated_at))
+  );
+}
+
+export async function getAnnouncements(guildId: string, signal: AbortSignal) {
+  const { data } = await api.GET('/guilds/{guildId}/announcements', {
+    signal,
+    params: { path: { guildId } },
+  });
+  if (
+    !Array.isArray(data?.items) ||
+    !data.items.every((item) => validAnnouncement(item, guildId))
+  ) {
+    throw new Error('公會公告回應不完整');
+  }
+  return data.items;
 }
 
 const detailFields = [
@@ -118,6 +151,39 @@ export async function createGuild({ body, key }: { body: CreateGuild; key: strin
 
 function writeParams(guildId: string, key: string) {
   return { path: { guildId }, header: { 'Idempotency-Key': key } };
+}
+
+export async function createAnnouncement(
+  guildId: string,
+  body: Schemas['GuildCreateAnnouncementRequest'],
+  key: string,
+) {
+  const { data } = await api.POST('/guilds/{guildId}/announcements', {
+    body,
+    params: writeParams(guildId, key),
+  });
+  if (!validAnnouncement(data, guildId)) throw new Error('新增公告回應不完整');
+}
+
+export async function updateAnnouncement(
+  guildId: string,
+  announcementId: string,
+  body: Schemas['GuildUpdateAnnouncementRequest'],
+  key: string,
+) {
+  const { data } = await api.PATCH('/guilds/{guildId}/announcements/{announcementId}', {
+    body,
+    params: { ...writeParams(guildId, key), path: { guildId, announcementId } },
+  });
+  if (data?.id !== announcementId || !validAnnouncement(data, guildId))
+    throw new Error('修改公告回應不完整');
+}
+
+export async function deleteAnnouncement(guildId: string, announcementId: string, key: string) {
+  const { response } = await api.DELETE('/guilds/{guildId}/announcements/{announcementId}', {
+    params: { ...writeParams(guildId, key), path: { guildId, announcementId } },
+  });
+  if (response.status !== 204) throw new Error('刪除公告回應不完整');
 }
 
 export async function updateGuild(guildId: string, body: UpdateGuild, key: string) {

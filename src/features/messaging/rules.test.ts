@@ -29,6 +29,22 @@ describe('送出前的檢查', () => {
   const lobby = { room: 'lobby', client_msg_id: id, sender_character_id: id };
   /** 其他欄位最長的情況：在隊伍聊天 tag 對方。 */
   const party = { ...lobby, room: `party:${id}:chat`, mention_character_id: id };
+  const guild = { ...lobby, room: `guild:${id}` };
+
+  it('公會發言依清洗後的 HTML 和可見文字檢查，換行與跳脫字元不重複計字', () => {
+    expect(isTooLong(guild)).toBe(false);
+    expect(isTooLong({ ...guild, body_html: '😀'.repeat(10000) })).toBe(false);
+    expect(isTooLong({ ...guild, body_html: '😀'.repeat(10001) })).toBe(true);
+    expect(isTooLong({ ...guild, body_html: '字'.repeat(9999) + '<br>&amp;' })).toBe(false);
+    expect(isTooLong({ ...guild, body_html: '&amp;'.repeat(4000) })).toBe(false);
+    expect(isTooLong({ ...guild, body_html: '&amp;'.repeat(4000) + '字' })).toBe(true);
+  });
+
+  it('公會的較大訊框上限只適用公會房，不能用 body_html 放寬其他房間', () => {
+    for (const room of ['lobby', party.room, 'guild:' + id + ':officers']) {
+      expect(isTooLong({ ...guild, room, body_html: '字'.repeat(3000) })).toBe(true);
+    }
+  });
 
   it.each([
     ['2000 個中文字', '字'.repeat(2000), false],
@@ -184,6 +200,15 @@ describe('合併訊息', () => {
     expect(merged).toHaveLength(300);
     expect(merged[0]?.message_id).toBe('50');
     expect(merged.at(-1)?.message_id).toBe('349');
+  });
+
+  it('公會回傳的引號實體與待確認原文相同，字面實體及其他內容仍各自顯示', () => {
+    const received = said(10, '', { body_html: 'Let&#39;s &#34;go&#34;<br>集合' });
+    const pending = { sender: received.sender, after: '9', body: '', html: 'Let\'s "go"<br>集合' };
+    expect(isListed([received], pending)).toBe(true);
+    expect(isListed([received], { ...pending, html: 'Let&amp;#39;s "go"<br>集合' })).toBe(false);
+    expect(isListed([received], { ...pending, after: '10' })).toBe(false);
+    expect(isListed([received], { ...pending, html: 'Let\'s "go"集合' })).toBe(false);
   });
 
   it('以送出之後的發言者與內容判斷訊息是否已在列表', () => {

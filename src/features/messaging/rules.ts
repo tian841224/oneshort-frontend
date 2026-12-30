@@ -1,4 +1,5 @@
 import type { components } from '../../contract/openapi.gen';
+import { sameGuildHtml } from '../../shared/text';
 
 export type ChatMessage = components['schemas']['EventsChatMessageCreated'];
 
@@ -16,8 +17,8 @@ export interface Draft {
 
 /** 去掉前後空白後的字數上限，以 Unicode 字元計算。 */
 const MAX_LENGTH = 2000;
-/** 一次送出的資料超過 8 KiB 時，後端會直接關閉連線。保留 40 位元組給操作名稱與編號。 */
-const MAX_REQUEST_BYTES = 8 * 1024 - 40;
+const GUILD_MAX_VISIBLE_LENGTH = 10000;
+const GUILD_MAX_HTML_LENGTH = 20000;
 /** 最多顯示的則數。歷史紀錄最多 100 則，其餘留給之後收到的訊息，避免往上看時舊訊息一直被移除。 */
 const MAX_MESSAGES = 300;
 
@@ -25,13 +26,23 @@ export function isBlank(body: string) {
   return body.trim() === '';
 }
 
-export type ChatRequest = components['schemas']['MessagingSendChatRequest'] & { body: string };
+export type ChatRequest = components['schemas']['MessagingSendChatRequest'];
 
 export function isTooLong(request: ChatRequest) {
-  return (
-    Array.from(request.body.trim()).length > MAX_LENGTH ||
-    new TextEncoder().encode(JSON.stringify(request)).length > MAX_REQUEST_BYTES
-  );
+  const guild = /^guild:[^:]+$/.test(request.room);
+  if (guild) {
+    const html = request.body_html ?? '';
+    if (Array.from(html).length > GUILD_MAX_HTML_LENGTH) return true;
+    // 發言只接受純文字轉換產生的換行與三種實體，換行不算可見文字，每個實體算一字。
+    const visible = html
+      .replaceAll('<br>', '')
+      .replace(/&(?:amp|lt|gt);/g, '_')
+      .trim();
+    if (Array.from(visible).length > GUILD_MAX_VISIBLE_LENGTH) return true;
+  } else if (Array.from(request.body?.trim() ?? '').length > MAX_LENGTH) return true;
+  // 連同操作與 ref 計算 UTF-8 位元組，避免後端因訊框過大關閉整條連線。
+  const frame = JSON.stringify({ op: 'chat.send', ...request, ref: '9999999999' });
+  return new TextEncoder().encode(frame).length > (guild ? 128 : 8) * 1024;
 }
 
 /** 帶入「@名稱」tag 訊息的發言者。一則訊息只能 tag 一人，因此取代先前帶入的。 */
@@ -109,12 +120,25 @@ export function mergeHistory(
  */
 export function isListed(
   messages: ChatMessage[],
-  { body, sender, after }: Pick<ChatMessage, 'body' | 'sender'> & { after: string | undefined },
+  {
+    body,
+    html,
+    sender,
+    after,
+  }: Pick<ChatMessage, 'body' | 'sender'> & {
+    html?: string | undefined;
+    after: string | undefined;
+  },
+  initial?: { through: number; live: string[] },
 ) {
   return messages.some(
     (message) =>
-      message.body === body &&
       message.sender.id === sender.id &&
-      Number(message.message_id) > Number(after ?? 0),
+      Number(message.message_id) > Number(after ?? 0) &&
+      // 首批歷史載入前送出時，舊紀錄裡的同一句話不能當成這次的推播。
+      (!initial ||
+        Number(message.message_id) > initial.through ||
+        initial.live.includes(message.message_id)) &&
+      (html !== undefined ? sameGuildHtml(message.body_html, html) : message.body === body),
   );
 }

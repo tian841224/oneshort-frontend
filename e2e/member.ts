@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { type APIRequestContext, expect } from '@playwright/test';
 import { localConnection } from '../scripts/local-https';
 import type { components } from '../src/contract/openapi.gen';
@@ -11,11 +12,17 @@ const { frontend, backend } = localConnection(process.env);
 const api = backend + '/api/v3';
 
 /** 以測試專用的路由取得會員身分，不占用建立訪客的 IP 額度。 */
-export async function signIn({ request }: { request: APIRequestContext }) {
-  const response = await request.post(backend + '/api/v3/dev/sessions', {
-    headers: { origin: frontend },
-    data: { account_name: crypto.randomUUID().slice(0, 8).toUpperCase(), name: '星野凜' },
-  });
+export async function signIn({ request }: { request: Pick<APIRequestContext, 'post'> }) {
+  const data = { account_name: crypto.randomUUID().slice(0, 8).toUpperCase(), name: '星野凜' };
+  const create = () => request.post(api + '/dev/sessions', { headers: { origin: frontend }, data });
+  let response = await create();
+  // 同一台機器的測試共用匿名寫入額度。只在建立測試身分收到明確的等待秒數時重試一次。
+  if (response.status() === 429) {
+    const seconds = response.headers()['retry-after'];
+    expect(seconds).toMatch(/^[1-3]$/);
+    await delay(Number(seconds) * 1000);
+    response = await create();
+  }
   expect(response.status()).toBe(200);
 }
 

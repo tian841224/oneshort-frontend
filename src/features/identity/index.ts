@@ -10,9 +10,13 @@ export { LoginPage } from './components/login-page';
 export type { DiscordFailure } from './hooks/use-discord-redirect';
 export {
   type OwnCharacter,
+  memberAccount,
+  observeMe,
   pendingIdentityRead,
   rereadIdentity,
+  useAccountWrite,
   useConfirmAccount,
+  useConfirmMember,
   useIsSwitchingCharacter,
   useKnowsOwnCharacters,
   useMe,

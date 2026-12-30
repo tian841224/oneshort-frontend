@@ -20,7 +20,7 @@ export interface GuildMembersProps {
   guild: GuildDetail;
   accountId: string;
   onLeaving?: (pending: boolean) => void;
-  onLeft: () => void;
+  onLeft: (checking: boolean) => void;
   disabled?: boolean;
   suspended?: boolean;
 }
@@ -56,7 +56,7 @@ export function useMemberActions(
 ) {
   const online = useOnline();
   const seconds = useGuildLimits();
-  const operate = useGuildOperation(guild.id, suspended ? null : accountId);
+  const operate = useGuildOperation(guild.id, suspended ? null : accountId, onLeft);
   const [choice, choose] = useState<MemberChoice>();
   const [failure, setFailure] = useState<unknown>();
   const [pending, setPending] = useState(false);
@@ -140,7 +140,6 @@ export function useMemberActions(
       if (item.kind === 'leave') onLeaving?.(true);
       await operate(action, intent, () => canSend.current(item));
       reset();
-      if (item.kind === 'leave') onLeft();
     } catch (error) {
       if (item.kind === 'leave') onLeaving?.(false);
       if (
@@ -172,6 +171,7 @@ export function useMemberActions(
       : undefined;
   return {
     pending,
+    locked: !!disabled || pending || verify,
     seconds,
     verify,
     select,

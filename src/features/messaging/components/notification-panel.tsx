@@ -1,5 +1,13 @@
-import { Fragment, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { errorMessage } from '../../../shared/api';
+import {
+  type ComponentProps,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
+import { errorMessage, isRetryable } from '../../../shared/api';
 import { commonCopy } from '../../../shared/i18n/common-copy';
 import { formatDay } from '../../../shared/time/schedule';
 import { Button } from '../../../shared/ui/button';
@@ -8,13 +16,13 @@ import { FlashNotice } from '../../../shared/ui/flash-notice';
 import { type useMe, useRequestIdentity } from '../../identity';
 import { notificationCopy as copy } from '../copy';
 import { notificationContent } from '../notification-content';
-import { useNotifications, useNotificationWrites, useRereadNotifications } from '../notifications';
+import { bellCopy } from '../notification-copy';
 import {
-  NotificationFailure,
-  NotificationFrame,
-  NotificationMessage,
-  NotificationSkeleton,
-} from './notification-frame';
+  useNotifications,
+  useNotificationWrites,
+  useRereadNotifications,
+} from '../notification-list/queries';
+import { NotificationFrame, NotificationMessage, NotificationSkeleton } from './notification-frame';
 import { RetryButton } from '../../../shared/ui/retry-button';
 import { NotificationRow } from './notification-row';
 
@@ -110,7 +118,10 @@ function Notifications({
     else onEnterParty(partyId);
   }
 
+  // 批次操作可能要等前一筆已讀完成。點下時就停用，不等佇列開始執行。
+  const [busy, setBusy] = useState(false);
   function run(action: typeof readAll) {
+    setBusy(true);
     setNotice(undefined);
     // 送出後按鈕會停用或消失，先移到標題，鍵盤操作才不會離開通知。
     heading.current?.focus({ preventScroll: true });
@@ -118,10 +129,12 @@ function Notifications({
       onError: (error) => {
         setNotice(errorMessage(error));
       },
+      onSettled: () => {
+        setBusy(false);
+      },
     });
   }
 
-  const busy = readAll.isPending || clear.isPending;
   const actions = items && (items.length > 0 || unread > 0) && (
     <div className="flex gap-2.5 lg:gap-0">
       {seconds > 0 ? (
@@ -248,5 +261,18 @@ function Failed({ text, children }: { text: string; children: ReactNode }) {
       </p>
       {children}
     </div>
+  );
+}
+
+/** 讀取失敗，或離線而沒有內容。 */
+function NotificationFailure({ query, onRetry }: ComponentProps<typeof RetryButton>) {
+  const { error } = query;
+  return (
+    <NotificationMessage
+      failed
+      text={error && !isRetryable(error) ? errorMessage(error) : bellCopy.failed}
+    >
+      <RetryButton query={query} onRetry={onRetry} />
+    </NotificationMessage>
   );
 }

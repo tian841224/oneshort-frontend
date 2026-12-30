@@ -4,13 +4,17 @@ import { useIsDesktop } from '../../../shared/ui/use-desktop';
 import type { OwnCharacter, useMe } from '../../identity';
 import { chatCopy as copy } from '../copy';
 import { useUnread } from '../hooks/use-unread';
-import { LOBBY, messagingKeys, partyChannel } from '../queries';
+import { type Channel, guildChannel, LOBBY, messagingKeys, partyChannel } from '../queries';
 import { ChatList } from './chat-list';
 import { Conversation } from './conversation';
 import { Count } from './count';
 
+function selectionId({ room, guild }: Channel) {
+  return guild ? room + ':' + guild.joinedAt : room;
+}
+
 /**
- * 大廳聊天與各隊伍聊天。隊伍聊天在隊期間一直掛載，不論在哪一頁都會收到訊息並計算未讀數。
+ * 隊伍與公會聊天在有資格期間一直掛載，不論在哪一頁都會收到訊息並計算未讀數。
  * 大廳聊天在登入後同樣一直掛載，才知道有沒有人 tag。未登入時第一次看得見才讀取，之後保持掛載。
  */
 export function ChatPanel({
@@ -19,6 +23,10 @@ export function ChatPanel({
   account,
   parties,
   openedParty,
+  guilds = [],
+  guildsConfirmed = false,
+  guildsChecking = false,
+  onGuildAccessLost,
   visible,
   tab,
 }: {
@@ -30,34 +38,58 @@ export function ChatPanel({
   parties: { id: string; title: string }[];
   /** 目前開啟的房間頁，不一定已經入隊。 */
   openedParty: string | undefined;
+  guilds?: { id: string; title: string; joinedAt: string }[];
+  guildsConfirmed?: boolean;
+  guildsChecking?: boolean;
+  onGuildAccessLost?: (guildId: string) => void;
   /** 聊天目前看得見。 */
   visible: boolean;
   /** 手機的「聊天」分頁，顯示 tag 或未讀總數的位置。 */
   tab: HTMLElement | null;
 }) {
   const isDesktop = useIsDesktop();
-  /** 目前的隊伍聊天，沒有時為大廳聊天。 */
+  /** 離會又加入時視為新對話，回到大廳。 */
   const [selected, setSelected] = useState<string>();
   const [entered, setEntered] = useState<string>();
+  const [owner, setOwner] = useState(account);
   const [lobbyNeeded, setLobbyNeeded] = useState(false);
-  const joined = parties.find(({ id }) => id === openedParty)?.id;
-  // 離隊後回到大廳聊天，之後重新加入也不自動切換。
-  if (selected && !parties.some(({ id }) => id === selected)) setSelected(undefined);
+  const teams = parties.map(({ id, title }) => ({
+    title,
+    channel: partyChannel({ id, account: account ?? '', confirmed: !!me }),
+  }));
+  const member = me?.account.kind === 'MEMBER' && me.account.id === account;
+  const confirmed = member && guildsConfirmed;
+  const groups =
+    account && (member || me === undefined)
+      ? guilds.map(({ id, title, joinedAt }) => ({
+          title,
+          channel: guildChannel({
+            id,
+            account,
+            joinedAt,
+            confirmed,
+            canSend: confirmed && !guildsChecking,
+          }),
+        }))
+      : [];
+  const rooms = [...teams, ...groups];
+  const joined = teams.find(({ channel }) => channel.party?.id === openedParty)?.channel.room;
+  if (account !== owner) {
+    setOwner(account);
+    setSelected(undefined);
+  }
+  if (selected && !rooms.some(({ channel }) => selectionId(channel) === selected))
+    setSelected(undefined);
   // 進入已入隊的房間頁，或在房間頁入隊時切到該隊的聊天。
   if (joined !== entered) {
     setEntered(joined);
     if (joined) setSelected(joined);
   }
-  // 確認身分前先隱藏隊伍聊天，不卸載，仍是同一個帳號時才能恢復草稿與還沒有結果的訊息。
-  const current = me ? selected : undefined;
+  const available = me ? rooms.filter(({ channel }) => channel.guild?.confirmed !== false) : [];
+  const current = available.find(({ channel }) => selectionId(channel) === selected)?.channel;
   if ((me || (visible && !current)) && !lobbyNeeded) setLobbyNeeded(true);
-
-  const rooms = parties.map((party) => ({
-    ...party,
-    channel: partyChannel({ id: party.id, account: account ?? '', confirmed: !!me }),
-  }));
   // 確認身分期間只是暫時露出大廳聊天，不算看過。
-  const reading = selected ? rooms.find(({ id }) => id === current)?.channel : LOBBY;
+  const reading = selected ? current : LOBBY;
   const counts = useUnread(
     [...rooms.map(({ channel }) => channel), ...(lobbyNeeded ? [LOBBY] : [])],
     own,
@@ -67,12 +99,12 @@ export function ChatPanel({
   const entries = [
     {
       id: undefined,
-      title: isDesktop ? copy.lobbyTitle : copy.lobby,
+      title: isDesktop || groups.length ? copy.lobbyTitle : copy.lobby,
       unread: 0,
       mentions: me ? (counts[rooms.length]?.mentions ?? 0) : 0,
     },
-    ...(me ? rooms : []).map(({ id, title }, index) => ({
-      id,
+    ...available.map(({ channel, title }, index) => ({
+      id: selectionId(channel),
       title,
       unread: 0,
       mentions: 0,
@@ -81,12 +113,10 @@ export function ChatPanel({
   ];
   const total = (of: 'unread' | 'mentions') => entries.reduce((sum, entry) => sum + entry[of], 0);
   const badge = total('mentions') > 0 ? 'mentions' : 'unread';
-  // 桌機固定顯示，位置不隨有沒有加入隊伍改變。手機的空間小，有隊伍可以切換時才顯示。
+  // 桌機固定顯示，位置不隨有沒有加入隊伍改變。手機有其他聊天室可切換時才顯示。
   const list = (isDesktop || entries.length > 1) && (
-    <ChatList entries={entries} selected={current} onSelect={setSelected} />
+    <ChatList entries={entries} selected={current && selected} onSelect={setSelected} />
   );
-  // 手機的切換列已經標示目前的聊天室。
-  const titleClass = list ? 'max-lg:sr-only lg:mt-4.5' : '';
   return (
     <div className="flex h-full min-h-0 flex-col">
       {list}
@@ -105,19 +135,18 @@ export function ChatPanel({
         <Conversation
           channel={LOBBY}
           title={copy.lobbyTitle}
-          titleClass={titleClass}
           hidden={current !== undefined}
           me={me}
           own={own}
         />
       )}
-      {rooms.map(({ id, title, channel }) => (
+      {rooms.map(({ title, channel }) => (
         <Conversation
           key={messagingKeys.chat(channel).join()}
           channel={channel}
           title={title}
-          titleClass={titleClass}
-          hidden={current !== id}
+          hidden={current?.room !== channel.room}
+          onGuildAccessLost={onGuildAccessLost}
           me={me}
           own={own}
         />

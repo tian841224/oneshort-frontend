@@ -245,15 +245,23 @@ describe('讀取失敗', () => {
   });
 
   it('離線時不能重試，恢復連線後可以', async () => {
-    serveOnline(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
+    const read = serveOnline(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
     await open();
     await within(panel()).findByRole('alert');
     const connected = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     act(() => void window.dispatchEvent(new Event('offline')));
     expect(button('重試').disabled).toBe(true);
+    const before = read.mock.calls.length;
     connected.mockReturnValue(true);
     act(() => void window.dispatchEvent(new Event('online')));
-    expect(button('重試').disabled).toBe(false);
+    // 連線恢復會自動重讀。等這次讀取也失敗，再確認使用者能手動重試。
+    await waitFor(() => {
+      expect(read.mock.calls.length).toBeGreaterThan(before);
+      expect(button('重試').disabled).toBe(false);
+    });
+    serveOnline([kuro]);
+    fireEvent.click(button('重試'));
+    await listed('Kuro｜#KR173000｜Lv. 173 夜使者');
   });
 
   it('限流時倒數後才能重試', async () => {

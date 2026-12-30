@@ -4,12 +4,14 @@ import { ApiError, errorMessage, keepsIdempotencyKey, useIntentKey } from '../..
 import { useMemberWrite } from '../../identity';
 import { guildHtml, guildText } from '../../../shared/text';
 import type { CreateGuild, GuildDetail, JoinMode, UpdateGuild } from '../api';
+import { guildChanged } from '../copy';
 import { formCopy as copy } from '../form-copy';
 import { guildIcon } from '../icons';
 import {
   useCreateGuild,
   useDisbandGuild,
   useGuildLimits,
+  useGuildWriteAccess,
   useReadGuildIcon,
   useUpdateGuild,
 } from '../queries';
@@ -72,14 +74,13 @@ export function useGuildForm(props: GuildFormProps) {
   const [verify, setVerify] = useState(false);
   const [passwordId, changePassword] = useState('');
   const write = useMemberWrite();
+  const confirmed = useGuildWriteAccess(saved?.id ?? '', accountId);
   const readIcon = useReadGuildIcon();
   const create = useCreateGuild();
-  const update = useUpdateGuild(saved?.id ?? '');
-  const disband = useDisbandGuild(saved?.id ?? '');
+  const update = useUpdateGuild(saved?.id ?? '', accountId);
   const keyed = useIntentKey();
   const seconds = useGuildLimits();
-  const revoked = !!guild && guild.my_role !== 'LEADER';
-  const unavailable = revoked || !!disabled;
+  const unavailable = (!!guild && guild.my_role !== 'LEADER') || !!disabled;
   const state = useRef<'ready' | 'disabled' | 'closed'>('closed');
   const sending = useRef(false);
   useLayoutEffect(() => {
@@ -88,6 +89,9 @@ export function useGuildForm(props: GuildFormProps) {
       state.current = 'closed';
     };
   }, [unavailable]);
+  const disband = useDisbandGuild(saved?.id ?? '', accountId, () => {
+    if (props.guild) props.onDisbanded();
+  });
 
   const keep = initial.mode === 'PASSWORD';
   const secret = mode === 'PASSWORD' ? password : '';
@@ -109,7 +113,6 @@ export function useGuildForm(props: GuildFormProps) {
     (mode !== 'PASSWORD' || isGuildPassword(password, keep));
   const ready = !unavailable && dirty && valid && Object.keys(errors).length === 0;
   const locked = unavailable || pending || verify;
-  const error = revoked ? copy.revoked : failure;
 
   function report(reason: unknown) {
     let marked = false;
@@ -144,11 +147,13 @@ export function useGuildForm(props: GuildFormProps) {
         }
       }
       await write(accountId, async () => {
-        if (!canSend()) return;
+        if (!canSend()) {
+          if (saved && state.current !== 'closed') setFailure(guildChanged);
+          return;
+        }
 
         if (deleting && props.guild) {
           await keyed('disband', (key) => disband({ key }));
-          if (state.current !== 'closed') props.onDisbanded();
           return;
         }
 
@@ -198,7 +203,7 @@ export function useGuildForm(props: GuildFormProps) {
   }
 
   function canSend() {
-    return state.current === 'ready';
+    return state.current === 'ready' && (!saved || confirmed());
   }
 
   return {
@@ -209,13 +214,12 @@ export function useGuildForm(props: GuildFormProps) {
     keep,
     ready,
     locked,
-    revoked,
     pending,
-    error,
+    error: failure,
     seconds,
     verify,
     icon,
-    view: revoked ? 'form' : view,
+    view,
     send: () => void send(),
     pick: () => {
       show('picker');

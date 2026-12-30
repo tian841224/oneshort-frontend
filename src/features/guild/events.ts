@@ -1,18 +1,28 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { restartQueries } from '../../shared/api';
-import { isRevoked, refetchType, useRealtimeEvent, useRealtimeRoom } from '../../shared/realtime';
-import { guildKeys, recheckGuildAccess } from './queries';
+import { type ErrorCode, restartQueries } from '../../shared/api';
+import { refetchType, useRealtimeEvent, useRealtimeRoom } from '../../shared/realtime';
+import { guildKeys, memberRoleQueries, recheckGuildAccess } from './queries';
+
+const accessErrors = new Set<ErrorCode>([
+  'ACCESS_FORBIDDEN',
+  'ACCESS_MEMBER_REQUIRED',
+  'ACCESS_SESSION_REQUIRED',
+  'GUILD_FORBIDDEN',
+  'GUILD_NOT_FOUND',
+  'GUILD_MEMBER_NOT_FOUND',
+  'IDENTITY_ACCOUNT_BANNED',
+]);
 
 export function useJoinResult(accountId: string | null | undefined) {
   const client = useQueryClient();
   useRealtimeEvent('guild.join_request.reviewed', ({ room, data }) => {
     if (!accountId || room !== 'account:' + accountId) return;
-    for (const queryKey of [guildKeys.detail(data.guild_id), guildKeys.mine(), guildKeys.lists()])
+    for (const queryKey of [guildKeys.detail(data.guild_id), guildKeys.lists()])
       void restartQueries(client, { queryKey, refetchType: refetchType() });
   });
 }
 
-export function OfficerEvents({ guildId }: { guildId: string }) {
+export function OfficerEvents({ guildId, accountId }: { guildId: string; accountId: string }) {
   const client = useQueryClient();
   function refresh() {
     void restartQueries(client, {
@@ -20,7 +30,9 @@ export function OfficerEvents({ guildId }: { guildId: string }) {
       refetchType: refetchType(),
     });
   }
-  useRealtimeRoom('guild:' + guildId + ':officers', refresh);
+  useRealtimeRoom('guild:' + guildId + ':officers', refresh, (code) => {
+    if (accessErrors.has(code)) void recheckGuildAccess(client, guildId, accountId);
+  });
   useRealtimeEvent('guild.join_request.created', ({ data }) => {
     if (data.guild_id === guildId) refresh();
   });
@@ -39,35 +51,49 @@ export function GuildEvents({
 }) {
   const client = useQueryClient();
   const room = 'guild:' + guildId;
-  function refresh() {
+  function refresh(includeMemberships = true) {
     for (const queryKey of [
       guildKeys.detail(guildId),
-      guildKeys.mine(),
       guildKeys.members(guildId),
       guildKeys.requests(guildId),
+      guildKeys.announcements(guildId),
     ])
       void restartQueries(client, { queryKey, refetchType: refetchType() });
+    if (includeMemberships)
+      void restartQueries(client, { queryKey: guildKeys.mine(), refetchType: refetchType() });
   }
   function revoke() {
-    recheckGuildAccess(client, guildId);
+    void recheckGuildAccess(client, guildId, accountId);
     void restartQueries(client, { queryKey: guildKeys.mine(), refetchType: refetchType() });
-  }
-  function checkRole({ data }: { data: { guild_id: string; account_id: string } }) {
-    if (data.guild_id !== guildId) return;
-    if (data.account_id === accountId) revoke();
-    else refresh();
   }
   function changed({ data }: { data: { guild_id: string } }) {
     if (data.guild_id === guildId) refresh();
   }
-  useRealtimeRoom(room, refresh);
-  useRealtimeEvent('guild.updated', changed);
-  useRealtimeEvent('guild.member_joined', changed);
-  useRealtimeEvent('guild.member_left', checkRole);
-  useRealtimeEvent('guild.member_role_changed', checkRole);
-  useRealtimeEvent('subscription.revoked', ({ data }) => {
-    if (isRevoked(data, room) || isRevoked(data, room + ':officers')) revoke();
+  function announcementChanged({ data }: { data: { guild_id: string } }) {
+    if (data.guild_id === guildId)
+      void restartQueries(client, {
+        queryKey: guildKeys.announcements(guildId),
+        refetchType: refetchType(),
+      });
+  }
+  useRealtimeRoom(room, refresh, (code) => {
+    if (accessErrors.has(code)) revoke();
   });
+  useRealtimeEvent('guild.updated', ({ data }) => {
+    if (data.guild_id === guildId) refresh(false);
+  });
+  useRealtimeEvent('guild.member_joined', changed);
+  useRealtimeEvent('guild.member_left', (event) => {
+    if (event.data.account_id !== accountId) changed(event);
+  });
+  useRealtimeEvent('guild.member_role_changed', ({ data }) => {
+    if (data.account_id === accountId || data.guild_id !== guildId) return;
+    for (const queryKey of memberRoleQueries(guildId))
+      void restartQueries(client, { queryKey, refetchType: refetchType() });
+  });
+  useRealtimeEvent('guild.announcement.created', announcementChanged);
+  useRealtimeEvent('guild.announcement.updated', announcementChanged);
+  useRealtimeEvent('guild.announcement.deleted', announcementChanged);
   useRealtimeEvent('guild.disbanded', ({ data }) => {
     if (data.guild_id !== guildId) return;
     void client.invalidateQueries({ queryKey: guildKeys.mine() });

@@ -243,8 +243,13 @@ describe('重讀訊息', () => {
       FakeSocket.last.accept();
     });
     receive(said(2, '剛抵達的訊息'));
-    for (const reads of [2, 3, 4]) {
-      await advance(4000);
+    // 一次只跨過這一輪的退避時間，避免下一次重試也在同一輪完成。
+    for (const [reads, delay] of [
+      [2, 1000],
+      [3, 2000],
+      [4, 4000],
+    ] as const) {
+      await advance(delay);
       await waitFor(() => {
         expect(read).toHaveBeenCalledTimes(reads);
       });

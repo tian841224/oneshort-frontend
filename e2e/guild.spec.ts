@@ -10,10 +10,12 @@ import { localConnection } from '../scripts/local-https';
 import type { components } from '../src/contract/openapi.gen';
 import { rename, signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
+import { closeRooms, openRoom } from './rooms';
 
 test.use({ trace: 'off' });
 test.beforeEach(watchPolicy);
 test.beforeEach(({ page }) => signInLocally(page));
+test.afterEach(closeRooms);
 
 async function signInLocally(page: Page) {
   expect(frontend).toBe('https://localhost:3000');
@@ -45,7 +47,7 @@ async function fromOtherDevice(browser: Browser, page: Page, act: (other: Page) 
     const remote = await other.newPage();
     await watchPolicy({ page: remote });
     await visit(remote, page.url());
-    await remote.getByRole('main').getByRole('button', { name: '公會設定' }).click();
+    await remote.getByRole('main').getByRole('link', { name: '公會設定' }).click();
     await act(remote);
     await checkPolicy(remote);
   } finally {
@@ -192,6 +194,12 @@ test('@guild @realtime 會長建立與修改公會，在其他裝置改名後即
   await main.getByText(name, { exact: true }).click();
   await expect(page).toHaveURL(/\/guilds\/[\da-f-]+$/);
   await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
+  const nav = main.getByRole('navigation', { name: '公會功能' });
+  await expect(nav.getByRole('link')).toHaveText(['介紹', '公告', '成員', '設定']);
+  await expect(nav.getByRole('link', { name: '公會公告' })).toHaveAttribute('aria-current', 'page');
+  await expect(main.getByRole('heading', { name: '公會介紹' })).toHaveCount(0);
+  await nav.getByRole('link', { name: '公會介紹' }).click();
+  await expect(main.getByRole('heading', { name: '公會公告' })).toHaveCount(0);
   await expect(main.getByText('週末集合 <b>歡迎新手</b>', { exact: true })).toBeVisible();
   await expect(main.getByText('星野凜', { exact: true })).toBeVisible();
   await expect(main.getByRole('button', { name: '所有公會' })).toHaveCount(0);
@@ -206,23 +214,27 @@ test('@guild @realtime 會長建立與修改公會，在其他裝置改名後即
   await expect(main.getByRole('heading', { name: '探索公會' })).toBeVisible();
   await main.getByText(name, { exact: true }).click();
   await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
-  const settings = page.getByRole('dialog', { name: '公會設定' });
-  await main.getByRole('button', { name: '公會設定' }).click();
+  const settings = page.getByRole('form', { name: '公會設定' });
+  await main.getByRole('link', { name: '公會設定' }).click();
   await expect(settings.getByLabel('公會密碼')).toHaveValue('');
   await settings.getByLabel('公會介紹').fill('週五晚上集合');
   const renamed = name + '夜班';
   await fromOtherDevice(browser, page, async (remote) => {
-    const editor = remote.getByRole('dialog', { name: '公會設定' });
+    const editor = remote.getByRole('form', { name: '公會設定' });
     await editor.getByLabel('公會名稱').fill(renamed);
     await editor.getByRole('button', { name: '儲存' }).click();
-    await expect(remote.getByRole('heading', { name: renamed })).toBeVisible();
-    await expect(page.getByRole('heading', { name: renamed, includeHidden: true })).toBeVisible({
+    await expect(
+      remote.getByRole('main').getByRole('heading', { name: renamed, exact: true }),
+    ).toBeVisible();
+    await expect(main.getByRole('heading', { name: renamed, exact: true })).toBeVisible({
       timeout: 10_000,
     });
     await expect(settings.getByLabel('公會介紹')).toHaveValue('週五晚上集合');
   });
   await verifyPage(page);
   await settings.getByRole('button', { name: '儲存' }).click();
+  await expect(settings).toHaveCount(0);
+  await nav.getByRole('link', { name: '公會介紹' }).click();
   await expect(main.getByText('週五晚上集合', { exact: true })).toBeVisible();
 
   const url = backend + '/api/v3' + new URL(page.url()).pathname;
@@ -234,7 +246,7 @@ test('@guild @realtime 會長建立與修改公會，在其他裝置改名後即
   expect(detail.name).toBe(renamed);
   await expect(main.getByText(renamed, { exact: true })).toBeVisible({ timeout: 10_000 });
 
-  await main.getByRole('button', { name: '公會設定' }).click();
+  await main.getByRole('link', { name: '公會設定' }).click();
   await settings.getByRole('button', { name: '解散公會' }).click();
   const confirm = page.getByRole('dialog', { name: '解散公會' });
   await expect(confirm.getByText(renamed, { exact: true })).toBeVisible();
@@ -259,7 +271,7 @@ test('@guild @realtime 直接進入公會首頁，其他裝置解散後回到列
   await expect(page.getByRole('main').getByText(name, { exact: true })).toBeVisible();
   await verifyPage(page);
   await fromOtherDevice(browser, page, async (remote) => {
-    const settings = remote.getByRole('dialog', { name: '公會設定' });
+    const settings = remote.getByRole('form', { name: '公會設定' });
     await settings.getByRole('button', { name: '解散公會' }).click();
     const confirm = remote.getByRole('dialog', { name: '解散公會' });
     await confirm.getByRole('button', { name: '解散公會' }).click();
@@ -414,6 +426,595 @@ test('@guild @guild-members @realtime 輸入錯誤密碼後可更正加入，被
       await verifyPage(applicant);
     },
   );
+});
+
+test('@guild @guild-community @realtime 公告依置頂順序展開，幹部能刪除會長的公告但不能編輯內文', async ({
+  page,
+  browser,
+}) => {
+  test.slow();
+  const name = '遠征' + crypto.randomUUID().slice(0, 8);
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (other, home) => {
+    const board = home + '/announcements';
+    const url = backend + '/api/v3' + board;
+    const all = (viewer: Page) => viewer.getByRole('link', { name: '公會公告' });
+    const add = (viewer: Page) => viewer.getByRole('button', { name: '新增公告' });
+    const article = (viewer: Page) => viewer.getByRole('article', { name: '提早集合' });
+    await expect(other.getByRole('button', { name: '直接加入' })).toBeVisible();
+    await expect(all(other)).toHaveCount(0);
+    await other.getByRole('button', { name: '直接加入' }).click();
+    await all(other).click();
+    await expect(other.getByText('目前沒有公會公告。')).toBeVisible();
+    await expect(add(other)).toHaveCount(0);
+
+    await all(page).click();
+    await expect(page).toHaveURL(board);
+    await add(page).click();
+    const create = page.getByRole('dialog', { name: '新增公告' });
+    await create.getByLabel('公告標題').fill('集合時間');
+    await create.getByRole('textbox', { name: '公告內容' }).fill('晚上九點');
+    await verifyPage(page);
+    await create.getByRole('button', { name: '發布公告' }).click();
+    await expect(create).toHaveCount(0);
+    const original = other.getByRole('article', { name: '集合時間' });
+    await expect(original.getByText('晚上九點')).toBeVisible(afterEvent);
+    await expect(original.getByRole('button', { name: '刪除' })).toHaveCount(0);
+
+    await page
+      .getByRole('article', { name: '集合時間' })
+      .getByRole('button', { name: '編輯' })
+      .click();
+    const edit = page.getByRole('dialog', { name: '編輯公告' });
+    await edit.getByLabel('公告標題').fill('提早集合');
+    const body = edit.getByRole('textbox', { name: '公告內容' });
+    await expect(body).toHaveText('晚上九點');
+    await body.fill('晚上八點半');
+    await body.selectText();
+    await edit.getByRole('button', { name: '粗體' }).click();
+    await expect(body.locator('strong')).toHaveText('晚上八點半');
+    await edit.getByRole('checkbox', { name: '置頂公告' }).check();
+    await edit.getByRole('button', { name: '儲存變更' }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(article(other).locator('strong')).toHaveText('晚上八點半', afterEvent);
+    await expect(article(other).getByText('置頂', { exact: true })).toBeVisible();
+    await expect(original).toHaveCount(0);
+    await checkPolicy(page);
+
+    const later = await page.request.post(url, {
+      headers: headers(),
+      data: {
+        title: '攜帶物品',
+        body_html: '<p>請自備補給品</p>',
+      } satisfies components['schemas']['GuildCreateAnnouncementRequest'],
+    });
+    expect(later.status(), await later.text()).toBe(201);
+    const second = other.getByRole('button', { name: '攜帶物品' });
+    await expect(second).toHaveAttribute('aria-expanded', 'false', afterEvent);
+    await second.click();
+    await expect(second).toHaveAttribute('aria-expanded', 'true');
+    await expect(other.getByText('請自備補給品')).toBeVisible();
+    await expect(article(other).getByText('晚上八點半')).toBeVisible();
+    await second.click();
+    await expect(other.getByText('請自備補給品')).toHaveCount(0);
+    await article(other).getByRole('button', { name: '提早集合' }).press('Tab');
+    await expect(second).toBeFocused();
+    await other.keyboard.press('Enter');
+    await expect(second).toHaveAttribute('aria-expanded', 'true');
+    await expect(other.getByText('請自備補給品')).toBeVisible();
+    await other.keyboard.press('Space');
+    await expect(second).toHaveAttribute('aria-expanded', 'false');
+    await expect(other.getByText('請自備補給品')).toHaveCount(0);
+    await expect(second).toBeFocused();
+    await expect(other).toHaveURL(board);
+    await page.getByRole('link', { name: '公會介紹' }).click();
+    await expect(page.getByRole('heading', { name: '主要成員' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('article')).toHaveCount(0);
+    await all(page).click();
+    await expect(article(page).locator('strong')).toHaveText('晚上八點半');
+    await expect(page.getByRole('main').getByRole('article')).toHaveCount(2);
+    await verifyPage(page);
+
+    await openMembers(page, home);
+    await member(page, '雨音').getByRole('button', { name: '升為幹部' }).click();
+    await expect(add(other)).toBeVisible(afterEvent);
+    await expect(article(other).getByRole('button', { name: '編輯' })).toHaveCount(0);
+    await expect(article(other).getByRole('button', { name: '取消置頂' })).toBeEnabled();
+    await verifyPage(other);
+    await all(page).click();
+    await expect(article(page)).toBeVisible();
+    const remove = article(other).getByRole('button', { name: '刪除' });
+    await remove.click();
+    const confirm = other.getByRole('dialog', { name: '刪除公告' });
+    await expect(confirm).toContainText('確定要刪除「提早集合」嗎？');
+    await expect(confirm).toContainText('刪除後無法復原。');
+    await verifyPage(other);
+    await confirm.getByRole('button', { name: '取消' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(article(other).locator('strong')).toHaveText('晚上八點半');
+    await remove.click();
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button', { name: '刪除公告' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(article(other)).toHaveCount(0);
+    await expect(page.getByText('請自備補給品')).toBeVisible(afterEvent);
+    await expect(article(page)).toHaveCount(0);
+    const remaining = (await (
+      await page.request.get(url)
+    ).json()) as components['schemas']['PageGuildAnnouncementResponse'];
+    expect(remaining.items.map(({ title }) => title)).toEqual(['攜帶物品']);
+  });
+});
+
+test('@guild @guild-community @realtime 幹部降職後再升任，必須重新確認才能刪除公告', async ({
+  page,
+  browser,
+}) => {
+  const name = '晨曦' + crypto.randomUUID().slice(0, 8);
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (other, home) => {
+    const board = home + '/announcements';
+    const url = backend + '/api/v3' + board;
+    const posted = await page.request.post(url, {
+      headers: headers(),
+      data: {
+        title: '報到時間',
+        body_html: '<p>請在晚上七點前報到</p>',
+      } satisfies components['schemas']['GuildCreateAnnouncementRequest'],
+    });
+    expect(posted.status(), await posted.text()).toBe(201);
+    await openMembers(page, home);
+    await other.getByRole('button', { name: '直接加入' }).click();
+    await other.getByRole('link', { name: '公會公告' }).click();
+    const article = other.getByRole('article', { name: '報到時間' });
+    const remove = article.getByRole('button', { name: '刪除' });
+    const confirm = other.getByRole('dialog', { name: '刪除公告' });
+    await expect(article).toBeVisible();
+    await expect(remove).toHaveCount(0);
+    const officer = member(page, '雨音');
+    await officer.getByRole('button', { name: '升為幹部' }).click();
+    await expect(remove).toBeEnabled(afterEvent);
+    await remove.click();
+    await expect(confirm).toContainText('確定要刪除「報到時間」嗎？');
+    await expect(officer.getByRole('button', { name: '降為成員' })).toBeEnabled(afterEvent);
+    await officer.getByRole('button', { name: '降為成員' }).click();
+    await expect(confirm).toHaveCount(0, afterEvent);
+    await expect(article.getByText('請在晚上七點前報到')).toBeVisible(afterEvent);
+    await expect(other.getByRole('button', { name: '新增公告' })).toHaveCount(0);
+    await expect(remove).toHaveCount(0);
+    await expect(officer.getByText('成員', { exact: true })).toBeVisible(afterEvent);
+    await expect(officer.getByRole('button', { name: '升為幹部' })).toBeEnabled(afterEvent);
+    await officer.getByRole('button', { name: '升為幹部' }).click();
+    await expect(remove).toBeEnabled(afterEvent);
+    await expect(confirm).toHaveCount(0);
+    await expect(other).toHaveURL(board);
+    await remove.click();
+    await expect(confirm).toContainText('確定要刪除「報到時間」嗎？');
+    await confirm.getByRole('button', { name: '刪除公告' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(article).toHaveCount(0);
+    await expect(other.getByText('目前沒有公會公告。')).toBeVisible(afterEvent);
+  });
+});
+
+async function checkChatHeader(page: Page, title: string, place: '大廳' | '公會') {
+  const panel = page.getByRole('complementary', { name: '社群' });
+  const chats = panel.getByRole('list', { name: '聊天室' });
+  await expect(chats.getByRole('button', { name: title, exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  const log = panel.getByRole('log', { name: place + '聊天訊息' });
+  await expect(log).toBeVisible();
+  // 螢幕閱讀器可保留標題，切換清單與訊息之間不應再佔一列。
+  const heights = await panel
+    .getByRole('heading')
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+  expect(heights.every((height) => height <= 1)).toBe(true);
+  const bottom = await chats.evaluate((element) => element.getBoundingClientRect().bottom);
+  expect(
+    (await log.evaluate((element) => element.getBoundingClientRect().top)) - bottom,
+  ).toBeLessThan(24);
+  await expect(panel.getByText('看公會', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText(/公會聊天.*近 7 天/)).toHaveCount(0);
+}
+
+test('@guild @guild-community @realtime 公會首頁保留大廳對話，手動切換才顯示公會訊息，被移除後清除對話', async ({
+  page,
+  browser,
+  isMobile,
+}) => {
+  test.slow();
+  const name = '月光' + crypto.randomUUID().slice(0, 8);
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (other, home) => {
+    const showChat = async (viewer: Page) => {
+      if (isMobile)
+        await viewer.getByRole('navigation').getByRole('button', { name: /聊天$/ }).click();
+    };
+    const showHome = async (viewer: Page) => {
+      if (isMobile)
+        await viewer
+          .getByRole('navigation')
+          .getByRole('button', { name: '公會', exact: true })
+          .click();
+      await expect(viewer).toHaveURL(home);
+    };
+    const shortcut = (viewer: Page) =>
+      viewer.getByRole('main').getByRole('button', { name: '公會聊天', exact: true });
+    const lobby = (viewer: Page) => viewer.getByRole('textbox', { name: '傳訊息到大廳' });
+    const guild = (viewer: Page) => viewer.getByRole('textbox', { name: '傳訊息到公會' });
+    const room = (viewer: Page) =>
+      viewer.getByRole('list', { name: '聊天室' }).getByRole('button', { name });
+    const log = (viewer: Page) => viewer.getByRole('log', { name: '公會聊天訊息' });
+    await expect(other.getByRole('button', { name: '直接加入' })).toBeVisible();
+    await expect(shortcut(other)).toHaveCount(0);
+    await other.getByRole('button', { name: '直接加入' }).click();
+    await expect(other.getByRole('navigation', { name: '公會功能' })).toBeVisible(afterEvent);
+    await expect(shortcut(other)).toHaveCount(0);
+    await expect(shortcut(page)).toHaveCount(0);
+    await showChat(page);
+    await expect(room(page)).toBeVisible();
+    await checkChatHeader(page, '大廳聊天', '大廳');
+    await lobby(page).fill('大廳草稿');
+    await showChat(other);
+    await expect(room(other)).toBeVisible(afterEvent);
+    await checkChatHeader(other, '大廳聊天', '大廳');
+    await showHome(other);
+    await expect(shortcut(other)).toHaveCount(0);
+    await showChat(other);
+    await checkChatHeader(other, '大廳聊天', '大廳');
+    await room(other).click();
+    await checkChatHeader(other, name, '公會');
+    const first = '洞口集合' + crypto.randomUUID().slice(0, 6);
+    await guild(other).fill(first + '\n<b>攜帶補給</b>');
+    await other.getByRole('button', { name: '送出', exact: true }).click();
+    await expect(log(other).getByRole('time')).toBeVisible(afterEvent);
+    await expect(log(other).getByRole('separator')).toHaveCount(1);
+    await expect(room(page)).toHaveAccessibleName(/1 則未讀$/, afterEvent);
+    await expect(lobby(page)).toHaveValue('大廳草稿');
+    await expect(page.getByRole('log', { name: '大廳聊天訊息' })).not.toContainText(first);
+    await room(page).click();
+    await checkChatHeader(page, name, '公會');
+    const message = log(page).getByRole('listitem').filter({ hasText: first });
+    await expect(message).toContainText('<b>攜帶補給</b>');
+    await expect(message.locator('br')).toHaveCount(1);
+    await expect(message.locator('b')).toHaveCount(0);
+    await expect(message.getByRole('button', { name: /tag/ })).toHaveCount(0);
+    await expect(log(page).getByRole('separator')).toHaveCount(1);
+    await expect(log(page).getByRole('separator')).toHaveText(/^(今天|昨天)$/);
+    await verifyPage(page);
+    await verifyPage(other);
+    await page
+      .getByRole('list', { name: '聊天室' })
+      .getByRole('button', { name: '大廳聊天' })
+      .click();
+    await expect(lobby(page)).toHaveValue('大廳草稿');
+    await showHome(page);
+    await openMembers(page, home);
+    await expect(shortcut(page)).toHaveCount(0);
+    await guild(other).fill('未送出的公會草稿');
+    await member(page, '雨音').getByRole('button', { name: '移除' }).click();
+    await page
+      .getByRole('dialog', { name: '移除成員' })
+      .getByRole('button', { name: '確認移除' })
+      .click();
+    await expect(lobby(other)).toBeVisible(afterEvent);
+    await expect(room(other)).toHaveCount(0);
+    await expect(other.getByText(first, { exact: false })).toHaveCount(0);
+    await expect(
+      other.getByRole('textbox', { name: '傳訊息到公會', includeHidden: true }),
+    ).toHaveCount(0);
+    await showHome(other);
+    await expect(other.getByRole('button', { name: '直接加入' })).toBeVisible(afterEvent);
+    await expect(shortcut(other)).toHaveCount(0);
+    await expect(other.getByRole('link', { name: '公會公告' })).toHaveCount(0);
+  });
+});
+
+test('@guild @guild-community @realtime 跨聊天室未讀分開計算，切回公會介紹後保留聊天草稿', async ({
+  page,
+  browser,
+  isMobile,
+}) => {
+  test.slow();
+  const name = '流星' + crypto.randomUUID().slice(0, 8);
+  const title = '炎魔' + crypto.randomUUID().slice(0, 8);
+  const id = await openRoom(page, '殘暴炎魔', {
+    title,
+    slots: [{}, { is_open: true }, { is_open: true }],
+  });
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (other, home) => {
+    const navigation = (viewer: Page) => viewer.getByRole('navigation', { name: '主要導覽' });
+    const chat = (viewer: Page) => navigation(viewer).getByRole('button', { name: /聊天$/ });
+    const room = (viewer: Page, label: string) =>
+      viewer.getByRole('list', { name: '聊天室' }).getByRole('button', { name: label });
+    const intro = page.getByRole('link', { name: '公會介紹' });
+    const members = page.getByRole('heading', { name: '主要成員' });
+    const party = room(page, title);
+    const guild = room(page, name);
+    const send = other.getByRole('button', { name: '送出', exact: true });
+    await other.getByRole('button', { name: '直接加入' }).click();
+    await expect(other.getByRole('navigation', { name: '公會功能' })).toBeVisible(afterEvent);
+    await intro.click();
+    await expect(members).toBeVisible();
+    await expect(page).toHaveURL(home + '?view=intro');
+    if (isMobile) await expect(chat(page)).toHaveAccessibleName('聊天');
+
+    await visit(other, '/parties/' + id);
+    await other.getByRole('button', { name: '加入隊伍，第 2 席' }).click();
+    await expect(other.getByText('已入隊')).toBeVisible();
+    if (isMobile) await chat(other).click();
+    await other.getByRole('textbox', { name: '傳訊息到隊伍' }).fill('隊伍已集合');
+    await send.click();
+    if (isMobile) await expect(chat(page)).toHaveAccessibleName(/^1 則未讀/, afterEvent);
+    else await expect(party).toHaveAccessibleName(/1 則未讀$/, afterEvent);
+    await room(other, name).click();
+    const sent = other.getByRole('log', { name: '公會聊天訊息' }).getByRole('time');
+    for (let i = 1; i <= 4; i++) {
+      await other.getByRole('textbox', { name: '傳訊息到公會' }).fill('報到第' + String(i) + '位');
+      await send.click();
+      await expect(sent).toHaveCount(i, afterEvent);
+    }
+
+    await expect(members).toBeVisible();
+    if (isMobile) {
+      await expect(chat(page)).toHaveAccessibleName(/^5 則未讀/, afterEvent);
+      await chat(page).click();
+    }
+    await expect(party).toHaveAccessibleName(/1 則未讀$/);
+    await expect(guild).toHaveAccessibleName(/4 則未讀$/, afterEvent);
+    await guild.click();
+    await expect(page.getByRole('log', { name: '公會聊天訊息' }).getByRole('time')).toHaveCount(4);
+    await expect(guild).toHaveAccessibleName(name);
+    await expect(party).toHaveAccessibleName(/1 則未讀$/);
+    const input = page.getByRole('textbox', { name: '傳訊息到公會' });
+    await input.fill('再帶一份材料');
+    if (isMobile) {
+      await expect(chat(page)).toHaveAccessibleName(/^1 則未讀/);
+      await navigation(page).getByRole('button', { name: '公會', exact: true }).click();
+    } else await room(page, '大廳聊天').click();
+    await expect(page).toHaveURL(home + '?view=intro');
+    await expect(intro).toHaveAttribute('aria-current', 'page');
+    await expect(members).toBeVisible();
+    if (isMobile) await chat(page).click();
+    else await guild.click();
+    await expect(guild).toHaveAttribute('aria-current', 'true');
+    await expect(input).toHaveValue('再帶一份材料');
+    await expect(party).toHaveAccessibleName(/1 則未讀$/);
+    await verifyPage(page);
+  });
+});
+
+test('@guild @guild-community 首次開啟設定須等已加入清單核對後才能編輯或解散', async ({
+  page,
+  context,
+}) => {
+  const name = '風鈴' + crypto.randomUUID().slice(0, 8);
+  const guild = await createGuild(context, { name, join_mode: 'OPEN' });
+  const main = page.getByRole('main');
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let waiting = false;
+  await page.route(
+    (url) => url.pathname === '/api/v3/me/guilds',
+    async (route) => {
+      waiting = true;
+      await gate;
+      await route.continue();
+    },
+  );
+  const form = main.getByRole('form', { name: '公會設定' });
+  const disband = main.getByRole('button', { name: '解散公會' });
+  try {
+    const detail = page.waitForResponse(guilds + '/' + guild.id);
+    await visit(page, '/guilds/' + guild.id + '?view=settings');
+    expect((await detail).ok()).toBe(true);
+    await expect.poll(() => waiting).toBe(true);
+    await expect(main.getByText('正在讀取公會…')).toBeAttached();
+    await expect(form).toHaveCount(0);
+    await expect(disband).toHaveCount(0);
+  } finally {
+    release?.();
+  }
+  await expect(form.getByLabel('公會名稱')).toHaveValue(name);
+  await form.getByLabel('公會介紹').fill('週末集合');
+  await expect(form.getByRole('button', { name: '儲存' })).toBeEnabled();
+  await expect(disband).toBeEnabled();
+  await verifyPage(page);
+});
+
+test('@guild @guild-community @realtime 同一會籍重連後繼續編輯公會設定，遺失回應時核對原請求', async ({
+  page,
+  context,
+}) => {
+  const name = '銀杏' + crypto.randomUUID().slice(0, 8);
+  const guild = await createGuild(context, { name, join_mode: 'OPEN' });
+  const url = guilds + '/' + guild.id;
+  await visit(page, '/guilds/' + guild.id);
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: '公會設定' }).click();
+  const form = main.getByRole('form', { name: '公會設定' });
+  const description = form.getByLabel('公會介紹');
+  await description.fill('週六出發');
+  await context.setOffline(true);
+  await expect(form.getByRole('status').filter({ hasText: '目前離線' })).toBeVisible();
+  await expect(description).toBeDisabled();
+  await context.setOffline(false);
+  await expect(description).toBeEnabled(afterEvent);
+  await expect(description).toHaveValue('週六出發');
+  const draft = '週六出發，晚上八點見';
+  await description.fill(draft);
+  const writes: { key: string | undefined; body: string | null }[] = [];
+  await page.route(url, async (route) => {
+    const request = route.request();
+    if (request.method() !== 'PATCH') return route.continue();
+    writes.push({ key: request.headers()['idempotency-key'], body: request.postData() });
+    if (writes.length > 1) return route.continue();
+    const response = await route.fetch();
+    expect(response.ok(), await response.text()).toBe(true);
+    return route.abort();
+  });
+  await form.getByRole('button', { name: '儲存' }).click();
+  const verify = form.getByRole('button', { name: '核對結果' });
+  await expect(verify).toBeEnabled(afterEvent);
+  await expect(description).toBeDisabled();
+  await expect(description).toHaveValue(draft);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.key).toBeTruthy();
+  await verify.click();
+  await expect(form).toHaveCount(0);
+  await main.getByRole('link', { name: '公會介紹' }).click();
+  await expect(main.getByText(draft, { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  await verifyPage(page);
+});
+
+test('@guild @guild-community @realtime 聊天重連後會籍讀取中斷可手動重試，同一會籍保留草稿', async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  const name = '白樺' + crypto.randomUUID().slice(0, 8);
+  await createGuild(context, { name, join_mode: 'OPEN' });
+  await visit(page, '/');
+  if (isMobile) await page.getByRole('navigation').getByRole('button', { name: /聊天$/ }).click();
+  const panel = page.getByRole('complementary', { name: '社群' });
+  const room = panel.getByRole('button', { name });
+  const input = panel.getByRole('textbox', { name: '傳訊息到公會' });
+  await room.click();
+  await input.fill('恢復後再送');
+
+  await context.setOffline(true);
+  await expect(page.getByRole('status').filter({ hasText: '目前離線' })).toBeVisible();
+  let fail = true;
+  await page.route(
+    (url) => url.pathname === '/api/v3/me/guilds',
+    (route) => (fail ? route.abort() : route.continue()),
+  );
+  await context.setOffline(false);
+  const notice = panel.getByText('無法取得已加入的公會。');
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  await expect(input).toBeHidden();
+  await expect(room).toBeHidden();
+  const retry = panel.getByRole('button', { name: '重試', exact: true });
+  await expect(retry).toBeEnabled(afterEvent);
+  await expect(retry).toBeInViewport();
+  fail = false;
+  await retry.click();
+  await expect(notice).toBeHidden();
+  await expect(room).toHaveAttribute('aria-current', 'true');
+  await expect(input).toHaveValue('恢復後再送');
+  await verifyPage(page);
+});
+
+test('@guild @guild-community @realtime 離線時從另一裝置離會再加入，丟棄原離會確認和聊天草稿', async ({
+  page,
+  browser,
+  isMobile,
+}) => {
+  test.slow();
+  const name = '晴空' + crypto.randomUUID().slice(0, 8);
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (viewer, home) => {
+    await viewer.getByRole('button', { name: '直接加入' }).click();
+    await openMembers(viewer, home);
+    const nav = viewer.getByRole('navigation', { name: '主要導覽' });
+    const room = viewer.getByRole('list', { name: '聊天室' }).getByRole('button', { name });
+    const input = viewer.getByRole('textbox', { name: '傳訊息到公會' });
+    const chat = nav.getByRole('button', { name: /聊天$/ });
+    if (isMobile) await chat.click();
+    await room.click();
+    await input.fill('上一次入會的草稿');
+    if (isMobile) await nav.getByRole('button', { name: '公會', exact: true }).click();
+    const leave = viewer.getByRole('button', { name: '離開公會' });
+    await leave.click();
+    const dialog = viewer.getByRole('dialog', { name: '離開公會' });
+    const confirm = dialog.getByRole('button', { name: '確認離開' });
+    await expect(confirm).toBeEnabled();
+
+    const context = viewer.context();
+    const remote = await browser.newContext({ storageState: await context.storageState() });
+    try {
+      await context.setOffline(true);
+      await expect(confirm).toBeDisabled();
+      const url = backend + '/api/v3' + home;
+      const left = await remote.request.delete(url + '/members/me', { headers: headers() });
+      expect(left.status(), await left.text()).toBe(204);
+      const joined = await remote.request.post(url + '/join-requests', {
+        headers: headers(),
+        data: {} satisfies components['schemas']['GuildJoinGuildRequest'],
+      });
+      expect(joined.status(), await joined.text()).toBe(201);
+      expect(await joined.json()).toMatchObject({ status: 'JOINED' });
+    } finally {
+      await context.setOffline(false);
+      await remote.close();
+    }
+
+    await expect(dialog).toHaveCount(0, afterEvent);
+    await expect(leave).toBeEnabled(afterEvent);
+    await expect(viewer).toHaveURL(home + '/members');
+    if (isMobile) await chat.click();
+    await expect(viewer.getByRole('textbox', { name: '傳訊息到大廳' })).toBeVisible(afterEvent);
+    await room.click();
+    await expect(input).toHaveValue('');
+    await verifyPage(viewer);
+  });
+});
+
+test('@guild @guild-community @realtime 公會聊天載入較早的訊息失敗，重試後保留閱讀位置', async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  test.slow();
+  const name = '晚風' + crypto.randomUUID().slice(0, 8);
+  const { id } = await createGuild(context, { name, join_mode: 'OPEN' });
+  const log = page.getByRole('log', { name: '公會聊天訊息' });
+  async function enter() {
+    await visit(page, '/guilds/' + id);
+    if (isMobile) await page.getByRole('navigation').getByRole('button', { name: /聊天$/ }).click();
+    await page.getByRole('list', { name: '聊天室' }).getByRole('button', { name }).click();
+    await expect(log).toBeVisible();
+  }
+  await enter();
+  const input = page.getByRole('textbox', { name: '傳訊息到公會' });
+  for (let i = 1; i <= 21; i++) {
+    await input.fill('出團紀錄第' + String(i) + '則');
+    await page.getByRole('button', { name: '送出', exact: true }).click();
+    await expect(log.getByRole('time')).toHaveCount(i, { timeout: 10_000 });
+  }
+  await enter();
+  await expect(log.getByRole('time')).toHaveCount(20);
+  await expect(log.getByRole('button', { name: '載入較早的訊息' })).toBeVisible();
+  // 只中斷往前翻頁的請求，初次讀取與手動重試都使用後端實際傳回的紀錄。
+  let fail = true;
+  await page.route(
+    (url) =>
+      url.pathname === '/api/v3/guilds/' + id + '/messages' && url.searchParams.has('cursor'),
+    (route) => (fail ? route.abort() : route.continue()),
+  );
+  await log.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  const retry = page.getByRole('button', { name: '重試', exact: true });
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  const anchor = log.getByRole('listitem').filter({ hasText: '出團紀錄第2則' });
+  const position = () =>
+    anchor.evaluate((row) => {
+      const box = row.closest('[role="log"]');
+      if (!box) throw new Error('找不到訊息清單');
+      return row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    });
+  await expect(anchor).toBeInViewport();
+  const before = await position();
+  fail = false;
+  await retry.click();
+  await expect(log.getByRole('time')).toHaveCount(21);
+  await expect(log.getByText('出團紀錄第1則')).toHaveCount(1);
+  await expect.poll(async () => Math.abs((await position()) - before)).toBeLessThanOrEqual(1);
+  await expect(anchor).toBeInViewport();
+  await verifyPage(page);
 });
 
 async function pendingRequestIds(leader: Page, url: string) {

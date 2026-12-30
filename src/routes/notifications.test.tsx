@@ -7,6 +7,7 @@ import { advance, button, dialog, openApp, setWidth } from '../mocks/app';
 import { FakeSocket } from '../mocks/fake-socket';
 import {
   base,
+  guest,
   limited,
   member,
   otherAccount,
@@ -225,19 +226,29 @@ describe('未讀徽章', () => {
   });
 });
 
+function rereadOnFocus() {
+  const me = pendingResponse();
+  // 回到前景與公會會籍核對都會讀取身分，每個請求需要獨立的回應本文。
+  const read = vi.fn(async () => (await me.promise).clone());
+  server.use(http.get(base + '/me', read));
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  return { ...me, read };
+}
+
 describe('沒收到換人通知，回到前景才發現已換人', () => {
   /** 清單已顯示，之後的身分重讀由 me 控制，通知已是 Cookie 目前帳號的內容。 */
   async function setup() {
     const served = serveNotifications(applied);
-    await open();
+    const { client } = await open();
     await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
-    served.state.items = [guild, accepted];
-    const me = pendingResponse();
-    server.use(http.get(base + '/me', () => me.promise));
-    act(() => {
-      focusManager.setFocused(false);
-      focusManager.setFocused(true);
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
     });
+    served.state.items = [guild, accepted];
+    const me = rereadOnFocus();
     await advance(100);
     return { ...served, me };
   }
@@ -255,6 +266,94 @@ describe('沒收到換人通知，回到前景才發現已換人', () => {
       '未讀｜你的申請已通過｜龍王首推，會帶流程｜19:05',
     );
     await badge('通知22 則未讀');
+  });
+
+  it('連續回到前景，前一次身分回應不能放行後來才讀到的通知', async () => {
+    const { state } = serveNotifications(applied);
+    const { client } = await open();
+    const old = '未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48';
+    await listed(old);
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    // 通知先回來時，不應仰賴另一個功能晚一步核對會員身分。
+    const guilds = pendingResponse();
+    server.use(http.get(base + '/me/guilds', async () => (await guilds.promise).clone()));
+    const first = rereadOnFocus();
+    await waitFor(() => {
+      expect(first.read).toHaveBeenCalled();
+    });
+    state.items = [guild, accepted];
+    const next = rereadOnFocus();
+    await advance(100);
+    first.resolve(HttpResponse.json(member));
+    try {
+      await advance(100);
+      expect(rows()).toEqual([old]);
+      expect(bell().textContent).toBe('通知11 則未讀');
+    } finally {
+      guilds.resolve(HttpResponse.json({ items: [], next_cursor: null }));
+      next.resolve(HttpResponse.json(otherAccount));
+    }
+    await within(screen.getByRole('banner')).findByText('雨音');
+    await listed(
+      '未讀｜你的公會申請已通過｜白夜航線｜21:18',
+      '未讀｜你的申請已通過｜龍王首推，會帶流程｜19:05',
+    );
+    await badge('通知22 則未讀');
+  });
+
+  it.each(['首次載入', '清空身分後'])('%s連續切回前景只用最新帳號的通知', async (phase) => {
+    const { state, list, count, readAll, clear } = serveNotifications(applied);
+    if (phase === '清空身分後') {
+      await open();
+      await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
+    }
+    const initial = pendingResponse();
+    const read = vi.fn(async () => (await initial.promise).clone());
+    server.use(http.get(base + '/me', read));
+    if (phase === '首次載入') {
+      await openApp();
+      fireEvent.click(bell());
+    } else {
+      act(() => {
+        emitSessionEvent('changed');
+      });
+    }
+    await waitFor(() => {
+      expect(read).toHaveBeenCalled();
+      expect(rows()).toEqual([]);
+    });
+    list.mockClear();
+    count.mockClear();
+    const previous = FakeSocket.last;
+    const first = rereadOnFocus();
+    await advance(100);
+    state.items = [guild];
+    const latest = rereadOnFocus();
+    await advance(100);
+    initial.resolve(HttpResponse.json(member));
+    first.resolve(HttpResponse.json(member));
+    try {
+      await advance(200);
+      expect(list).not.toHaveBeenCalled();
+      expect(count).not.toHaveBeenCalled();
+      expect(rows()).toEqual([]);
+      expect(bell().textContent).toBe('通知');
+      expect(inPanel().queryByRole('button', { name: '全部清除' })).toBeNull();
+      expect(first.read).toHaveBeenCalled();
+      expect(latest.read).toHaveBeenCalled();
+    } finally {
+      latest.resolve(HttpResponse.json(otherAccount));
+    }
+    await within(screen.getByRole('banner')).findByText('雨音');
+    expect(FakeSocket.last).not.toBe(previous);
+    await listed('未讀｜你的公會申請已通過｜白夜航線｜21:18');
+    await badge('通知11 則未讀');
+    choose(/全部清除/);
+    await inPanel().findByText('目前沒有通知');
+    expect(readAll).toHaveBeenCalledOnce();
+    expect(clear).toHaveBeenCalledOnce();
   });
 
   it.each(['全部已讀', '全部清除'])('確認身分前按「%s」，已換人就不送出', async (name) => {
@@ -337,22 +436,92 @@ describe('沒收到換人通知，回到前景才發現已換人', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it('全部清除的兩步之間換人時，不清除新帳號的通知', async () => {
-    const { me, readAll, clear, state } = await setup();
-    me.resolve(HttpResponse.json(member));
-    await badge('通知22 則未讀');
-    readAll.mockImplementationOnce(() => {
-      server.use(http.get(base + '/me', () => HttpResponse.json(otherAccount)));
-      emitSessionEvent('changed');
-      return HttpResponse.json({ updated_count: 2 });
+  it.each(['全部已讀', '全部清除'])('分頁漏收換人通知時，%s前先確認帳號', async (action) => {
+    const { readAll, clear } = serveNotifications(applied);
+    const { client } = await open();
+    await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
     });
-    choose(/全部清除/);
-    await within(screen.getByRole('banner')).findByText('雨音');
-    await advance(1000);
-    expect(readAll).toHaveBeenCalledOnce();
+    server.use(http.get(base + '/me', () => HttpResponse.json(otherAccount)));
+    choose(new RegExp(action));
+    await advance(500);
+    expect(readAll).not.toHaveBeenCalled();
     expect(clear).not.toHaveBeenCalled();
-    expect(state.items).toHaveLength(2);
+    await within(screen.getByRole('banner')).findByText('雨音');
   });
+
+  it.each(['會員', '訪客'])('%s漏收換人通知時，重讀清單不能採用新帳號的內容', async (kind) => {
+    if (kind === '訪客') server.use(http.get(base + '/me', () => HttpResponse.json(guest)));
+    const { state } = serveNotifications(applied);
+    const { client } = await open();
+    await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    const check = pendingResponse();
+    const read = vi.fn(async () => (await check.promise).clone());
+    server.use(http.get(base + '/me', read));
+    state.items = [guild, accepted];
+    try {
+      arrive(guild);
+      await advance(3000);
+      expect(rows()).toEqual(['未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48']);
+      expect(bell().textContent).toBe('通知11 則未讀');
+      expect(read).toHaveBeenCalled();
+    } finally {
+      check.resolve(HttpResponse.json(otherAccount));
+    }
+    await within(screen.getByRole('banner')).findByText('雨音');
+  });
+
+  it('單筆通知在換人後不送出已讀，清單也不沿用舊帳號', async () => {
+    serveParty(raid);
+    const { read, state } = serveNotifications(applied);
+    const { client } = await open();
+    await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    server.use(http.get(base + '/me', () => HttpResponse.json(otherAccount)));
+    state.items = [guild, accepted];
+    choose(/小莓果/);
+    await advance(500);
+    expect(read).not.toHaveBeenCalled();
+    await within(screen.getByRole('banner')).findByText('雨音');
+  });
+
+  it('同一訪客核對帳號後仍能全部清除', async () => {
+    server.use(http.get(base + '/me', () => HttpResponse.json(guest)));
+    const { readAll, clear } = serveNotifications(applied);
+    await open();
+    await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
+    choose(/全部清除/);
+    await waitFor(() => {
+      expect(clear).toHaveBeenCalledOnce();
+    });
+    expect(readAll).toHaveBeenCalledOnce();
+  });
+
+  it.each(['收到通知', '漏收通知'])(
+    '全部清除的兩步之間換人時，%s也不清除新帳號的通知',
+    async (event) => {
+      const { me, readAll, clear, state } = await setup();
+      me.resolve(HttpResponse.json(member));
+      await badge('通知22 則未讀');
+      readAll.mockImplementationOnce(() => {
+        server.use(http.get(base + '/me', () => HttpResponse.json(otherAccount)));
+        if (event === '收到通知') emitSessionEvent('changed');
+        return HttpResponse.json({ updated_count: 2 });
+      });
+      choose(/全部清除/);
+      await within(screen.getByRole('banner')).findByText('雨音');
+      await advance(1000);
+      expect(readAll).toHaveBeenCalledOnce();
+      expect(clear).not.toHaveBeenCalled();
+      expect(state.items).toHaveLength(2);
+    },
+  );
 });
 
 describe('桌機的下拉通知', () => {
@@ -593,12 +762,7 @@ describe('讀取狀態', () => {
     fireEvent.click(bell());
     await advance(100);
     // 沒收到換人通知，回到前景時才重讀身分。
-    const me = pendingResponse();
-    server.use(http.get(base + '/me', () => me.promise));
-    act(() => {
-      focusManager.setFocused(false);
-      focusManager.setFocused(true);
-    });
+    const me = rereadOnFocus();
     state.items = [guild];
     fireEvent.click(bell());
     expect(rows()).toEqual([]);
@@ -681,7 +845,9 @@ describe('點選通知', () => {
     expect(router.state.location.pathname).toBe(path(raid.id));
     expect(router.state.location.state.lobby).toEqual({ type: 'BOSS' });
     expect(closed()).toBe(true);
-    expect(read.mock.calls).toEqual([[applied.id, expect.stringMatching(KEY)]]);
+    await waitFor(() => {
+      expect(read.mock.calls).toEqual([[applied.id, expect.stringMatching(KEY)]]);
+    });
     await badge('通知');
     expect(state.items[0]?.read_at).not.toBeNull();
   });
@@ -705,12 +871,15 @@ describe('點選通知', () => {
       hidden_reason: 'MANUAL',
       viewer: { ...raid.viewer, is_member: true },
     });
-    serveNotifications(applied);
+    const { read } = serveNotifications(applied);
     const { router } = await open();
     await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
     choose(/小莓果/);
     await screen.findByRole('heading', { name: '隊伍房間' });
     expect(router.state.location.pathname).toBe(path(raid.id));
+    await waitFor(() => {
+      expect(read).toHaveBeenCalledOnce();
+    });
   });
 
   it('房間已關閉時留在原畫面，在清單上方說明，5 秒後消失，仍標為已讀', async () => {
@@ -758,12 +927,13 @@ describe('點選通知', () => {
 
   it('已經在這間房時只收起通知，不增加瀏覽紀錄', async () => {
     serveParty(raid);
-    serveNotifications(applied);
+    const { read } = serveNotifications(applied);
     const { router } = await open(path(raid.id));
     await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
     choose(/小莓果/);
     await waitFor(() => {
       expect(closed()).toBe(true);
+      expect(read).toHaveBeenCalledOnce();
     });
     expect(router.history.length).toBe(1);
   });
@@ -796,6 +966,95 @@ describe('點選通知', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(path(raid.id));
     });
+  });
+
+  it.each(['同帳號', '已換人'])('連點兩則通知逐筆核對並標為已讀，第二筆開始時%s', async (phase) => {
+    serveParty(raid);
+    serveParty(dragon);
+    const { read, state } = serveNotifications(applied, accepted);
+    const mark = read.getMockImplementation();
+    if (!mark) throw new Error('未設定單筆已讀回應');
+    const first = pendingResponse();
+    read.mockImplementationOnce(async (id, key) => {
+      await first.promise;
+      return mark(id, key);
+    });
+    const { client, router } = await open();
+    await waitFor(() => {
+      expect(rows()).toHaveLength(2);
+    });
+    choose(/小莓果/);
+    choose(/你的申請已通過/);
+    try {
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(path(dragon.id));
+      });
+      await advance(500);
+      expect(read.mock.calls).toEqual([[applied.id, expect.stringMatching(KEY)]]);
+      if (phase === '已換人') {
+        server.use(http.get(base + '/me', () => HttpResponse.json(otherAccount)));
+      }
+    } finally {
+      first.resolve(new HttpResponse());
+    }
+    await waitFor(() => {
+      expect(client.isMutating()).toBe(0);
+    });
+    expect(state.items[0]?.read_at).toBeTruthy();
+    if (phase === '同帳號') {
+      expect(read.mock.calls[1]).toEqual([accepted.id, expect.stringMatching(KEY)]);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(state.items[1]?.read_at).toBeTruthy();
+    } else {
+      expect(read).toHaveBeenCalledOnce();
+      expect(state.items[1]?.read_at).toBeNull();
+    }
+  });
+
+  it.each([
+    { status: 429, action: '同一則' },
+    { status: 503, action: '另一則' },
+    { status: 429, action: '全部已讀' },
+    { status: 503, action: '全部清除' },
+  ])('第一筆收到 $status 和等待秒數，不送出排隊中的「$action」', async ({ status, action }) => {
+    const room = serveParty(raid);
+    const route = pendingResponse();
+    room.read.mockImplementation(() => route.promise);
+    serveParty(dragon);
+    const { read, readAll, clear } = serveNotifications(applied, accepted);
+    const first = pendingResponse();
+    read.mockImplementationOnce(() => first.promise);
+    const { client } = await open();
+    await listed(
+      '未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48',
+      '未讀｜你的申請已通過｜龍王首推，會帶流程｜19:05',
+    );
+    await badge('通知22 則未讀');
+    choose(/小莓果/);
+    choose(
+      action === '同一則' ? /小莓果/ : action === '另一則' ? /你的申請已通過/ : new RegExp(action),
+    );
+    try {
+      await waitFor(() => {
+        expect(read).toHaveBeenCalledOnce();
+        expect(client.isMutating()).toBe(2);
+      });
+      const response = status === 429 ? limited() : problem(503, 'SYSTEM_SHUTTING_DOWN');
+      response.headers.set('Retry-After', '60');
+      first.resolve(response);
+      await waitFor(() => {
+        expect(client.isMutating()).toBe(0);
+      });
+      expect(read).toHaveBeenCalledOnce();
+      expect(readAll).not.toHaveBeenCalled();
+      expect(clear).not.toHaveBeenCalled();
+      await advance(61000);
+      expect(read).toHaveBeenCalledOnce();
+      expect(readAll).not.toHaveBeenCalled();
+      expect(clear).not.toHaveBeenCalled();
+    } finally {
+      route.resolve(HttpResponse.json(raid));
+    }
   });
 
   it('連續點選時只前往最後一則', async () => {
@@ -942,6 +1201,9 @@ describe('全部已讀與全部清除', () => {
     await open();
     await waitFor(() => {
       expect(rows()).toHaveLength(1);
+      expect(inPanel().getByRole<HTMLButtonElement>('button', { name: '全部已讀' }).disabled).toBe(
+        false,
+      );
     });
     choose(/全部已讀/);
     for (const name of ['全部已讀', '全部清除'])
@@ -1131,7 +1393,7 @@ describe('手機的通知分頁', () => {
 
   it('點選後進入房間並離開通知分頁', async () => {
     serveParty(raid);
-    serveNotifications(applied);
+    const { read } = serveNotifications(applied);
     const { router } = await openApp();
     fireEvent.click(tab());
     await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
@@ -1140,6 +1402,9 @@ describe('手機的通知分頁', () => {
     expect(router.state.location.pathname).toBe(path(raid.id));
     expect(closed()).toBe(true);
     expect(nav().getByRole('button', { name: '房間' }).getAttribute('aria-current')).toBe('page');
+    await waitFor(() => {
+      expect(read).toHaveBeenCalledOnce();
+    });
   });
 
   it('預覽房間時改看通知再進房，返回時直接回到大廳', async () => {

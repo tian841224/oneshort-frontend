@@ -11,32 +11,44 @@ import {
   type ReactNode,
 } from 'react';
 import { formatDay, formatTime } from '../../../shared/time/schedule';
+import { GuildHtml } from '../../../shared/text';
 import { Initial } from '../../../shared/ui/initial';
+import { ReadError } from '../../../shared/ui/read-error';
 import { catalogName, useJobClasses } from '../../catalog';
 import type { OwnCharacter } from '../../identity';
 import { chatCopy as copy } from '../copy';
 import type { Pending } from '../hooks/use-outbox';
+import type { ChatHistory, useChatHistory } from '../queries';
 import { type ChatMessage, isListed } from '../rules';
 
 /** 捲動位置離最下方不到這個距離時，視為正在看最新的訊息，單位為 px。 */
 const NEAR_BOTTOM = 24;
+
+interface Paging {
+  earlier: (() => void) | undefined;
+  failedPage: ReturnType<typeof useChatHistory>['page'] | undefined;
+}
 
 /** 記憶化後，輸入文字時不必重新繪製整份清單。 */
 export const MessageList = memo(function MessageList({
   label,
   roles,
   messages,
+  initial,
+  earlier,
+  failedPage,
   own,
   pending,
   limited,
   tagged,
   onTag,
-}: {
+}: Paging & {
   label: string;
   /** 名稱旁顯示等級與職業。 */
   roles: boolean;
   /** 讀取失敗而沒有內容時為 undefined。 */
   messages: ChatMessage[] | undefined;
+  initial: ChatHistory['initial'];
   own: OwnCharacter[] | undefined;
   pending: Pending[];
   /** 還在倒數，被拒的訊息尚未重送。 */
@@ -44,7 +56,7 @@ export const MessageList = memo(function MessageList({
   /** 輸入框正在 tag 發言者的訊息。 */
   tagged: string | undefined;
   /** 點選其他人的訊息。 */
-  onTag: (message: ChatMessage) => void;
+  onTag: ((message: ChatMessage) => void) | undefined;
 }) {
   const { data: jobs } = useJobClasses();
   function role({ level, job_class_id }: ChatMessage['sender']) {
@@ -53,7 +65,14 @@ export const MessageList = memo(function MessageList({
   const isOwn = (character: string | undefined) => own?.some(({ id }) => id === character) ?? false;
   let day: string | undefined;
   return (
-    <Scroller label={label} latest={messages?.at(-1)?.message_id} sent={pending.at(-1)?.id}>
+    <Scroller
+      label={label}
+      earliest={messages?.[0]?.message_id}
+      earlier={earlier}
+      failedPage={failedPage}
+      latest={messages?.at(-1)?.message_id}
+      sent={pending.at(-1)?.id}
+    >
       {messages?.length === 0 && pending.length === 0 && (
         <p className="text-md text-muted">{copy.empty}</p>
       )}
@@ -65,8 +84,14 @@ export const MessageList = memo(function MessageList({
           return (
             <Fragment key={message_id}>
               {day !== previous && (
-                <li className="text-center text-sm leading-5 text-muted">
-                  <span>{day}</span>
+                <li>
+                  <div
+                    role="separator"
+                    aria-label={day}
+                    className="flex items-center gap-2.5 text-center text-sm leading-5 text-muted before:flex-1 before:border-t before:border-divider after:flex-1 after:border-t after:border-divider"
+                  >
+                    <span>{day}</span>
+                  </div>
                 </li>
               )}
               <Row
@@ -74,12 +99,16 @@ export const MessageList = memo(function MessageList({
                 role={role(sender)}
                 own={isOwn(sender.id)}
                 body={body}
+                html={onTag ? undefined : message.body_html}
                 mention={mention}
                 mentioned={isOwn(mention?.id)}
                 tagged={message_id === tagged}
-                onTag={() => {
-                  onTag(message);
-                }}
+                onTag={
+                  onTag &&
+                  (() => {
+                    onTag(message);
+                  })
+                }
               >
                 <time dateTime={created_at}>{formatTime(created_at)}</time>
               </Row>
@@ -89,7 +118,7 @@ export const MessageList = memo(function MessageList({
         {pending.map((item) => {
           const unsent = item.limited && limited;
           // 廣播或重讀的紀錄可能比結果先抵達，這時只顯示列表中的那一則。
-          if (!unsent && messages && isListed(messages, item)) return null;
+          if (!unsent && messages && isListed(messages, item, initial)) return null;
           return (
             <Row
               key={item.id}
@@ -97,6 +126,7 @@ export const MessageList = memo(function MessageList({
               role={role(item.sender)}
               own
               body={item.body}
+              html={item.html}
               mention={item.tag}
               faded={!unsent}
             >
@@ -118,6 +148,7 @@ function Row({
   role,
   own,
   body = '',
+  html,
   mention,
   mentioned = false,
   tagged = false,
@@ -130,6 +161,7 @@ function Row({
   role: string | undefined;
   own: boolean;
   body: string | undefined;
+  html: string | undefined;
   /** 訊息 tag 的人。 */
   mention: ChatMessage['mention'];
   /** tag 了自己。 */
@@ -139,7 +171,7 @@ function Row({
   /** 傳送中。 */
   faded?: boolean;
   /** 還沒有結果的訊息不能點選。 */
-  onTag?: () => void;
+  onTag?: (() => void) | undefined;
   /** 時間或傳送狀態。 */
   children: ReactNode;
 }) {
@@ -193,13 +225,19 @@ function Row({
           </div>
           <div className="shrink-0 text-xs leading-[inherit] text-muted">{children}</div>
         </div>
-        <p
+        <div
           className={
             'mt-0.5 text-md leading-5.5 wrap-anywhere ' + (faded ? 'text-muted' : 'text-title')
           }
         >
-          <Body text={body} name={mention?.name} />
-        </p>
+          {html === undefined ? (
+            <p>
+              <Body text={body} name={mention?.name} />
+            </p>
+          ) : (
+            <GuildHtml html={html} className="whitespace-pre-wrap" />
+          )}
+        </div>
       </div>
     </li>
   );
@@ -222,11 +260,15 @@ function Body({ text, name }: { text: string; name: string | undefined }) {
 /** 停在最下方時跟著新訊息捲動。往上看舊訊息時保持位置，並提供回到最下方的按鈕。 */
 function Scroller({
   label,
+  earliest,
+  earlier,
+  failedPage,
   latest,
   sent,
   children,
-}: {
+}: Paging & {
   label: string;
+  earliest: string | undefined;
   /** 最新一則訊息，改變時代表有新訊息。 */
   latest: string | undefined;
   /** 自己最後送出、還沒有結果的訊息。送出時一律回到最下方。 */
@@ -234,6 +276,26 @@ function Scroller({
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const before = useRef<{ row: HTMLElement; top: number; first: string } | null>(null);
+  function rememberPosition() {
+    const row = box.current?.querySelector('li time')?.closest('li');
+    if (row && earliest) before.current = { row, top: row.offsetTop, first: earliest };
+  }
+  function loadEarlier() {
+    if (!earlier) return;
+    rememberPosition();
+    earlier();
+  }
+  const restorePosition = useEffectEvent(() => {
+    // 以原本第一則訊息為準，載入期間在下方追加的訊息不影響位置。切回聊天室後才有可量測的高度。
+    if (!before.current || earliest === before.current.first || !box.current?.clientHeight) return;
+    const { row, top } = before.current;
+    if (row.isConnected) box.current.scrollTop += row.offsetTop - top;
+    before.current = null;
+  });
+  useLayoutEffect(() => {
+    restorePosition();
+  }, [earliest]);
   /** 離開最下方時的最新一則。停在最下方時為 null。 */
   const [seen, setSeen] = useState<string | null | undefined>(null);
 
@@ -252,6 +314,7 @@ function Scroller({
   useEffect(() => {
     // 手機切到聊天，或輸入框上方出現說明時，可見高度會改變。
     const observer = new ResizeObserver(() => {
+      restorePosition();
       follow();
     });
     if (box.current) observer.observe(box.current);
@@ -261,34 +324,55 @@ function Scroller({
   }, []);
 
   return (
-    // 左右與上下各留 8px，標示訊息的底色才不會被裁切。
-    <div className="relative -mx-2 mt-1.5 mb-1 min-h-0 flex-1">
-      <div
-        ref={box}
-        role="log"
-        aria-label={label}
-        tabIndex={0}
-        onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
-          const atBottom = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM;
-          setSeen((current) => (atBottom ? null : current === null ? latest : current));
-        }}
-        className="h-full overflow-y-auto overscroll-contain p-2"
-      >
-        {children}
-      </div>
-      {seen !== null && seen !== latest && (
-        <button
-          type="button"
-          onClick={() => {
-            toBottom();
-            setSeen(null);
+    <>
+      {failedPage && (
+        <ReadError
+          query={failedPage}
+          onRetry={() => {
+            rememberPosition();
+            return failedPage.refetch();
           }}
-          className="absolute bottom-3 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-4 text-md font-bold text-on-primary shadow-[0_4px_14px_rgb(0_0_0/45%)]"
-        >
-          <ArrowDown size={16} aria-hidden="true" />
-          {copy.newer}
-        </button>
+        />
       )}
-    </div>
+      {/* 左右與上下各留 8px，標示訊息的底色才不會被裁切。 */}
+      <div className="relative -mx-2 mt-1.5 mb-1 min-h-0 flex-1">
+        <div
+          ref={box}
+          role="log"
+          aria-label={label}
+          tabIndex={0}
+          onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+            const atBottom = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM;
+            if (scrollTop <= 0) loadEarlier();
+            setSeen((current) => (atBottom ? null : current === null ? latest : current));
+          }}
+          className="h-full overflow-y-auto overscroll-contain p-2 [overflow-anchor:none]"
+        >
+          {earlier && (
+            <button
+              type="button"
+              className="mb-2 min-h-11 w-full text-sm font-bold text-accent"
+              onClick={loadEarlier}
+            >
+              {copy.earlier}
+            </button>
+          )}
+          {children}
+        </div>
+        {seen !== null && seen !== latest && (
+          <button
+            type="button"
+            onClick={() => {
+              toBottom();
+              setSeen(null);
+            }}
+            className="absolute bottom-3 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-4 text-md font-bold text-on-primary shadow-[0_4px_14px_rgb(0_0_0/45%)]"
+          >
+            <ArrowDown size={16} aria-hidden="true" />
+            {copy.newer}
+          </button>
+        )}
+      </div>
+    </>
   );
 }

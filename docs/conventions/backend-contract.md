@@ -64,8 +64,8 @@ doc_type: module
 
 **文字與資料格式**
 
-- 純文字欄位不做 HTML 跳脫，前後空白依各欄位規格處理（聊天本文保留原文），以 React 文字節點顯示；前端不做 HTML 反跳脫。
-- 公會的 `body_html` 已由後端白名單清洗，仍只經 `src/shared/text` 的 HTML 元件顯示。
+- 純文字欄位不做 HTML 跳脫，前後空白依各欄位規格處理（大廳與隊伍聊天保留原文），以 React 文字節點顯示；前端不做 HTML 反跳脫。
+- 公會的 `description_html` 和 `body_html` 已由後端白名單清洗，仍只經 `src/shared/text` 的 HTML 元件顯示。
 - 系統公告是最多 4000 字的 Markdown：以不允許原始 HTML 的方式渲染，圖片不渲染、只顯示替代文字；列表依回傳順序顯示，不依 `pinned` 重新分組。
 - Discord ID 等大數字 ID 以字串回傳，一律當字串處理。
 - 列表回應格式為 `{items, next_cursor}`。支援分頁的列表使用共用的無限捲動 hook，將非空的 `next_cursor` 原樣帶入下一頁的 `cursor` 參數，不解析其內容。[遊戲主檔](../modules/catalog.md)不分頁，`next_cursor` 固定為 `null`。
@@ -82,7 +82,7 @@ doc_type: module
 - 收到 `system.resync` 或重連後：立即重新訂閱私密房間，再隨機延遲 0–5 秒後讓查詢失效重讀，避免所有連線同一秒重讀。
 - 收到 `subscription.revoked`：資料可能帶 `room`、`rooms` 或 `room_prefixes`，三者都要處理；移除符合的房間訂閱（`room_prefixes` 以前綴比對），相關頁面重讀詳情以反映失去的資格。
 - 每個帳號最多 10 條 WebSocket，每個分頁一條。超過時後端在握手回 HTTP 429，瀏覽器讀不到狀態碼，只收到關閉碼 1006，無法和網路失敗區分。連線被拒或以 4429 關閉時退避重連；連續失敗 5 次時顯示「開啟的分頁過多，即時更新已暫停」，分頁回到前景（`visibilitychange`）時再嘗試，背景分頁不持續重連。
-- 聊天只能用 `chat.send` 發送，帶 `client_msg_id`（UUID）；送出時先顯示待確認訊息，斷線重送時沿用同一個 ID。`chat.message_created` 不帶 `client_msg_id`，列表以 `message_id` 去重。訊框上限 8 KiB，超過時後端以 1009 關閉連線，送出前先檢查。只有空白的訊息後端回不含 `data` 的 `ack`，前端移除該則待確認訊息（[chat](../flows/chat.md)）。
+- 聊天只能用 `chat.send` 發送，帶 `client_msg_id`（UUID）；送出時先顯示待確認訊息，斷線重送時沿用同一個 ID。`chat.message_created` 不帶 `client_msg_id`，列表以 `message_id` 去重。大廳與隊伍訊框上限 8 KiB，公會為 128 KiB，超過時後端以 1009 關閉連線，送出前先檢查。公會訊息送出前去除前後空白，將一般文字轉成 `body_html`，不送出只有空白的內容。大廳與隊伍只有空白的訊息，後端回不含 `data` 的 `ack`，前端移除該則待確認訊息（[chat](../flows/chat.md)）。
 - 站內通知類型 `party.status_changed` 已從契約移除（後端從未寫入這種通知），通知列表不需處理；同名的即時事件 `party.status_changed` 不受影響。
 - 帳號仍在隊期間持續訂閱 `party:{id}:chat`，不論在哪個頁面。
 

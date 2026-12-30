@@ -564,6 +564,129 @@ describe('聊天訊息', () => {
     FakeSocket.last.receive({ ref: frame?.ref, ...body });
   }
 
+  it('重連成功與重新同步時先通知呼叫端，能在重新訂閱和重送以前暫停私人房間', () => {
+    const { client } = setup();
+    const stop = client.subscribe('guild:9');
+    const cancel = client.sendChat({ ...message, room: 'guild:9' }, vi.fn());
+    const reset = vi.fn(() => {
+      stop();
+      cancel();
+    });
+    client.onReset(reset);
+    client.start();
+    FakeSocket.last.accept();
+    expect(reset).not.toHaveBeenCalled();
+    expect(FakeSocket.last.chats).toHaveLength(1);
+    fail(1);
+    FakeSocket.last.accept();
+    expect(reset).toHaveBeenCalledOnce();
+    expect(FakeSocket.last.rooms('subscribe')).toEqual([]);
+    expect(FakeSocket.last.chats).toEqual([]);
+    FakeSocket.last.emit('system.resync');
+    expect(reset).toHaveBeenCalledTimes(2);
+  });
+
+  it('撤銷房間時一併停止待確認與稍後重送的訊息，不影響其他房間', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const pending = vi.fn();
+    client.sendChat({ ...message, room: 'guild:9' }, pending);
+    client.sendChat({ ...message, room: 'guild:10' }, pending);
+    client.sendChat(message, vi.fn());
+    const [first, second] = FakeSocket.last.chats;
+    reply(first, { op: 'error', code: 'SYSTEM_SESSION_VERIFYING', message: '', retry_after: 2 });
+    FakeSocket.last.emit('subscription.revoked', { room_prefixes: ['guild:'] });
+    reply(second, { op: 'ack', data: ack });
+    expect(pending).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3000);
+    expect(FakeSocket.last.chats).toHaveLength(3);
+    fail(1);
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.chats).toMatchObject([message]);
+  });
+
+  it('公會會籍待確認時保留重送期限，重複暫停或恢復都只送一次', () => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const result = vi.fn();
+    const guild = { ...message, room: 'guild:9' };
+    const delivery = client.sendChat(guild, result);
+    const [first] = FakeSocket.last.chats;
+    delivery.pause();
+    delivery.pause();
+    delivery.resume();
+    delivery.resume();
+    reply(first, { op: 'ack', data: ack });
+    expect(result).not.toHaveBeenCalled();
+    expect(FakeSocket.last.chats).toMatchObject([guild, guild]);
+    reply(FakeSocket.last.chats[1], {
+      op: 'error',
+      code: 'REQUEST_RATE_LIMITED',
+      message: '',
+      retry_after: 4,
+    });
+    expect(result).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    delivery.pause();
+    vi.advanceTimersByTime(1000);
+    delivery.resume();
+    vi.advanceTimersByTime(1999);
+    expect(FakeSocket.last.chats).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.last.chats).toMatchObject([guild, guild, guild]);
+    reply(FakeSocket.last.chats[2], { op: 'ack', data: ack });
+    expect(result).toHaveBeenCalledOnce();
+    delivery.pause();
+    delivery.resume();
+    expect(FakeSocket.last.chats).toHaveLength(3);
+  });
+
+  it('公會待送訊息在連上前暫停，恢復後才第一次送出，被限流仍通知呼叫端', () => {
+    const { client } = setup();
+    client.start();
+    const result = vi.fn();
+    const delivery = client.sendChat({ ...message, room: 'guild:9' }, result);
+    delivery.pause();
+    FakeSocket.last.accept();
+    expect(FakeSocket.last.chats).toHaveLength(0);
+    delivery.resume();
+    expect(FakeSocket.last.chats).toHaveLength(1);
+    reply(FakeSocket.last.chats[0], {
+      op: 'error',
+      code: 'REQUEST_RATE_LIMITED',
+      message: '',
+      retry_after: 4,
+    });
+    expect(result.mock.lastCall?.[0]).toMatchObject({
+      code: 'REQUEST_RATE_LIMITED',
+      retry_after: 4,
+    });
+  });
+
+  it.each(['取消', '撤銷訂閱'])('公會訊息暫停時%s，恢復或到期都不會再送', (reason) => {
+    const { client } = setup();
+    client.start();
+    FakeSocket.last.accept();
+    const result = vi.fn();
+    const room = 'guild:9';
+    const delivery = client.sendChat({ ...message, room }, result);
+    reply(FakeSocket.last.chats[0], {
+      op: 'error',
+      code: 'SYSTEM_SESSION_VERIFYING',
+      message: '',
+      retry_after: 4,
+    });
+    delivery.pause();
+    if (reason === '取消') delivery();
+    else FakeSocket.last.emit('subscription.revoked', { room });
+    delivery.resume();
+    vi.advanceTimersByTime(5000);
+    expect(FakeSocket.last.chats).toHaveLength(1);
+    expect(result).not.toHaveBeenCalled();
+  });
+
   it('送出後以 ref 對應結果，只通知一次', () => {
     const { client } = setup();
     client.start();

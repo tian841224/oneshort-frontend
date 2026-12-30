@@ -5,10 +5,12 @@ import { guildIcons } from '../icons';
 
 export function IconPicker({
   selected,
+  disabled,
   onSelect,
   onClose,
 }: {
   selected: string | null;
+  disabled: boolean;
   onSelect: (version: string | null) => void;
   onClose: () => void;
 }) {
@@ -29,6 +31,7 @@ export function IconPicker({
           <button
             type="button"
             key={src}
+            disabled={disabled}
             aria-label={version === null ? copy.shield : copy.numberedIcon(index)}
             aria-pressed={selected === version}
             className="flex min-h-11 items-center justify-center rounded-md border-2 border-transparent p-0.5 hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-selected"

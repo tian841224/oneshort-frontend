@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -97,6 +97,7 @@ function open(role: GuildRole = 'LEADER', officers: GuildMember[] = []) {
     roster: [self, officer, moon],
     queue: [applicant],
   };
+  const detail = { ...guild, my_role: role, officers };
   const readRequests = vi.fn(() => page(state.queue));
   server.use(
     http.get(members, () => page(state.roster)),
@@ -104,10 +105,18 @@ function open(role: GuildRole = 'LEADER', officers: GuildMember[] = []) {
   );
   function Page({ disabled, suspended }: { disabled: boolean; suspended: boolean }) {
     const me = useMe();
+    useQuery({
+      queryKey: ['guild', 'mine', member.account.id],
+      queryFn: () => [{ ...detail, joined_at: self.joined_at }],
+    });
+    useQuery({
+      queryKey: ['guild', 'detail', guild.id, member.account.id],
+      queryFn: () => detail,
+    });
     return (
       me.data && (
         <GuildMembers
-          guild={{ ...guild, my_role: role, officers }}
+          guild={detail}
           accountId={member.account.id}
           onLeft={onLeft}
           disabled={disabled}
@@ -344,6 +353,20 @@ it('接受申請時公會已額滿，通知管理者並保留原申請，成員�
   expect(within(screen.getByRole('list', { name: '入會審核' })).getByText('晨星')).toBeTruthy();
   expect(within(screen.getByRole('list', { name: '成員名單' })).queryByText('晨星')).toBeNull();
   expect(button('接受').disabled).toBe(false);
+});
+
+it('編輯婉拒原因途中重讀會籍，核對期間鎖定輸入，恢復時保留草稿', async () => {
+  const { refresh } = open();
+  await screen.findByText('晨星');
+  await click('婉拒');
+  const field = screen.getByLabelText<HTMLTextAreaElement>('婉拒原因（選填）');
+  fireEvent.change(field, { target: { value: '名額已滿' } });
+  refresh(true);
+  expect(button('確認婉拒').disabled).toBe(true);
+  expect(field.disabled).toBe(true);
+  refresh(false);
+  expect(field.disabled).toBe(false);
+  expect(field.value).toBe('名額已滿');
 });
 
 it('婉拒原因最多 500 字，結果不明時保留原文，核對沿用原鍵', async () => {

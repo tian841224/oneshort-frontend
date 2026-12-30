@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, expect, it, vi } from 'vitest';
 import { server } from '../../mocks/server';
@@ -46,7 +46,12 @@ function serve(guild: GuildDetail, anonymous = false) {
     ),
     http.get(base + '/guilds/' + id, () => HttpResponse.json(current)),
     http.get(base + '/guilds', () => HttpResponse.json(empty)),
-    http.get(base + '/me/guilds', () => HttpResponse.json(empty)),
+    http.get(base + '/me/guilds', () =>
+      HttpResponse.json({
+        items: current.my_role ? [{ ...current, joined_at: current.created_at }] : [],
+        next_cursor: null,
+      }),
+    ),
   );
   return (data: Partial<GuildDetail>) => {
     current = { ...current, ...data };
@@ -56,7 +61,7 @@ function serve(guild: GuildDetail, anonymous = false) {
 async function view(guild: GuildDetail, anonymous = false) {
   const update = serve(guild, anonymous);
   const { router, client } = await openApp('/guilds/' + id);
-  await screen.findByText('新月');
+  await within(screen.getByRole('main')).findByText('新月');
   const socket = FakeSocket.last;
   act(() => {
     socket.accept();
@@ -67,6 +72,162 @@ async function view(guild: GuildDetail, anonymous = false) {
 const homePath = '/guilds/' + id;
 const memberPath = homePath + '/members';
 const officerRoom = room + ':officers';
+
+it.each(['同一會籍', '重新入會'])('重新同步時，核對完成才能恢復%s的設定操作', async (kind) => {
+  serve(first);
+  const leader = { ...first, joined_at: first.created_at };
+  server.use(
+    http.get(base + '/me/guilds', () => HttpResponse.json({ items: [leader], next_cursor: null })),
+  );
+  const { client } = await openApp(homePath);
+  fireEvent.click(await screen.findByRole('link', { name: '公會設定' }));
+  await screen.findByLabelText('公會名稱');
+  const socket = FakeSocket.last;
+  act(() => {
+    socket.accept();
+  });
+  await waitFor(() => {
+    expect(client.isFetching()).toBe(0);
+  });
+  fireEvent.change(screen.getByLabelText('公會名稱'), { target: { value: '上一段會籍的名稱' } });
+  fireEvent.click(button('解散公會'));
+  await screen.findByRole('dialog', { name: '解散公會' });
+  const pending = pendingResponse();
+  const list = vi.fn(async () => (await pending.promise).clone());
+  const detailKey = ['guild', 'detail', id, member.account.id];
+  const before = client.getQueryState(detailKey)?.dataUpdateCount ?? 0;
+  server.use(http.get(base + '/me/guilds', list));
+  try {
+    act(() => {
+      socket.emit('system.resync');
+    });
+    await waitFor(() => {
+      expect(list).toHaveBeenCalled();
+      expect(client.getQueryState(detailKey)?.dataUpdateCount).toBeGreaterThan(before);
+      expect(client.isFetching()).toBe(1);
+    });
+    expect(screen.queryByRole('dialog', { name: '解散公會' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '公會設定' })).toBeNull();
+  } finally {
+    const joined_at = kind === '同一會籍' ? first.created_at : '2026-12-29T01:00:00Z';
+    pending.resolve(HttpResponse.json({ items: [{ ...leader, joined_at }], next_cursor: null }));
+  }
+  if (kind === '同一會籍') await screen.findByRole('dialog', { name: '解散公會' });
+  else {
+    expect((await screen.findByLabelText<HTMLInputElement>('公會名稱')).value).toBe(first.name);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }
+});
+
+it.each(['詳情', '清單'])(
+  '首次開啟時%s先回覆，兩份職務不同就先撤下管理權限並重讀詳情',
+  async (early) => {
+    serve(first);
+    const list = pendingResponse();
+    const stale = pendingResponse();
+    const verified = pendingResponse();
+    const mine = vi.fn(() => list.promise);
+    const detail = vi.fn(() => verified.promise).mockImplementationOnce(() => stale.promise);
+    server.use(http.get(base + '/me/guilds', mine), http.get(base + homePath, detail));
+    const { client } = await openApp(homePath);
+    await waitFor(() => {
+      expect(detail).toHaveBeenCalledOnce();
+      expect(mine).toHaveBeenCalledOnce();
+    });
+    const current = { ...first, my_role: 'MEMBER', joined_at: first.created_at };
+    const replyList = async () => {
+      list.resolve(HttpResponse.json({ items: [current], next_cursor: null }));
+      await waitFor(() => {
+        expect(client.getQueryData(['guild', 'mine', member.account.id])).toEqual([current]);
+      });
+    };
+    if (early === '詳情') {
+      stale.resolve(HttpResponse.json(first));
+      await waitFor(() => {
+        expect(client.getQueryData(['guild', 'detail', id, member.account.id])).toMatchObject(
+          first,
+        );
+      });
+      expect(screen.queryByRole('button', { name: '新增公告' })).toBeNull();
+      await replyList();
+    } else {
+      await replyList();
+      stale.resolve(HttpResponse.json(first));
+    }
+    await waitFor(() => {
+      expect(detail).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('link', { name: '公會設定' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '新增公告' })).toBeNull();
+    });
+    verified.resolve(HttpResponse.json({ ...first, my_role: 'MEMBER' }));
+    await screen.findByRole('heading', { name: '公會公告' });
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(screen.queryByRole('link', { name: '公會設定' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '新增公告' })).toBeNull();
+  },
+);
+
+it('第一次讀取詳情晚於新會籍，舊的非成員回應不得刪掉已確認的新會籍', async () => {
+  serve(first);
+  const current = { ...first, my_role: 'MEMBER', joined_at: first.created_at };
+  const mine = vi.fn(() => HttpResponse.json({ items: [current], next_cursor: null }));
+  const initial = pendingResponse();
+  const detail = vi
+    .fn<() => Promise<Response>>(() => Promise.resolve(HttpResponse.json(current)))
+    .mockImplementationOnce(() => initial.promise);
+  server.use(http.get(base + '/me/guilds', mine), http.get(base + homePath, detail));
+  const { client } = await openApp(homePath);
+  const key = ['guild', 'mine', member.account.id];
+  await waitFor(() => {
+    expect(detail).toHaveBeenCalledOnce();
+    expect(client.getQueryData(key)).toEqual([current]);
+  });
+  initial.resolve(HttpResponse.json({ ...first, my_role: null }));
+  await screen.findByRole('heading', { name: '公會公告' });
+  expect(client.getQueryData(key)).toEqual([current]);
+  expect(mine).toHaveBeenCalledOnce();
+  expect(detail).toHaveBeenCalledTimes(2);
+});
+
+it('詳情先於第一份清單，下一份清單確認同職務重新入會時要先重讀詳情', async () => {
+  serve(first);
+  const initial = pendingResponse();
+  const current = { ...first, joined_at: first.created_at };
+  const key = ['guild', 'mine', member.account.id];
+  server.use(http.get(base + '/me/guilds', () => initial.promise, { once: true }));
+  const { client } = await openApp(homePath);
+  await waitFor(() => {
+    expect(client.getQueryData(['guild', 'detail', id, member.account.id])).toMatchObject(first);
+  });
+  initial.resolve(HttpResponse.json({ items: [current], next_cursor: null }));
+  await screen.findByRole('link', { name: '公會設定' });
+  await waitFor(() => {
+    expect(client.getQueryData(key)).toEqual([current]);
+    expect(client.isFetching()).toBe(0);
+  });
+  const replacement = { ...current, joined_at: '2026-12-29T01:00:00Z' };
+  const next = pendingResponse();
+  const reread = vi.fn(() => next.promise);
+  server.use(
+    http.get(base + homePath, reread),
+    http.get(base + '/me/guilds', () =>
+      HttpResponse.json({ items: [replacement], next_cursor: null }),
+    ),
+  );
+  try {
+    await act(() => client.invalidateQueries({ queryKey: key }));
+    await waitFor(() => {
+      expect(reread).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('link', { name: '公會設定' })).toBeNull();
+    });
+  } finally {
+    next.resolve(HttpResponse.json(first));
+  }
+  await screen.findByRole('link', { name: '公會設定' });
+});
+
 const request = {
   id: '01a23ecd-d6b0-7a12-8256-2496582960b2',
   account_id: '01a23ecd-d6b0-7a12-8256-2496582960b3',
@@ -120,6 +281,50 @@ async function officerView(next?: 'members' | 'join-requests') {
   return { ...lists, client, router, socket, update };
 }
 
+it.each(['會長操作', '收到推播'])(
+  '%s調整他人職務時更新詳情和名單，保留本人的會籍及待審清單',
+  async (source) => {
+    const { client, socket, requests } = await officerView();
+    const officer = { ...target, role: 'OFFICER' } satisfies GuildMember;
+    const detail = vi.fn(() => HttpResponse.json({ ...first, officers: [officer] }));
+    const mine = vi.fn(() =>
+      HttpResponse.json({
+        items: [{ ...first, joined_at: first.created_at }],
+        next_cursor: null,
+      }),
+    );
+    requests.mockClear();
+    const roster = vi.fn(() => HttpResponse.json({ items: [officer], next_cursor: null }));
+    server.use(
+      http.get(base + memberPath, roster),
+      http.get(base + homePath, detail),
+      http.get(base + '/me/guilds', mine),
+      http.patch(
+        base + memberPath + '/' + target.account_id,
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
+    if (source === '會長操作') fireEvent.click(button('升為幹部'));
+    else
+      act(() => {
+        socket.emit(
+          'guild.member_role_changed',
+          { guild_id: id, account_id: target.account_id, role: 'OFFICER' },
+          room,
+        );
+      });
+    await screen.findByRole('button', { name: '降為成員' });
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(detail).toHaveBeenCalled();
+    expect(roster).toHaveBeenCalled();
+    expect(mine).not.toHaveBeenCalled();
+    expect(requests).not.toHaveBeenCalled();
+    expect(screen.getByText('待審旅人')).toBeTruthy();
+  },
+);
+
 function holdDetail() {
   const detail = pendingResponse();
   const reread = vi.fn(() => detail.promise);
@@ -137,6 +342,181 @@ async function expectOfficerAccessRemoved(socket: FakeSocket) {
     ).toBe(true);
   });
 }
+
+it.each([room, officerRoom])(
+  '訂閱 %s 遇到暫時錯誤且沒有重試時間，不因重查職務反覆訂閱',
+  async (name) => {
+    const { socket, client } = await officerView();
+    const { detail, reread } = holdDetail();
+    const subscription = socket.sent.find(
+      (frame) => frame.op === 'subscribe' && frame.room === name,
+    );
+    expect(subscription?.ref).toBeDefined();
+    try {
+      act(() => {
+        socket.receive({
+          op: 'error',
+          ref: subscription?.ref,
+          code: 'SYSTEM_INTERNAL_ERROR',
+          message: '',
+        });
+      });
+      expect(client.isFetching()).toBe(0);
+      expect(reread).not.toHaveBeenCalled();
+      expect(screen.getByText('待審旅人')).toBeTruthy();
+      expect(socket.rooms('unsubscribe')).not.toContain(name);
+    } finally {
+      detail.resolve(HttpResponse.json(first));
+    }
+  },
+);
+
+it.each(['待審清單', '幹部房', '核對期間送出的婉拒'])(
+  '%s拒絕授權後重讀失敗，即使復職也必須重新選取申請並填寫原因',
+  async (source) => {
+    const { socket, client } = await officerView();
+    fireEvent.click(button('婉拒'));
+    fireEvent.change(await screen.findByLabelText('婉拒原因（選填）'), {
+      target: { value: '先前幹部的草稿' },
+    });
+    server.use(
+      http.get(base + homePath, () => problem(400, 'REQUEST_VALIDATION_FAILED'), { once: true }),
+    );
+    if (source === '待審清單') {
+      server.use(
+        http.get(base + homePath + '/join-requests', () => problem(403, 'GUILD_FORBIDDEN'), {
+          once: true,
+        }),
+      );
+      await act(() => client.invalidateQueries({ queryKey: ['guild', 'requests', id] }));
+    } else if (source === '核對期間送出的婉拒') {
+      const write = pendingResponse();
+      const patch = vi.fn(() => write.promise);
+      const list = pendingResponse();
+      const read = vi.fn(async () => (await list.promise).clone());
+      server.use(
+        http.patch(base + homePath + '/join-requests/' + request.id, patch),
+        http.get(base + '/me/guilds', read),
+      );
+      try {
+        fireEvent.click(button('確認婉拒'));
+        await waitFor(() => {
+          expect(patch).toHaveBeenCalledOnce();
+        });
+        act(() => {
+          void client.invalidateQueries({ queryKey: ['guild', 'mine'] });
+        });
+        await waitFor(() => {
+          expect(read).toHaveBeenCalledOnce();
+        });
+        write.resolve(problem(403, 'GUILD_FORBIDDEN'));
+        await expectOfficerAccessRemoved(socket);
+        expect(read).toHaveBeenCalledOnce();
+        expect(client.isFetching({ queryKey: ['guild', 'mine'] })).toBe(1);
+      } finally {
+        write.resolve(problem(403, 'GUILD_FORBIDDEN'));
+        list.resolve(
+          HttpResponse.json({
+            items: [{ ...first, joined_at: first.created_at }],
+            next_cursor: null,
+          }),
+        );
+      }
+    } else {
+      const subscription = socket.sent.find(
+        (frame) => frame.op === 'subscribe' && frame.room === officerRoom,
+      );
+      expect(subscription?.ref).toBeDefined();
+      act(() => {
+        socket.receive({
+          op: 'error',
+          ref: subscription?.ref,
+          code: 'ACCESS_FORBIDDEN',
+          message: '',
+        });
+      });
+    }
+    const retry = await within(screen.getByRole('main')).findByRole('button', { name: '重試' });
+    await expectOfficerAccessRemoved(socket);
+    fireEvent.click(retry);
+    await screen.findByRole('heading', { name: '入會審核' });
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByDisplayValue('先前幹部的草稿')).toBeNull();
+    expect(screen.getByText('待審旅人')).toBeTruthy();
+    fireEvent.click(button('婉拒'));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('婉拒原因（選填）').value).toBe('');
+  },
+);
+
+it.each([room, officerRoom])('訂閱 %s 被拒絕時立即撤下待審資料並重驗會員資格', async (name) => {
+  const { socket, update } = await officerView();
+  const { detail, reread } = holdDetail();
+  const subscription = socket.sent.find((frame) => frame.op === 'subscribe' && frame.room === name);
+  const role = { my_role: 'MEMBER' } as const;
+  update(role);
+  try {
+    act(() => {
+      socket.receive({
+        op: 'error',
+        ref: subscription?.ref,
+        code: 'ACCESS_FORBIDDEN',
+        message: '',
+      });
+    });
+    await expectOfficerAccessRemoved(socket);
+    expect(reread).toHaveBeenCalledOnce();
+  } finally {
+    detail.resolve(HttpResponse.json({ ...first, ...role }));
+  }
+  await screen.findByText('公會旅人');
+  expect(screen.queryByText('待審旅人')).toBeNull();
+});
+
+it('重新同步後立刻確認仍是會長，會重新訂閱並接收新的入會申請', async () => {
+  const { socket, requests, client } = await officerView();
+  vi.spyOn(Math, 'random').mockReturnValue(0.9);
+  act(() => {
+    socket.emit('system.resync');
+  });
+  await waitFor(() => {
+    expect(socket.rooms('subscribe').filter((name) => name === officerRoom)).toHaveLength(2);
+    expect(socket.rooms('subscribe').filter((name) => name === room)).toHaveLength(2);
+    expect(client.isFetching()).toBe(0);
+  });
+  const before = requests.mock.calls.length;
+  act(() => {
+    socket.emit('guild.join_request.created', { guild_id: id, request_id: 'later' }, officerRoom);
+  });
+  await waitFor(() => {
+    expect(requests).toHaveBeenCalledTimes(before + 1);
+  });
+});
+
+it('重新同步時撤下幹部訂閱與待審資料，重驗降職後只訂閱一般成員房間', async () => {
+  const { socket, update } = await officerView();
+  const { detail, reread } = holdDetail();
+  const role = { my_role: 'MEMBER' } as const;
+  update(role);
+  try {
+    act(() => {
+      socket.emit('system.resync');
+    });
+    await expectOfficerAccessRemoved(socket);
+    expect(reread).toHaveBeenCalledOnce();
+    expect(socket.rooms('subscribe').filter((name) => name === officerRoom)).toHaveLength(1);
+    expect(socket.rooms('subscribe').filter((name) => name === room)).toHaveLength(1);
+    expect(screen.queryByText('公會旅人')).toBeNull();
+  } finally {
+    detail.resolve(HttpResponse.json({ ...first, ...role }));
+  }
+  await screen.findByText('公會旅人');
+  expect(socket.rooms('subscribe').filter((name) => name === room)).toHaveLength(2);
+  expect(socket.rooms('subscribe').filter((name) => name === officerRoom)).toHaveLength(1);
+  expect(screen.queryByText('待審旅人')).toBeNull();
+});
 
 it('會長轉讓成功後不等撤銷通知或詳情重讀完成，立即收起待審資料及退訂幹部房', async () => {
   const { socket, requests, members, client, update } = await officerView();
@@ -306,7 +686,7 @@ it.each(['未登入', '訪客', '未入會會員'])(
     const { requests, members, more } = serveLists();
     const { router, client } = await openApp(memberPath);
     await screen.findByRole('heading', { name: '公會首頁' });
-    await screen.findByText('新月');
+    await within(screen.getByRole('main')).findByText('新月');
     const socket = FakeSocket.last;
     act(() => {
       socket.accept();
@@ -467,6 +847,10 @@ it('非成員在本人房間收到審核通過時重讀職務，失去會籍後�
   const { socket, router, update } = await view({ ...first, my_role: null, join_mode: 'APPROVAL' });
   await screen.findByRole('button', { name: '申請加入' });
   update({ my_role: 'MEMBER' });
+  const joined = { ...first, my_role: 'MEMBER', joined_at: first.created_at };
+  server.use(
+    http.get(base + '/me/guilds', () => HttpResponse.json({ items: [joined], next_cursor: null })),
+  );
   act(() => {
     socket.emit(
       'guild.join_request.reviewed',
@@ -477,6 +861,9 @@ it('非成員在本人房間收到審核通過時重讀職務，失去會籍後�
   fireEvent.click(await screen.findByRole('link', { name: '公會成員' }));
   await screen.findByRole('heading', { name: '公會成員' });
   update({ my_role: null });
+  server.use(
+    http.get(base + '/me/guilds', () => HttpResponse.json({ items: [], next_cursor: null })),
+  );
   act(() => {
     socket.emit('guild.member_left', { guild_id: id, account_id: member.account.id }, room);
   });
@@ -520,7 +907,7 @@ it.each([
   const { client } = await openApp('/guilds/' + id);
   const prior = initial ? undefined : FakeSocket.last;
   if (prior) {
-    await screen.findByRole('button', { name: '公會設定' });
+    await screen.findByRole('link', { name: '公會設定' });
     act(() => {
       prior.accept();
     });
@@ -556,7 +943,7 @@ it.each([
     expect(reread).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: '重試' }));
   } else await advance(1100);
-  await screen.findByRole('button', { name: '公會設定' });
+  await screen.findByRole('link', { name: '公會設定' });
   expect(anonymous.rooms('subscribe')).not.toContain(room);
   await waitFor(() => {
     expect(FakeSocket.last).not.toBe(anonymous);
@@ -568,7 +955,7 @@ it.each([
   await waitFor(() => {
     expect(current.rooms('subscribe')).toContain(room);
   });
-  await screen.findByRole('button', { name: '公會設定' });
+  await screen.findByRole('link', { name: '公會設定' });
   await waitFor(() => {
     expect(client.isFetching()).toBe(0);
   });
@@ -580,9 +967,9 @@ it.each([
       room,
     );
   });
-  await screen.findByText('清風');
+  await within(screen.getByRole('main')).findByText('清風');
   expect(FakeSocket.opened).toHaveLength(opened + 1);
-  expect(screen.queryByRole('button', { name: '公會設定' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '公會設定' })).toBeNull();
 });
 
 it('原會員的身分重讀失敗，離開公會房間並移除設定入口', async () => {
@@ -598,13 +985,13 @@ it('原會員的身分重讀失敗，離開公會房間並移除設定入口', a
   await waitFor(() => {
     expect(socket.rooms('unsubscribe')).toContain(room);
   });
-  expect(screen.queryByRole('button', { name: '公會設定' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '公會設定' })).toBeNull();
 });
 
 it('沒加入公會時只讀公開資料，不訂閱或顯示設定', async () => {
   const { socket } = await view({ ...first, my_role: null });
   expect(socket.rooms('subscribe')).not.toContain(room);
-  expect(screen.queryByRole('button', { name: '公會設定' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '公會設定' })).toBeNull();
 });
 
 it.each([true, false])(
@@ -637,7 +1024,7 @@ it.each([true, false])(
     await waitFor(() => {
       expect(current.rooms('subscribe')).toContain(room);
     });
-    await screen.findByRole('button', { name: '公會設定' });
+    await screen.findByRole('link', { name: '公會設定' });
     await waitFor(() => {
       expect(client.isFetching()).toBe(0);
     });
@@ -649,8 +1036,8 @@ it.each([true, false])(
         room,
       );
     });
-    await screen.findByText('月蝕');
-    expect(screen.queryByRole('button', { name: '公會設定' })).toBeNull();
+    await within(screen.getByRole('main')).findByText('月蝕');
+    expect(screen.queryByRole('link', { name: '公會設定' })).toBeNull();
   },
 );
 
@@ -662,7 +1049,7 @@ it.each([
   'subscription.revoked',
 ])('%s 依重讀結果撤下設定入口', async (type) => {
   const { socket, update } = await view(first);
-  await screen.findByRole('button', { name: '公會設定' });
+  await screen.findByRole('link', { name: '公會設定' });
   expect(socket.rooms('subscribe')).toContain(room);
   update({ name: '滿月', my_role: 'MEMBER' });
   act(() => {
@@ -672,8 +1059,8 @@ it.each([
       room,
     );
   });
-  await screen.findByText('滿月');
-  expect(screen.queryByRole('button', { name: '公會設定' })).toBeNull();
+  await within(screen.getByRole('main')).findByText('滿月');
+  expect(screen.queryByRole('link', { name: '公會設定' })).toBeNull();
 });
 
 it('略過其他公會的解散，正在看的公會解散時退回列表並提醒', async () => {

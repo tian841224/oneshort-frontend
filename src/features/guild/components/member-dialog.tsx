@@ -83,7 +83,7 @@ export function MemberDialog({
           <textarea
             className={control + ' block resize-none py-2.5 leading-5'}
             rows={4}
-            disabled={actions.pending || actions.verify}
+            disabled={actions.locked}
             {...register('reason', { onChange: actions.clearField })}
             {...hint(id, fieldError)}
           />

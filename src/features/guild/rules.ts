@@ -26,6 +26,28 @@ export function canReview(role: GuildRole | null) {
   return role === 'LEADER' || role === 'OFFICER';
 }
 
+export function canEditAnnouncement(
+  role: GuildRole | null,
+  accountId: string,
+  author: string | null,
+) {
+  return role === 'LEADER' || (role === 'OFFICER' && accountId === author);
+}
+
+export function announcementTitleIssue(title: string) {
+  if (title.includes('\0')) return 'invalid';
+  if (!title.trim()) return 'required';
+  if (Array.from(title).length > 128) return 'length';
+}
+
+export function announcementBodyIssue(html: string, text: string) {
+  if (html.includes('\0')) return 'invalid';
+  if (Array.from(html).length > 20000) return 'length';
+  const length = Array.from(text.trim()).length;
+  if (length === 0) return 'required';
+  if (length > 10000) return 'visible';
+}
+
 export function canManageRole(role: GuildRole | null, target: GuildRole | null, self: boolean) {
   return !self && role === 'LEADER' && (target === 'MEMBER' || target === 'OFFICER');
 }

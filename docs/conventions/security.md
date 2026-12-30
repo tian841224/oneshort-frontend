@@ -79,8 +79,8 @@ none
 
 ## Unverified
 
-- F0.4 已用正式建置與正式 CSP 在 Chromium 與 WebKit 測試 shadcn/ui Button 與原生對話框，未動態插入 `<style>`，未觸發 CSP 違規。字型子集必須以同源檔案提供，Vite 不得將短字型內嵌為 `data:`。Tiptap、toast 等尚未引入的元件待各自里程碑驗證。
-- 經 `src/shared/text` 渲染的 `body_html`，以及 Tiptap／ProseMirror 以 `setAttribute` 寫入的 `style` 屬性，在 `style-src 'self'` 下會被擋；若後端 HTML 白名單或編輯器格式含 `style`（例如對齊、顏色），F4.3 實測並決定改用 class 對應或寫決策放寬 `style-src-attr`。
+- F0.4 已用正式建置與正式 CSP 在 Chromium 與 WebKit 測試 shadcn/ui Button 與原生對話框，未動態插入 `<style>`，未觸發 CSP 違規。字型子集必須以同源檔案提供，Vite 不得將短字型內嵌為 `data:`。toast 等尚未引入的元件待各自里程碑驗證。
+- 公會公告的 Tiptap 編輯器設定 `injectCSS: false`，樣式由同源 CSS 提供。公會介紹經 `src/shared/text` 的 `guildText` 轉為純文字，只還原段落與換行。公告和公會聊天使用 `GuildHtml` 的 DOMPurify 白名單，清除 `style` 與事件屬性，只保留 HTTP 或 HTTPS 連結，並補上 `rel="nofollow noopener noreferrer"`。正式建置已在 Chromium 與 WebKit 驗證新增及編輯公告、套用粗體與收發公會訊息，沒有觸發 CSP 違規。
 - F6 引入 Grafana Faro 時，須確認其初始化與 `script-src 'self'` 的相容性。
 - Demo 自訂網域與同一部署的 `*.vercel.app` 預覽已核對非正式環境的 CSP 與安全標頭。正式部署時須核對正式網域的 CSP、確認沒有非正式環境的 `X-Robots-Tag`，並檢查 HSTS，缺少時再補上。
 - F0.1 只有專案骨架，其餘規則在對應功能實作時套用並核對。

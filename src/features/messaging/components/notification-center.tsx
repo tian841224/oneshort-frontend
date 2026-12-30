@@ -112,7 +112,7 @@ export function NotificationCenter({
             type="button"
             aria-expanded={expanded}
             aria-controls={expanded ? id : undefined}
-            className="relative grid size-11 place-items-center rounded-lg text-body hover:text-title aria-expanded:bg-selected aria-expanded:text-accent"
+            className="notification-trigger"
             onClick={(event) => {
               event.currentTarget.focus({ preventScroll: true });
               setExpanded(!expanded);
@@ -129,7 +129,7 @@ export function NotificationCenter({
               aria-label={copy.title}
               // 按到空白處時焦點留在這裡，頁面才不會把焦點移走而收起通知。
               tabIndex={-1}
-              className="absolute top-full right-0 z-20 mt-3 flex max-h-[min(40rem,calc(100dvh-var(--topbar-height)-var(--safe-top)-var(--safe-bottom)-1rem))] w-98 flex-col overflow-hidden rounded-xl border border-menu-border bg-menu shadow-lg"
+              className="notification-popover rounded-xl border border-menu-border bg-menu shadow-lg"
             >
               <PanelLoader {...panel} />
             </section>

@@ -1,5 +1,7 @@
 import DOMPurify from 'dompurify';
 
+export { GuildHtml, sameGuildHtml, sanitizeGuildHtml } from './guild-html';
+
 export function guildHtml(text: string) {
   return text
     .trim()

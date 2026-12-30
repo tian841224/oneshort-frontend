@@ -5,7 +5,7 @@ import { useOnline } from '../../../shared/ui/connectivity';
 import { FieldError, fieldStyle, hint } from '../../../shared/ui/field';
 import { FlashNotice } from '../../../shared/ui/flash-notice';
 import { Select, selectStyle } from '../../../shared/ui/select';
-import { useIdentityPrompt, useRequestIdentity } from '../../identity';
+import { memberAccount, useIdentityPrompt, useRequestIdentity } from '../../identity';
 import type { GuildFilters, JoinMode, MyGuild } from '../api';
 import { guildCopy as copy, joinCopy } from '../copy';
 import { useJoinResult } from '../events';
@@ -28,16 +28,16 @@ export function GuildDirectory({
   const { me, openLogin } = useIdentityPrompt();
   const request = useRequestIdentity();
   const online = useOnline();
-  const account =
-    me.isSuccess && me.data?.account.kind === 'MEMBER' ? me.data.account.id : undefined;
+  const member = memberAccount(me);
+  const account = member ?? undefined;
   const joined = useMyGuilds(account);
   useJoinResult(account);
   const [creating, setCreating] = useState<string>();
   const [created, setCreated] = useState<string>();
-  if (creating && me.isSuccess && creating !== account) setCreating(undefined);
+  if (creating && member !== undefined && creating !== account) setCreating(undefined);
   const mine = account && joined.isFetchedAfterMount && joined.isSuccess ? joined.data : undefined;
   const first = mine?.find((guild) => guild.id === created);
-  const unread = !me.isSuccess ? me : account && !mine ? joined : null;
+  const unread = member === undefined ? me : account && !mine ? joined : null;
   return (
     <div className="relative">
       <div className="sticky top-0 z-10 h-0">
@@ -51,7 +51,7 @@ export function GuildDirectory({
         <h2 className={headingStyle}>{copy.title}</h2>
         <Button
           aria-haspopup="dialog"
-          disabled={!online}
+          disabled={!online || me.isError || me.failureCount > 0}
           onClick={(event) => {
             event.currentTarget.focus({ preventScroll: true });
             request((current) => {
@@ -86,8 +86,8 @@ export function GuildDirectory({
       {creating && (
         <GuildForm
           accountId={creating}
-          disabled={!online || !me.isSuccess}
-          recovery={!me.isSuccess && <Unread query={me} />}
+          disabled={!online || !!unread}
+          recovery={unread && <Unread query={unread} />}
           onClose={() => {
             setCreating(undefined);
           }}

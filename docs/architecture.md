@@ -63,7 +63,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - 用到搜尋參數的路由在路由檔以 `validateSearch` 驗證（[security](conventions/security.md)）。
 - session 事件由 `src/shared/api` 統一發出，帶原因、不認得任何查詢鍵：
   - `changed`：回應標頭 `X-Oneshort-Session: changed`、其他分頁經 `BroadcastChannel` 的通知、`src/shared/realtime` 收到關閉碼 4401 後呼叫 `src/shared/api` 匯出的通知函式，或 `GET /me` 以外的讀取（GET）回 401 `ACCESS_SESSION_REQUIRED`。只有標頭觸發的 `changed` 會再廣播給其他分頁。短時間內的多次事件合併成一次處理（只讓 `/me` 失效一次、只重建一次 WebSocket）：第一個事件開始計 100 毫秒，時間到才通知，期間有 `expired` 就只通知 `expired`，否則依序通知收到的 `changed` 與 `member-required`。
-  - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED`，或使用者送出的聊天訊息（`chat.send`）收到同一個錯誤碼，由 `src/shared/realtime` 呼叫 `src/shared/api` 匯出的通知函式。開啟登入對話框並說明登入已過期。不是使用者直接觸發的背景寫入，呼叫時加上單一請求的 middleware `asBackgroundWrite`，改發 `changed`。使用者直接觸發的讀取（例如按下「綁定 Discord」取得授權網址）加上 `asUserAction`，比照寫入發出 `expired`。
+  - `expired`：使用者觸發的寫入（非 GET）回 401 `ACCESS_SESSION_REQUIRED` 時，開啟登入對話框並說明登入已過期。聊天訊息（`chat.send`）收到同一個錯誤碼時，`src/features/messaging/api.ts` 先將錯誤交回聊天室，再呼叫 `src/shared/api` 的 `notifySessionExpired()` 發出相同通知。背景寫入加上單一請求的 middleware `asBackgroundWrite`，改發 `changed`。使用者直接觸發的讀取（例如按下「綁定 Discord」取得授權網址）加上 `asUserAction`，比照寫入發出 `expired`。
   - `member-required`：使用者觸發的寫入，或加上 `asUserAction` 的讀取回 403 `ACCESS_MEMBER_REQUIRED`。身分沒有改變，不讓 `/me` 失效，也不重建 WebSocket，只開啟快速登入說明需要會員身分。只有目前讀到的身分仍是會員時，才先重讀 `/me` 核對。
   - `identity` 查詢 `GET /me` 使用 `src/shared/api` 的 `withoutSessionEvents`，這次請求不再發出 session 事件。只有 401 `ACCESS_SESSION_REQUIRED` 轉成代表未登入的 `null`，其他 401 保留錯誤碼。
   - 接續操作或送出建角時，`identity` 會即時檢查查詢和 `isSessionEventPending()`（只計算 `changed` 與 `expired`）。事件還在合併、查詢重讀或因離線暫停時，先前的身分與期間抵達的舊回應都不能用來授權操作。讀取因人而異的資料時，先以 `sessionEventSettled()` 等通知送達再比對帳號，不當成讀取失敗。重新確認後仍以後端判斷為準。
@@ -86,7 +86,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 
 - **原畫面彈窗（不新增路由）**：建立與編輯房間、單席與批次空位條件調整、房間篩選、房間密碼驗證、我的角色管理、建立公會、公會配對偏好、設定（主題切換），一律在原畫面開啟視窗（版面見 [ui-stack-mobile-first](decisions/ui-stack-mobile-first.md)），完成時原地更新、不切成功頁。
 - **通知中心（不新增路由）**：桌機由頂列的鈴鐺展開，手機為底部的「通知」分頁，在 `src/routes/__root.tsx` 組合，每一頁都能開啟。
-- **桌機右欄持久面板**：大廳聊天、隊聊、公會聊天、一對一私訊與房間卡即時預覽統一掛載於 `src/routes/__root.tsx` 的右側持久面板；在房內切換空位開關、調整條件或切換視圖時保留目前對話、草稿與捲動位置。手機版以底部的「聊天」切換並共用同一份草稿狀態，沒有登入時第一次開啟才載入大廳聊天。因此桌機與登入後的手機，每一頁都會訂閱 `lobby`，帳號在隊期間每一頁都會訂閱各隊伍的 `party:{id}:chat`。
+- **桌機右欄持久面板**統一掛載於 `src/routes/__root.tsx`，包含大廳聊天、隊聊、公會聊天、一對一私訊與房間卡即時預覽。在房內切換空位開關、調整條件、切換視圖或瀏覽公會各分頁時保留目前對話、草稿與捲動位置。手機版以底部的「聊天」切換並共用同一份草稿狀態，沒有登入時第一次開啟才載入大廳聊天。因此桌機與登入後的手機，每一頁都會訂閱 `lobby`，帳號在隊期間每一頁都會訂閱各隊伍的 `party:{id}:chat`。確認會籍後訂閱各公會的 `guild:{id}`。只有從全站聊天室清單手動選取公會才切換至該公會的對話。
 
 | 路由 | 內容 | 存取 | 訂閱的房間 |
 |---|---|---|---|
@@ -99,7 +99,8 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 | `/online` | 線上成員搜尋與發起私訊入口（桌機點私訊直接切右欄，手機切至私訊檢視） | public／session | `broadcast` |
 | `/messages` | 私訊清單與對話檢視（供手機版與深連結使用；桌機主操作於右欄直接切換） | session | `direct:{roomId}` |
 | `/guilds` | 探索公會、已加入的公會、建立公會視窗 | public（已加入清單與建立限會員） | `account:{id}`（自動接收入會審核結果） |
-| `/guilds/$guildId` | 公會首頁、主要成員、入會、成員名單入口、設定與解散。後續規劃原地展開公告、公會隊伍、公會行事曆、BOSS 配對（偏好採原畫面彈窗）與右欄公會聊天 | public（入會限會員，名單入口限該公會成員，設定與解散限會長） | `account:{id}`（自動接收入會審核結果）、`guild:{id}`（該公會成員） |
+| `/guilds/$guildId` | 公會首頁。已加入者預設顯示公告，`?view=intro` 顯示介紹與主要成員，`?view=settings` 顯示設定與解散。未加入者看公開介紹與入會操作 | public（入會限會員，設定與解散限會長） | `account:{id}`（自動接收入會審核結果）、`guild:{id}`（該公會成員） |
+| `/guilds/$guildId/announcements` | 直接開啟公告分頁。依職務與作者顯示建立、編輯、置頂與刪除操作 | member（限該公會成員） | `guild:{id}` |
 | `/guilds/$guildId/members` | 成員名單與加入時間、離會。會長與幹部可審核入會、依職務移除成員，會長可調整職務與轉讓會長 | member（限該公會成員） | `guild:{id}`，會長與幹部另訂閱 `guild:{id}:officers` |
 | `/announcements`、`/bug-reports` | 系統公告、問題回報 | public | `broadcast` |
 | `/auth/login`、`/auth/discord/callback` | Discord 登入失敗的返回頁與回呼，站內帳號登入、註冊在原頁開啟視窗 | public | — |

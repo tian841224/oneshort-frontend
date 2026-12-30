@@ -179,7 +179,9 @@ describe('聊天室清單', () => {
     expect(button(/炎魔兩場/).getAttribute('aria-current')).toBe('true');
     expect(button('大廳聊天').getAttribute('aria-current')).toBeNull();
     // 隊伍聊天不顯示等級與職業。
-    expect(rows()).toEqual(['今天', '白桃氣泡｜20:46｜<b>我到入口了</b>']);
+    await waitFor(() => {
+      expect(rows()).toEqual(['今天', '白桃氣泡｜20:46｜<b>我到入口了</b>']);
+    });
     choose('大廳聊天');
     expect(title()).toBe('大廳聊天');
     expect(screen.getByRole('textbox', { name: '傳訊息到大廳' })).toBeTruthy();
@@ -755,7 +757,9 @@ describe('失去資格', () => {
     await listed('大廳聊天', '炎魔兩場・入口集合');
     expect(title()).toBe('大廳聊天');
     expect(subscribed()).toBe(before + 1);
-    expect(read).toHaveBeenCalledWith(raid.id);
+    await waitFor(() => {
+      expect(read).toHaveBeenCalledWith(raid.id);
+    });
   });
 
   it('和自己的隊伍聊天無關的撤銷不影響清單', async () => {

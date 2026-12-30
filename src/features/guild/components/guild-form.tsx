@@ -1,18 +1,30 @@
-import { useId, type ReactNode } from 'react';
+import { Trash2 } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button } from '../../../shared/ui/button';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
 import { control, Field, FieldError, hint } from '../../../shared/ui/field';
 import { FormDialog } from '../../../shared/ui/form-dialog';
+import { Select, selectStyle } from '../../../shared/ui/select';
 import type { JoinMode } from '../api';
+import { joinCopy } from '../copy';
 import { formCopy as copy, joinChoices } from '../form-copy';
 import { useGuildForm, type GuildFormProps } from '../hooks/use-guild-form';
 import { guildIcon } from '../icons';
 import { isGuildName, isGuildPassword } from '../rules';
+import { sectionStyle } from './guild-card';
 import { IconPicker } from './icon-picker';
 
-export function GuildForm(props: GuildFormProps & { recovery?: ReactNode }) {
+type Props = GuildFormProps & { inline?: boolean; recovery?: ReactNode };
+
+export function GuildForm(props: Props) {
+  if (props.guild && props.guild.my_role !== 'LEADER') return null;
+  return <Form key={props.accountId} {...props} />;
+}
+
+function Form(props: Props) {
   const id = useId();
   const { guild, onClose, disabled } = props;
+  const inline = !!guild && props.inline;
   const {
     form: { register, setValue, clearErrors },
     mode,
@@ -20,7 +32,6 @@ export function GuildForm(props: GuildFormProps & { recovery?: ReactNode }) {
     icon,
     errors,
     locked,
-    revoked,
     ready,
     pending,
     seconds,
@@ -35,6 +46,22 @@ export function GuildForm(props: GuildFormProps & { recovery?: ReactNode }) {
     changePassword,
     isValidDescription,
   } = useGuildForm(props);
+  const previous = useRef(view);
+  const pickerTrigger = useRef<HTMLButtonElement>(null);
+  const disbandTrigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (inline && view === 'form') {
+      if (previous.current === 'picker') pickerTrigger.current?.focus();
+      if (previous.current === 'disband') disbandTrigger.current?.focus();
+    }
+    previous.current = view;
+  }, [inline, view]);
+
+  function changeMode(value: JoinMode) {
+    setValue('mode', value);
+    clearErrors(['mode', 'password']);
+    if (value !== 'PASSWORD') setValue('password', '');
+  }
 
   // 確認身分或權限前只顯示重試，讓原表單保留草稿和核對結果所需的鍵。
   if (props.recovery) {
@@ -51,7 +78,9 @@ export function GuildForm(props: GuildFormProps & { recovery?: ReactNode }) {
     );
   }
   if (view === 'picker') {
-    return <IconPicker selected={icon.version} onSelect={choose} onClose={back} />;
+    return (
+      <IconPicker selected={icon.version} disabled={locked} onSelect={choose} onClose={back} />
+    );
   }
   if (view === 'disband' && guild) {
     return (
@@ -88,9 +117,10 @@ export function GuildForm(props: GuildFormProps & { recovery?: ReactNode }) {
   return (
     <FormDialog
       title={guild ? copy.settings : copy.create}
+      inlineHeading={inline && <h3 className={sectionStyle}>{copy.settings}</h3>}
       submit={verify ? copy.verify : guild ? copy.save : copy.create}
       sending={copy.sending}
-      cancel={revoked || verify ? copy.close : copy.cancel}
+      cancel={verify ? copy.close : copy.cancel}
       error={error}
       ready={ready}
       pending={pending}
@@ -101,7 +131,7 @@ export function GuildForm(props: GuildFormProps & { recovery?: ReactNode }) {
       <fieldset disabled={locked} className="grid min-w-0 gap-3.5">
         <div className="flex items-center gap-3">
           <img referrerPolicy="no-referrer" alt={copy.icon} src={icon.src} className="size-14" />
-          <Button variant="secondary" onClick={pick}>
+          <Button ref={pickerTrigger} variant="secondary" aria-haspopup="dialog" onClick={pick}>
             {copy.choose}
           </Button>
         </div>
@@ -121,7 +151,7 @@ export function GuildForm(props: GuildFormProps & { recovery?: ReactNode }) {
           error={errors.description?.message}
         >
           <textarea
-            rows={4}
+            rows={inline ? 3 : 4}
             className={control + ' block resize-none py-2.5 leading-5'}
             placeholder={copy.optional}
             {...register('description', {
@@ -130,27 +160,48 @@ export function GuildForm(props: GuildFormProps & { recovery?: ReactNode }) {
             {...hint(id + '-description', errors.description?.message)}
           />
         </Field>
-        <fieldset>
-          <legend className="mb-1.5 text-sm leading-5 font-bold">{copy.mode}</legend>
-          <div className="flex gap-2">
-            {(Object.keys(joinChoices) as JoinMode[]).map((value) => (
-              <button
-                type="button"
-                key={value}
-                aria-pressed={mode === value}
-                className="min-h-11 flex-1 rounded-action bg-secondary text-md font-bold aria-pressed:bg-selected aria-pressed:text-accent"
-                onClick={() => {
-                  setValue('mode', value);
-                  clearErrors(['mode', 'password']);
-                  if (value !== 'PASSWORD') setValue('password', '');
+        {inline ? (
+          <Field id={id + '-mode'} label={copy.mode} error={errors.mode?.message}>
+            <Select>
+              <select
+                className={selectStyle}
+                value={mode}
+                onChange={(event) => {
+                  changeMode(event.currentTarget.value as JoinMode);
                 }}
+                {...hint(id + '-mode', errors.mode?.message)}
               >
-                {joinChoices[value]}
-              </button>
-            ))}
-          </div>
-          {errors.mode?.message && <FieldError id={id + '-mode'}>{errors.mode.message}</FieldError>}
-        </fieldset>
+                {Object.entries(joinCopy).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Select>
+          </Field>
+        ) : (
+          <fieldset>
+            <legend className="mb-1.5 text-sm leading-5 font-bold">{copy.mode}</legend>
+            <div className="flex gap-2">
+              {(Object.keys(joinChoices) as JoinMode[]).map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={mode === value}
+                  className="min-h-11 flex-1 rounded-action bg-secondary text-md font-bold aria-pressed:bg-selected aria-pressed:text-accent"
+                  onClick={() => {
+                    changeMode(value);
+                  }}
+                >
+                  {joinChoices[value]}
+                </button>
+              ))}
+            </div>
+            {errors.mode?.message && (
+              <FieldError id={id + '-mode'}>{errors.mode.message}</FieldError>
+            )}
+          </fieldset>
+        )}
         {mode === 'PASSWORD' && (
           <Field id={id + '-password'} label={copy.password} error={errors.password?.message}>
             <input
@@ -168,12 +219,15 @@ export function GuildForm(props: GuildFormProps & { recovery?: ReactNode }) {
             />
           </Field>
         )}
-        {guild && !revoked && (
+        {guild && (
           <Button
+            ref={disbandTrigger}
+            aria-haspopup="dialog"
             variant="secondary"
             className="justify-self-start enabled:text-danger enabled:hover:underline"
             onClick={ask}
           >
+            {inline && <Trash2 aria-hidden="true" />}
             {copy.disband}
           </Button>
         )}

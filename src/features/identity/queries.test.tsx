@@ -5,11 +5,26 @@ import type { PropsWithChildren } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { server } from '../../mocks/server';
 import { createQueryClient, notifySessionChanged } from '../../shared/api';
-import { base, created, guest, member, problem, profile } from './fixtures';
 import {
+  base,
+  created,
+  guest,
+  member,
+  otherAccount,
+  pendingResponse,
+  problem,
+  profile,
+  roles,
+  serveMember,
+} from './fixtures';
+import {
+  rereadIdentity,
   useConfirmAccount,
+  useConfirmMember,
   useCreateGuest,
   useMe,
+  useMemberWrite,
+  useOwnCharacters,
   useSessionSync,
   useQuickAuth,
   useUpdatePin,
@@ -39,7 +54,9 @@ function setup(client = createQueryClient()) {
       );
       return {
         me: useMe(),
-        confirm: useConfirmAccount(),
+        account: useConfirmAccount(),
+        confirm: useConfirmMember(),
+        write: useMemberWrite(),
         guest: useCreateGuest(),
         quick: useQuickAuth(),
         pin: useUpdatePin(member.account.id),
@@ -47,8 +64,169 @@ function setup(client = createQueryClient()) {
     },
     { wrapper: Wrapper },
   );
-  return { ...hook, expired, onFailure, client };
+  return { ...hook, expired, onFailure, client, Wrapper };
 }
+
+function observeCharacters() {
+  const { client, result, Wrapper } = setup();
+  const own = renderHook(useOwnCharacters, { wrapper: Wrapper });
+  return { client, result, names: () => own.result.current?.map((role) => role.name) };
+}
+
+it.each([true, false])(
+  '一份會籍到達和另一份開始讀取同時發生，等身分核對完成才判定帳號（%s）',
+  async (same) => {
+    serveMember();
+    const { result } = setup();
+    await waitFor(() => {
+      expect(result.current.me.isSuccess).toBe(true);
+    });
+    const check = pendingResponse();
+    const read = vi.fn(() => check.promise);
+    server.use(http.get(base + '/me', read));
+    const completed = vi.fn();
+    await act(async () => {
+      const first = result.current.confirm(member.account.id);
+      const next = result.current.account(member.account.id);
+      void next.then(completed, completed);
+      const both = Promise.allSettled([first, next]);
+      try {
+        await waitFor(() => {
+          expect(read).toHaveBeenCalledOnce();
+        });
+        expect(completed).not.toHaveBeenCalled();
+      } finally {
+        check.resolve(HttpResponse.json(same ? member : otherAccount));
+      }
+      const outcome = await both;
+      expect(outcome.map((item) => item.status)).toEqual(
+        Array(2).fill(same ? 'fulfilled' : 'rejected'),
+      );
+    });
+    expect(read).toHaveBeenCalledOnce();
+  },
+);
+
+it('同一輪取得的公會詳情和名單先後完成解析，只送一次會員核對', async () => {
+  serveMember();
+  const { result } = setup();
+  await waitFor(() => {
+    expect(result.current.me.isSuccess).toBe(true);
+  });
+  const read = vi.fn(() => HttpResponse.json(member));
+  server.use(http.get(base + '/me', read));
+  await act(async () => {
+    const detail = result.current.confirm(member.account.id);
+    const response = HttpResponse.json({ account: member.account });
+    expect(await response.json()).toEqual({ account: member.account });
+    await Promise.all([detail, result.current.confirm(member.account.id)]);
+  });
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it('已發出會員核對後才到的會籍回覆須再次核對，不能沿用上次的身分', async () => {
+  serveMember();
+  const { result } = setup();
+  await waitFor(() => {
+    expect(result.current.me.isSuccess).toBe(true);
+  });
+  const first = pendingResponse();
+  const read = vi
+    .fn<() => Response | Promise<Response>>(() => HttpResponse.json(otherAccount))
+    .mockImplementationOnce(() => first.promise);
+  server.use(http.get(base + '/me', read));
+  await act(async () => {
+    const earlier = result.current.confirm(member.account.id);
+    await waitFor(() => {
+      expect(read).toHaveBeenCalledOnce();
+    });
+    const later = result.current.confirm(member.account.id);
+    first.resolve(HttpResponse.json(member));
+    const results = await Promise.allSettled([earlier, later]);
+    expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected']);
+  });
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it('同一會員連續核對會籍時不重讀已取得的角色清單', async () => {
+  const { state, list } = serveMember();
+  const { result, names, client } = observeCharacters();
+  await waitFor(() => {
+    expect(names()).toEqual(['星野凜', '青嵐']);
+    expect(result.current.me.isFetching).toBe(false);
+  });
+  for (let i = 0; i < 2; i++) {
+    const reply = pendingResponse();
+    server.use(http.get(base + '/me', () => reply.promise, { once: true }));
+    const checking = result.current.confirm(member.account.id);
+    await waitFor(() => {
+      expect(result.current.me.isFetching).toBe(true);
+    });
+    await act(async () => {
+      reply.resolve(HttpResponse.json(state.me));
+      await checking;
+    });
+    await waitFor(() => {
+      expect(result.current.me.isFetching).toBe(false);
+      expect(client.isFetching()).toBe(0);
+    });
+  }
+  expect(names()).toEqual(['星野凜', '青嵐']);
+  expect(list).toHaveBeenCalledOnce();
+});
+
+it('角色異動與恢復連線時仍重讀同一會員的角色清單', async () => {
+  const { state } = serveMember();
+  const { client, names } = observeCharacters();
+  await waitFor(() => {
+    expect(names()).toEqual(['星野凜', '青嵐']);
+  });
+  state.items = [roles.hoshino, roles.amane];
+  await act(() => rereadIdentity(client));
+  await waitFor(() => {
+    expect(names()).toEqual(['星野凜', '雨音']);
+  });
+  act(() => {
+    onlineManager.setOnline(false);
+    state.items = [roles.hoshino];
+    onlineManager.setOnline(true);
+  });
+  await waitFor(() => {
+    expect(names()).toEqual(['星野凜']);
+  });
+});
+
+it('核對時換人改讀新會員的角色清單，身分失效後清空', async () => {
+  const { state, list } = serveMember();
+  const { result, names } = observeCharacters();
+  await waitFor(() => {
+    expect(names()).toEqual(['星野凜', '青嵐']);
+  });
+  state.me = {
+    ...state.me,
+    account: { ...state.me.account, id: otherAccount.account.id },
+    character: null,
+  };
+  state.items = [roles.amane];
+  await act(async () => {
+    await expect(result.current.confirm(member.account.id)).rejects.toMatchObject({
+      status: 0,
+    });
+  });
+  await waitFor(() => {
+    expect(names()).toEqual(['雨音']);
+  });
+  state.signedIn = false;
+  await act(async () => {
+    await expect(result.current.confirm(otherAccount.account.id)).rejects.toMatchObject({
+      status: 0,
+    });
+  });
+  await waitFor(() => {
+    expect(names()).toEqual([]);
+  });
+  expect(list).toHaveBeenCalledTimes(2);
+});
 
 it.each([true, false])(
   '同時核對多份會籍資料，依目前是否仍為原會員決定採用結果（%s）',
@@ -61,13 +239,86 @@ it.each([true, false])(
     const read = vi.fn(() => HttpResponse.json(same ? member : guest));
     server.use(http.get(base + '/me', read));
     await act(async () => {
-      const check = () => result.current.confirm(member.account.id, true);
+      const check = () => result.current.confirm(member.account.id);
       const outcomes = await Promise.allSettled([check(), check(), check()]);
       expect(outcomes.map((item) => item.status)).toEqual(
         Array(3).fill(same ? 'fulfilled' : 'rejected'),
       );
     });
     expect(read).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([true, false])(
+  '寫入核對期間收到會籍回應，兩者各自重新核對帳號且只允許原會員送出（%s）',
+  async (same) => {
+    server.use(http.get(base + '/me', () => HttpResponse.json(member)));
+    const { result, client } = setup();
+    await waitFor(() => {
+      expect(result.current.me.isSuccess).toBe(true);
+    });
+    const reply = pendingResponse();
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(reply.promise)
+      .mockImplementation(() => HttpResponse.json(member));
+    server.use(http.get(base + '/me', read));
+    const send = vi.fn(() => Promise.resolve('完成'));
+    await act(async () => {
+      const writing = result.current.write(member.account.id, send);
+      await waitFor(() => {
+        expect(read).toHaveBeenCalledOnce();
+      });
+      const checking = result.current.confirm(member.account.id);
+      expect(send).not.toHaveBeenCalled();
+      reply.resolve(HttpResponse.json(same ? member : guest));
+      const [writeResult, readResult] = await Promise.allSettled([writing, checking]);
+      expect(writeResult.status).toBe(same ? 'fulfilled' : 'rejected');
+      expect(readResult.status).toBe(same ? 'fulfilled' : 'rejected');
+    });
+    expect(send).toHaveBeenCalledTimes(same ? 1 : 0);
+    expect(read).toHaveBeenCalledTimes(same ? 2 : 1);
+    if (!same) {
+      await act(() => client.invalidateQueries({ queryKey: ['identity', 'me'] }));
+      await act(async () => {
+        await expect(result.current.confirm(member.account.id)).resolves.toBeUndefined();
+      });
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(send).not.toHaveBeenCalled();
+    }
+  },
+);
+
+it.each([true, false])(
+  '申請跨分頁鎖時開始重讀帳號，先放開鎖，重新核對原會員才寫入（%s）',
+  async (same) => {
+    server.use(http.get(base + '/me', () => HttpResponse.json(member)));
+    const { result, client } = setup();
+    await waitFor(() => {
+      expect(result.current.me.isSuccess).toBe(true);
+    });
+    const read = vi.fn(() => HttpResponse.json(same ? member : guest));
+    server.use(http.get(base + '/me', read));
+    const request = navigator.locks.request.bind(navigator.locks);
+    const lock = vi
+      .spyOn(navigator.locks, 'request')
+      .mockImplementationOnce((name, options, run) => {
+        void client.invalidateQueries({ queryKey: ['identity', 'me'] });
+        return request(name, options, run);
+      });
+    const send = vi.fn(() => Promise.resolve('完成'));
+    try {
+      await act(async () => {
+        const writing = result.current.write(member.account.id, send);
+        if (same) await expect(writing).resolves.toBe('完成');
+        else await expect(writing).rejects.toMatchObject({ status: 0 });
+      });
+      expect(send).toHaveBeenCalledTimes(same ? 1 : 0);
+      expect(read).toHaveBeenCalledTimes(same ? 2 : 1);
+      expect(lock).toHaveBeenCalledTimes(2);
+    } finally {
+      lock.mockRestore();
+    }
   },
 );
 

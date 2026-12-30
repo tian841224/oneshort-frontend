@@ -1,4 +1,5 @@
 import {
+  focusManager,
   type QueryClient,
   queryOptions,
   skipToken,
@@ -86,6 +87,12 @@ export function useMe() {
   return useQuery({ ...meOptions, enabled: canRead });
 }
 
+/** 背景讀取失敗後自動重試時仍可能保有上次的成功狀態。undefined 表示待核對，null 才表示不是會員。 */
+export function memberAccount(me: ReturnType<typeof useMe>) {
+  if (!me.isSuccess || me.failureCount) return undefined;
+  return me.data?.account.kind === 'MEMBER' ? me.data.account.id : null;
+}
+
 function getMeState(client: QueryClient) {
   const state = client.getQueryState<Me>(identityKeys.me());
   // 身分事件合併期間，快取和此時抵達的查詢結果都可能仍屬於前一個帳號。
@@ -98,6 +105,15 @@ function getMeState(client: QueryClient) {
 export function useReadMeState() {
   const client = useQueryClient();
   return () => getMeState(client);
+}
+
+/** 身分重讀可能在兩次渲染之間開始又結束，重送計時器必須同步收到狀態變化。 */
+export function observeMe(client: QueryClient, notify: (action: string) => void) {
+  const cache = client.getQueryCache();
+  const filter = { queryKey: identityKeys.me(), exact: true };
+  return cache.subscribe((event) => {
+    if (event.type === 'updated' && event.query === cache.find(filter)) notify(event.action.type);
+  });
 }
 
 export function useCreateGuest() {
@@ -274,46 +290,96 @@ async function verifySession(
   throw new ApiError({ status: 0, detail: '無法確認目前的帳號，請重新整理後再試。' });
 }
 
-export function useMemberWrite() {
+// 會籍回應可能在寫入核對期間抵達。先讓寫入確認這次 /me 的結果，再由讀取另行核對。
+const checkingWrite = new WeakMap<QueryClient, Promise<void>>();
+
+function useVerifiedWrite(allowGuest: boolean) {
   const client = useQueryClient();
   return async <T>(account: string, write: () => Promise<T>) => {
-    await pendingIdentityRead(client);
-    return withSessionLock(async () => {
-      await verifySession(client, account);
-      return write();
-    });
+    const retry = Symbol();
+    for (;;) {
+      await pendingIdentityRead(client);
+      const result = await withSessionLock(async (): Promise<T | typeof retry> => {
+        // 申請鎖期間可能又開始重讀。先釋放鎖再等，避免背景分頁擋住其他分頁登出。
+        const state = client.getQueryState<Me>(identityKeys.me());
+        if (state && state.fetchStatus !== 'idle') return retry;
+        const kind = allowGuest ? state?.data?.account.kind : 'MEMBER';
+        const check = verifySession(client, account, kind);
+        checkingWrite.set(client, check);
+        try {
+          await check;
+        } finally {
+          checkingWrite.delete(client);
+        }
+        return write();
+      });
+      if (result !== retry) return result;
+    }
   };
 }
 
-// 僅合併在核對請求發出前就已讀完的資料。之後到達的回應仍需重新核對 Cookie。
-const queuedReads = new WeakMap<QueryClient, { account: string; result: Promise<void> }>();
+export function useMemberWrite() {
+  return useVerifiedWrite(false);
+}
 
-async function confirmRead(client: QueryClient, account: string, refreshMember: boolean) {
-  do {
-    await pendingIdentityRead(client);
-  } while (client.getQueryState(identityKeys.me())?.fetchStatus === 'fetching');
-  if (refreshMember) {
-    if (queuedReads.get(client)?.account === account) queuedReads.delete(client);
-    return verifySession(client, account, 'MEMBER', true);
+/** 訪客也能操作的私人資料，同樣在跨分頁鎖內核對原帳號及身分類別。 */
+export function useAccountWrite() {
+  return useVerifiedWrite(true);
+}
+
+// 僅合併在核對請求發出前就已讀完的資料。之後到達的回應仍需重新核對 Cookie。
+type AccountKind = 'MEMBER' | 'GUEST';
+const queuedReads = new WeakMap<
+  QueryClient,
+  { account: string; kind: AccountKind; result: Promise<void> }
+>();
+
+async function verifyRead(client: QueryClient, account: string, kind?: AccountKind) {
+  try {
+    if (kind) {
+      // 同一輪到達的回應會先後完成解析。等它們加入後才送出這一次會員核對。
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    } else {
+      const queued = queuedReads.get(client);
+      if (queued?.account === account) await queued.result;
+    }
+    do {
+      await pendingIdentityRead(client);
+      const check = checkingWrite.get(client);
+      if (check) await check;
+    } while (client.getQueryState(identityKeys.me())?.fetchStatus === 'fetching');
+  } finally {
+    // 寫入核對失敗也要釋放，讓同一會員恢復登入後能重新讀取。
+    const queued = queuedReads.get(client);
+    if (kind && queued?.account === account && queued.kind === kind) queuedReads.delete(client);
   }
+  // 確認閒置後直接檢查，若在兩者之間再次讓出執行權，其他清單可能已開始下一次核對。
+  if (kind) return verifySession(client, account, kind, true);
   const { data, ready } = getMeState(client);
   if (!ready || data?.account.id !== account) throw new Error('無法確認目前的帳號');
 }
 
-/**
- * 確認 Cookie 目前屬於 account，不是或無法確認時拋出錯誤。
- * 重讀失敗後 useMe() 仍留著先前的身分，但狀態是失敗，不能當成依據。
- */
+function confirmPrivateRead(client: QueryClient, account: string, kind: AccountKind) {
+  const queued = queuedReads.get(client);
+  if (queued?.account === account && queued.kind === kind) return queued.result;
+  const result = verifyRead(client, account, kind);
+  queuedReads.set(client, { account, kind, result });
+  return result;
+}
+
+/** 重讀失敗後仍會留著先前的身分，必須確認最後一次成功且為同一帳號。 */
 export function useConfirmAccount() {
   const client = useQueryClient();
-  return (account: string, refreshMember = false) => {
-    if (!refreshMember) return confirmRead(client, account, false);
-    const queued = queuedReads.get(client);
-    if (queued?.account === account) return queued.result;
-    const result = confirmRead(client, account, true);
-    queuedReads.set(client, { account, result });
-    return result;
-  };
+  return (account: string, checkCookie = false) =>
+    checkCookie
+      ? confirmPrivateRead(client, account, getMeState(client).data?.account.kind ?? 'MEMBER')
+      : verifyRead(client, account);
+}
+
+/** 讀取受限資料後，另外向後端核對目前 Cookie 仍屬於原會員。 */
+export function useConfirmMember() {
+  const client = useQueryClient();
+  return (account: string) => confirmPrivateRead(client, account, 'MEMBER');
 }
 
 function ensureCharacterOwner(client: QueryClient, account: string, signal: AbortSignal) {
@@ -353,12 +419,13 @@ export type OwnCharacter = Pick<
 
 /** 只有會員有清單，訪客的角色就是目前角色。 */
 function useOwnList() {
-  const { data: me, isFetching } = useMe();
+  const { data: me, isFetching, isSuccess } = useMe();
   const member = me?.account.kind === 'MEMBER';
   const list = useQuery({
     ...characterOptions(member ? me.account.id : ''),
-    // 身分重讀完才讀清單，避免誤報清單錯誤。
-    enabled: (query) => member && !isFetching && canRead(query),
+    // 已讀到清單時維持啟用，避免每次核對同一會員都重讀。實際讀取前後仍會確認帳號。
+    enabled: (query) =>
+      member && isSuccess && (!isFetching || query.state.status === 'success') && canRead(query),
   });
   return { me, member, list };
 }
@@ -778,6 +845,17 @@ export function useSessionSync(
     const filter = { queryKey: identityKeys.me(), exact: true };
     let previous = getMeState(client).data;
     let unconfirmed = !!client.getQueryState(identityKeys.me())?.fetchFailureCount;
+    // 連續切回分頁時，不能沿用上一次還在途中的身分回應來顯示新通知或會籍。
+    const stopFocus = focusManager.subscribe((focused) => {
+      if (!focused) return;
+      const state = client.getQueryState(identityKeys.me());
+      if (state?.fetchStatus !== 'fetching') return;
+      // 尚無快取時 refetchQueries 會共用舊請求，連線也可能仍屬於先前的帳號。
+      if (state.data === undefined) {
+        unconfirmed = true;
+        resetMe(client);
+      } else void client.refetchQueries({ ...filter, type: 'active' });
+    });
     const unsubscribe = onSessionEvent((reason) => {
       if (reason !== 'member-required') {
         previous = undefined;
@@ -788,10 +866,8 @@ export function useSessionSync(
       }
       reset(reason);
     });
-    const cache = client.getQueryCache();
-    const stop = cache.subscribe((event) => {
-      if (event.type !== 'updated' || event.query !== cache.find(filter)) return;
-      if (event.action.type === 'success') {
+    const stop = observeMe(client, (action) => {
+      if (action === 'success') {
         const current = getMeState(client).data;
         // 漏收其他分頁的通知時，舊連線仍屬於上個身分。只需重連，不再次重設剛確認的身分。
         if (
@@ -807,10 +883,11 @@ export function useSessionSync(
         read();
       }
       // 自動重試成功時不會收到最終的 error，仍須核對尚未確認身分時建立的連線。
-      if (event.action.type === 'failed' || event.action.type === 'error') unconfirmed = true;
-      if (event.action.type === 'error') fail();
+      if (action === 'failed' || action === 'error') unconfirmed = true;
+      if (action === 'error') fail();
     });
     return () => {
+      stopFocus();
       unsubscribe();
       stop();
     };

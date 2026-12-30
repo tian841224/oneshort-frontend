@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  announcementBodyIssue,
+  announcementTitleIssue,
+  canEditAnnouncement,
   canKick,
   canManageRole,
   canReview,
@@ -10,6 +13,43 @@ import {
   orderedMembers,
 } from './rules';
 import { ERROR_MESSAGES } from '../../shared/i18n/error-messages';
+
+describe('公會公告', () => {
+  it('標題以原文計算 1 到 128 字，不可只有空白或含有零字元', () => {
+    expect(announcementTitleIssue('')).toBe('required');
+    expect(announcementTitleIssue(' \n　')).toBe('required');
+    expect(announcementTitleIssue('雪\0人')).toBe('invalid');
+    expect(announcementTitleIssue('雪')).toBeUndefined();
+    expect(announcementTitleIssue('🌱'.repeat(128))).toBeUndefined();
+    expect(announcementTitleIssue(' ' + '樹'.repeat(128))).toBe('length');
+  });
+
+  it('內文原文最多 20000 字，可見文字 1 到 10000 字，不能含有零字元', () => {
+    expect(announcementBodyIssue('<p></p>', '')).toBe('required');
+    expect(announcementBodyIssue('<p>　</p>', '　')).toBe('required');
+    expect(announcementBodyIssue('<p>雪\0</p>', '雪\0')).toBe('invalid');
+    expect(announcementBodyIssue('<p>雪</p>', '雪')).toBeUndefined();
+    const raw = '<p>' + '&amp;'.repeat(3998) + '星星星</p>';
+    const visible = '&'.repeat(3998) + '星星星';
+    expect(announcementBodyIssue(raw, visible)).toBeUndefined();
+    expect(announcementBodyIssue(raw + '星', visible + '星')).toBe('length');
+    const max = '🌱'.repeat(10000);
+    expect(announcementBodyIssue('<p>' + max + '</p>', max)).toBeUndefined();
+    expect(announcementBodyIssue('<p>' + max + '星</p>', max + '星')).toBe('visible');
+  });
+
+  it.each([
+    ['LEADER', '別人', true],
+    ['LEADER', null, true],
+    ['OFFICER', '本人', true],
+    ['OFFICER', '別人', false],
+    ['OFFICER', null, false],
+    ['MEMBER', '本人', false],
+    [null, '本人', false],
+  ] as const)('職務 %s 對作者 %s 的編輯權限為 %s', (role, author, allowed) => {
+    expect(canEditAnnouncement(role, '本人', author)).toBe(allowed);
+  });
+});
 
 it('名單讀完後不保留已離開的幹部，降職者回到一般成員原本的位置', () => {
   const officer = {

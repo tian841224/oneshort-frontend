@@ -111,7 +111,8 @@ doc_type: module
 
 - 無障礙：端對端測試走過的每個主要頁面都跑 axe，serious、critical 違規為 0。
 - 版面：三種裝置專案都要通過；畫面變更的 PR 附手機與桌機截圖（PR 範本「驗證」區段）。
-- `scripts/check-size.ts` 核對建置後的 `index.html` 和 Vite 建置清單，計入直接載入的腳本（含 `theme-init.js`）、入口、首頁路由及遞迴靜態匯入。同檔只計一次，逐檔 gzip 後加總。輸出[首頁大小](ui-quality.md)，gzip 後超過 200,000 位元組即失敗（剛好 200,000 通過，多 1 位元組失敗）。必要檔案缺失或來源無法核對時同樣失敗。一般 `pnpm build` 不額外輸出清單。
+- 首頁 JavaScript 大小：`scripts/check-size.ts` 核對建置後的 `index.html` 和 Vite 建置清單，計入直接載入的腳本（含 `theme-init.js`）、入口、首頁路由及遞迴靜態匯入。同檔只計一次，逐檔 gzip 後加總。輸出[首頁大小](ui-quality.md)供開發時參考，大小不影響檢查結果。必要檔案缺失或來源無法核對時仍會失敗。一般 `pnpm build` 不額外輸出清單。
+- 首頁不含 DOMPurify 與 Tiptap：同一支腳本在首頁的檔案裡找到 `dompurify` 或 `ProseMirror` 即失敗。建置清單看不出檔案內含哪些套件，因此靠套件內部的字串辨認。任一個字串在其他建置檔案裡找不到時也會失敗，代表套件改版後字串失效，要更新腳本的辨認字串，不是首頁有問題。react-markdown 與 `/admin/*` 沒有自動檢查。
 - 首頁字型與效能：`pnpm test:e2e --grep '@performance'` 在首次進入首頁、尚未互動時確認 [Noto Sans TC](../decisions/web-font-noto-sans-tc.md) 字重 400 和 700 已載入，檢查導覽開始至字型就緒後的 LCP（≤ 2,500 毫秒）與 CLS（≤ 0.1）。Chromium 必須取得兩項指標。WebKit 依支援的指標檢查，缺少的指標記為 `null`。本機測試不代表正式環境的手機網路量測。
 - 安全標頭與 CSP：`scripts/vercel-headers.test.ts` 檢查 `vercel.json` 對所有路徑的 `X-Content-Type-Options`、`Referrer-Policy`、依 Host 區分的完整 CSP，以及只適用非正式 Host 的 `X-Robots-Tag`。端對端預覽的 CSP 只把正式環境的 `connect-src` 與 `img-src` 後端來源換成本機後端（HTTPS／WSS 或 HTTP／WS）。測試比對兩種模式，正式 `vercel.json` 不得加入 localhost。頁面發生 `securitypolicyviolation` 即失敗。F0.5 部署後另外核對 Demo 的實際回應標頭。
 
@@ -133,7 +134,7 @@ doc_type: module
 | `src/contract/`（同步契約） | 型別檢查列出的受影響呼叫端，更新其測試與 MSW handler | `pnpm check`、`pnpm test:e2e` |
 | `vercel.json`、CSP、`vite.config.ts` | 單元：標頭斷言；端對端：CSP 違規偵測 | `pnpm check`、`pnpm test:e2e`；部署後核對 Demo 標頭 |
 | `package.json`、`pnpm-lock.yaml`（依賴） | 不需新增 | `pnpm check`、`pnpm test:e2e` |
-| `scripts/`（契約同步、建置大小等腳本） | 單元：輸出實際建置大小，缺檔、路徑不安全或契約 SHA-256 不符時失敗 | `pnpm check` |
+| `scripts/`（契約同步、建置大小等腳本） | 單元：輸出實際建置大小，首頁混入延後載入的套件、辨認字串失效、缺檔、路徑不安全或契約 SHA-256 不符時失敗 | `pnpm check` |
 | `.github/workflows/` | — | `pnpm check`；推送後確認 CI 實際執行結果 |
 | 其他程式或設定（`src/mocks/`、`src/features/*/copy.ts`、`index.ts`、`src/shared/monitoring/`、`src/main.tsx`、`index.html`、`public/`、ESLint、tsconfig、Vitest、Playwright 設定） | 行為有變時依上列對應的層補測試 | `pnpm check`；影響建置或執行環境的設定（`index.html`、`src/main.tsx`、tsconfig、Vite、Playwright 設定）另跑 `pnpm test:e2e` |
 

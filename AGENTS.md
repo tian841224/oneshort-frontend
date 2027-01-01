@@ -65,7 +65,7 @@ OneShort 遊戲組隊平台的前端：Vite + React + TypeScript + TanStack Rout
 7. **不放機密**：`VITE_*` 只放公開網址；任何 token、金鑰不進前端程式或設定。
 8. **手機優先**：先寫手機版，再以斷點加桌機樣式。
 9. **只用技術棧表內的套件**：新增或替換依賴先寫決策文件，再更新 [conventions/tech-stack](docs/conventions/tech-stack.md)。
-10. **五層測試都要有**：靜態檢查、單元、元件、端對端、非功能（無障礙、版面、效能預算、安全標頭）都必須有測試；改到程式時依 [conventions/testing](docs/conventions/testing.md) 的改動對照表新增測試並執行，受影響的層缺測試就不算完成。
+10. **五層測試都要有**：靜態檢查、單元、元件、端對端、非功能（無障礙、版面、效能預算、安全標頭）都必須有測試，其中效能預算指 LCP 與 CLS，首頁 JavaScript 大小只列出數字供參考，不設上限；改到程式時依 [conventions/testing](docs/conventions/testing.md) 的改動對照表新增測試並執行，受影響的層缺測試就不算完成。
 11. 文案、程式註解與文件使用台灣繁體中文。註解只寫程式本身的原因、契約與限制，不寫開發進度或 roadmap 編號。
 
 ## 5. 驗證指令

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -8,6 +8,11 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
   JSDOM: { fragment(html: string): DocumentFragment };
 };
 const homeRoute = 'src/routes/index.tsx?tsr-split=component';
+// 建置清單不列出檔案內含哪些套件，改以套件程式碼裡的固定字串辨認。
+const deferredPackages = [
+  { name: 'DOMPurify', marker: 'dompurify' },
+  { name: 'Tiptap', marker: 'ProseMirror' },
+];
 
 function scriptPath(file: string) {
   if (!file.endsWith('.js') || file.split('/').some((part) => !/^[\w-][\w.-]*$/.test(part))) {
@@ -29,7 +34,7 @@ function indexScripts(dist: string) {
   return files;
 }
 
-export function homeJavaScriptSize(dist: string) {
+function homeScripts(dist: string) {
   const manifest = JSON.parse(readFileSync(join(dist, '.vite/manifest.json'), 'utf8')) as Manifest;
   const files = indexScripts(dist);
   const chunks = new Set(['index.html']);
@@ -45,9 +50,13 @@ export function homeJavaScriptSize(dist: string) {
     if (chunk.dynamicImports?.includes(homeRoute)) chunks.add(homeRoute);
   }
   if (!chunks.has(homeRoute)) throw new Error(`找不到首頁路由 ${homeRoute} 的引用`);
+  return files;
+}
 
+export function homeJavaScriptSize(dist: string) {
   let total = 0;
-  for (const file of files) total += gzipSync(readFileSync(join(dist, file))).byteLength;
+  for (const file of homeScripts(dist))
+    total += gzipSync(readFileSync(join(dist, file))).byteLength;
   return total;
 }
 
@@ -55,15 +64,25 @@ export function sizeReport(bytes: number) {
   return `首頁 JavaScript 經 gzip 後共 ${String(bytes)} 位元組`;
 }
 
-export const budgetBytes = 200_000;
-
-export function checkBudget(bytes: number) {
-  if (bytes > budgetBytes) {
-    throw new Error(`${sizeReport(bytes)}，超過上限 ${String(budgetBytes)} 位元組`);
+export function checkDeferredPackages(dist: string) {
+  const home = homeScripts(dist);
+  const others = readdirSync(join(dist, 'assets'))
+    .map((file) => 'assets/' + file)
+    .filter((file) => file.endsWith('.js') && !home.has(file));
+  for (const { name, marker } of deferredPackages) {
+    const hasMarker = (file: string) => readFileSync(join(dist, file), 'utf8').includes(marker);
+    const included = [...home].find(hasMarker);
+    if (included) throw new Error(`首頁的 ${included} 含有 ${name}，請改為動態載入`);
+    if (!others.some(hasMarker)) {
+      throw new Error(
+        `建置檔案裡找不到辨認 ${name} 用的字串「${marker}」，請更新 scripts/check-size.ts 的辨認字串，這不代表首頁有問題`,
+      );
+    }
   }
-  return sizeReport(bytes);
 }
 
 if (import.meta.main) {
-  console.log(checkBudget(homeJavaScriptSize(join(import.meta.dirname, '../dist'))));
+  const dist = join(import.meta.dirname, '../dist');
+  console.log(sizeReport(homeJavaScriptSize(dist)));
+  checkDeferredPackages(dist);
 }

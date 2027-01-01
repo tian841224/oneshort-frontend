@@ -14,7 +14,7 @@ import {
   serveMember,
 } from '../features/identity/fixtures';
 import { maps, party, raidTargets, room, serveParty } from '../features/party/fixtures';
-import { advance, button, dialog, openApp } from '../mocks/app';
+import { advance, button, dialog, openApp, readLikeSafari } from '../mocks/app';
 import { publicRooms, server } from '../mocks/server';
 import { notifySessionChanged } from '../shared/api';
 
@@ -82,6 +82,30 @@ function invalid(field: string, message: string) {
   );
 }
 
+const createdHeaders = { status: 201, headers: { 'Content-Type': 'application/json' } };
+
+/** 收到成功的標頭後，內容傳到一半就斷線。 */
+function cutOff() {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"id":'));
+      setTimeout(() => {
+        controller.error(new TypeError('terminated'));
+      }, 10);
+    },
+  });
+  return new HttpResponse(body, createdHeaders);
+}
+
+/** 有 Content-Length 時才會以 json() 讀取。 */
+function safariCutOff() {
+  readLikeSafari();
+  return new HttpResponse('{"id":', {
+    status: 201,
+    headers: { ...createdHeaders.headers, 'Content-Length': '6' },
+  });
+}
+
 /** 登入後在大廳按「建立房間」。 */
 async function openForm(url = '/') {
   const app = await openApp(url);
@@ -127,6 +151,32 @@ function setCondition(order: number, values: Record<string, string>, job?: strin
   if (job) fill('職業', job, scope);
   for (const [label, value] of Object.entries(values)) fill(label, value, scope);
   press('儲存', scope);
+}
+
+/** 重讀本人的角色，指定的端點都連不上。 */
+async function loseCharacters({ client }: Awaited<ReturnType<typeof openApp>>, paths: string[]) {
+  server.use(...paths.map((path) => http.get(base + path, () => HttpResponse.error())));
+  act(() => {
+    void client.invalidateQueries({ queryKey: ['identity'] });
+  });
+  // 只看請求是否送出會太早核對，要等失敗的結果進到查詢快取。
+  await waitFor(() => {
+    const queries = client.getQueryCache().findAll({ queryKey: ['identity'] });
+    expect(queries.some(({ state }) => state.fetchFailureCount > 0)).toBe(true);
+  });
+}
+
+/** 重讀本人的角色，讀到更新後的分身。 */
+async function readCharacters({ client }: Awaited<ReturnType<typeof openApp>>) {
+  const readAt = Date.now();
+  act(() => {
+    void client.invalidateQueries({ queryKey: ['identity'] });
+  });
+  await waitFor(() => {
+    const queries = client.getQueryCache().findAll({ queryKey: ['identity', 'characters'] });
+    expect(queries.some(({ state }) => state.dataUpdatedAt >= readAt)).toBe(true);
+    expect(client.isFetching({ queryKey: ['identity'] })).toBe(0);
+  });
 }
 
 async function submit() {
@@ -550,6 +600,32 @@ describe('第二步', () => {
     expect(seats().queryByRole('button', { name: /加入我的角色/ })).toBeNull();
   });
 
+  it('選擇分身期間讀不到角色時不能確認，恢復後可以繼續', async () => {
+    const { client } = await openSeats();
+    press('加入我的角色，第 2 席', seats());
+    const picker = dialog('加入我的角色');
+    const confirm = () =>
+      picker.getByRole<HTMLButtonElement>('button', { name: '確認加入' }).disabled;
+    expect(confirm()).toBe(false);
+    let offline = true;
+    server.use(http.get(base + '/me', () => (offline ? HttpResponse.error() : undefined)));
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['identity', 'me'] });
+    });
+    await waitFor(() => {
+      expect(confirm()).toBe(true);
+    });
+    offline = false;
+    await waitFor(
+      () => {
+        expect(confirm()).toBe(false);
+      },
+      { timeout: 5000 },
+    );
+    press('確認加入', picker);
+    expect(rows()[1]).toBe('02青嵐Lv. 178 英雄');
+  });
+
   it('移除分身要先確認，移除後恢復原本的條件', async () => {
     await openSeats();
     setCondition(2, { 最低等級: '100' });
@@ -711,6 +787,122 @@ describe('送出', () => {
     });
     expect(create).toHaveBeenCalledTimes(2);
     expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+  });
+
+  it.each([
+    ['傳到一半斷線', () => cutOff()],
+    ['在 Safari 不完整', () => safariCutOff()],
+    ['不完整', () => new HttpResponse('{"id":', createdHeaders)],
+    ['缺少房間編號', () => HttpResponse.json({}, { status: 201 })],
+    [
+      '是空的',
+      () => new HttpResponse(null, { ...createdHeaders, headers: { 'Content-Length': '0' } }),
+    ],
+  ])('房間已建立但回覆%s時說明連線失敗，再按一次沿用同一把冪等鍵並進入房間', async (_, reply) => {
+    create.mockImplementationOnce(reply);
+    const { router } = await openSeats();
+    await submit();
+    await waitFor(() => {
+      expect(alerts()).toEqual(['無法連線到伺服器，請確認網路後再試']);
+    });
+    expect(create).toHaveBeenCalledOnce();
+    press('建立房間', seats());
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(roomPath);
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+  });
+
+  it.each([
+    ['身分', ['/me']],
+    ['角色清單', ['/me/characters']],
+    ['身分與角色清單', ['/me', '/me/characters']],
+  ])(
+    '沒收到結果後%s也讀取失敗，已選的分身仍在原本的席位，再按一次送出相同內容',
+    async (_, paths) => {
+      create.mockImplementationOnce(() => HttpResponse.error());
+      const app = await openSeats();
+      press('加入我的角色，第 2 席', seats());
+      press('確認加入', dialog('加入我的角色'));
+      await submit();
+      await seats().findByRole('alert');
+      await loseCharacters(app, paths);
+      expect(rows()[1]).toBe('02青嵐Lv. 178 英雄');
+      press('建立房間', seats());
+      await waitFor(() => {
+        expect(app.router.state.location.pathname).toBe(roomPath);
+      });
+      expect(create.mock.calls[0]?.[0].slots?.[1]?.character_id).toBe(aoi.id);
+      expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+    },
+  );
+
+  it.each([
+    ['停用', { is_active: false }, '02職業不限等級不限', null],
+    ['刪除', { is_active: false, player_code: null }, '02職業不限等級不限', null],
+    ['改名', { name: '青空' }, '02青空Lv. 178 英雄', aoi.id],
+  ])(
+    '讀到分身已%s後送出，沒收到結果又讀不到角色時，照最後讀到的顯示並送出相同內容',
+    async (_, change, seat, id) => {
+      const identity = serveMember();
+      create.mockImplementationOnce(() => HttpResponse.error());
+      const app = await openSeats();
+      press('加入我的角色，第 2 席', seats());
+      identity.state.items = [hoshino, { ...aoi, ...change }];
+      await readCharacters(app);
+      expect(rows()[1]).toBe(seat);
+      await submit();
+      await seats().findByRole('alert');
+      await loseCharacters(app, ['/me', '/me/characters']);
+      expect(rows()[1]).toBe(seat);
+      press('建立房間', seats());
+      await waitFor(() => {
+        expect(app.router.state.location.pathname).toBe(roomPath);
+      });
+      expect(create.mock.calls[0]?.[0].slots?.[1]?.character_id).toBe(id);
+      expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+    },
+  );
+
+  it.each([
+    [409, 'IDENTITY_CHARACTER_UNAVAILABLE', '這個角色已停用，請先啟用。'],
+    [404, 'IDENTITY_CHARACTER_NOT_FOUND', '這個角色已刪除或不存在。'],
+  ] as const)(
+    '讀不到本人的角色時照原本的分身送出，後端回 %i %s 時不進入房間並說明原因',
+    async (status, code, message) => {
+      create.mockImplementationOnce(() => problem(status, code));
+      const app = await openSeats();
+      press('加入我的角色，第 2 席', seats());
+      press('確認加入', dialog('加入我的角色'));
+      await loseCharacters(app, ['/me', '/me/characters']);
+      await submit();
+      await waitFor(() => {
+        expect(alerts()).toEqual([message]);
+      });
+      expect(create.mock.calls.map(([body]) => body.slots?.[1]?.character_id)).toEqual([aoi.id]);
+      expect(rows()[1]).toBe('02青嵐Lv. 178 英雄');
+      expect(app.router.state.location.pathname).toBe('/');
+    },
+  );
+
+  it('分身改為目前角色後讀不到角色時，只當房主，不重複放在席位上', async () => {
+    const identity = serveMember();
+    const app = await openSeats();
+    press('加入我的角色，第 2 席', seats());
+    expect(rows()[1]).toBe('02青嵐Lv. 178 英雄');
+    identity.state.me = { ...identity.state.me, character: aoi };
+    act(() => {
+      void app.client.invalidateQueries({ queryKey: ['identity', 'me'] });
+    });
+    await waitFor(() => {
+      expect(rows()[0]).toContain('青嵐');
+    });
+    await loseCharacters(app, ['/me']);
+    expect(rows()[1]).toBe('02職業不限等級不限');
+    await submit();
+    const body = create.mock.calls[0]?.[0];
+    expect([body?.leader_character_id, body?.slots?.[1]?.character_id]).toEqual([aoi.id, null]);
   });
 
   it('改過席位條件或房間名稱後視為新的操作，換新的冪等鍵', async () => {

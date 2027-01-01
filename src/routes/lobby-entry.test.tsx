@@ -23,7 +23,7 @@ import {
   slotId,
   vacancy,
 } from '../features/party/fixtures';
-import { advance, button, dialog, openApp, setWidth } from '../mocks/app';
+import { advance, button, dialog, openApp, readLikeSafari, setWidth } from '../mocks/app';
 import { FakeSocket } from '../mocks/fake-socket';
 import { publicRooms, server } from '../mocks/server';
 import { notifySessionChanged } from '../shared/api';
@@ -1677,7 +1677,7 @@ describe('快速加入', () => {
     expect(screen.getByText('目前沒有符合條件的開放房')).toBeTruthy();
   });
 
-  it.each(['中斷', '不完整', '空白', '缺少席位編號'])(
+  it.each(['中斷', '不完整', '在 Safari 不完整', '空白', '缺少席位編號'])(
     '快速加入成功本文%s，重按沿用原鍵進房',
     async (body) => {
       serveRoom();
@@ -1694,6 +1694,11 @@ describe('快速加入', () => {
             }),
           );
         if (body === '缺少席位編號') return HttpResponse.json({ party_id: party(2).id });
+        if (body === '在 Safari 不完整') {
+          readLikeSafari();
+          // 有 Content-Length 時才會以 json() 讀取。
+          return new Response('{', { headers: { 'Content-Length': '1' } });
+        }
         return new Response(body === '不完整' ? '{' : null);
       });
       const { router } = await openApp('/');

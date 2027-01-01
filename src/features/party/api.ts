@@ -1,5 +1,5 @@
 import type { components } from '../../contract/openapi.gen';
-import { api, NetworkError } from '../../shared/api';
+import { api, ApiError, NetworkError } from '../../shared/api';
 import type { LobbyFilters } from './rules';
 
 // 房間有變動時會重讀已載入的每一頁。一頁取契約允許的上限，減少請求次數，避免用完每分鐘的讀取額度。
@@ -39,14 +39,31 @@ async function getParty(partyId: string, signal: AbortSignal) {
   return party;
 }
 
+/**
+ * 收到成功的標頭後才讀取內容。內容中斷、不完整或缺少編號時，寫入可能已經生效，
+ * 視為沒收到結果，再送一次才會沿用原鍵。讀取失敗的錯誤種類依瀏覽器而異，
+ * 因此只有後端回覆的錯誤算有結果。
+ */
+async function written<T>(send: () => Promise<T | undefined>) {
+  try {
+    const result = await send();
+    if (result) return result;
+  } catch (error) {
+    if (error instanceof ApiError || error instanceof NetworkError) throw error;
+    throw new NetworkError(error);
+  }
+  throw new NetworkError(new Error('成功的回應缺少編號'));
+}
+
 /** 回應含密碼明文，只取房間編號。 */
-export async function createParty(body: Schemas['PartyCreatePartyRequest'], key: string) {
-  const { data } = await api.POST('/parties', {
-    params: { header: { 'Idempotency-Key': key } },
-    body,
+export function createParty(body: Schemas['PartyCreatePartyRequest'], key: string) {
+  return written(async () => {
+    const { data } = await api.POST('/parties', {
+      params: { header: { 'Idempotency-Key': key } },
+      body,
+    });
+    return data?.id;
   });
-  if (!data) throw new Error('建立房間缺少回應內容');
-  return data.id;
 }
 
 async function closeParty(partyId: string, key: string) {
@@ -231,18 +248,12 @@ export const roomApi = {
   messagingListPartyMessages: getMessages,
 };
 
-export async function quickJoin(filters: LobbyFilters, key: string) {
-  try {
+export function quickJoin(filters: LobbyFilters, key: string) {
+  return written(async () => {
     const { data } = await api.POST('/parties/quick-join', {
       params: { header: { 'Idempotency-Key': key } },
       body: filters,
     });
-    if (!data?.party_id || !data.slot_id)
-      throw new NetworkError(new Error('快速加入缺少房間或席位編號'));
-    return data;
-  } catch (error) {
-    // 成功標頭到達後才讀取本文，若本文中斷或不完整，可能已經入隊，重試要沿用原鍵。
-    if (error instanceof TypeError || error instanceof SyntaxError) throw new NetworkError(error);
-    throw error;
-  }
+    return data?.party_id && data.slot_id ? data : undefined;
+  });
 }

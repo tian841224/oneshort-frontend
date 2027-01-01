@@ -1,8 +1,9 @@
+import { replaceEqualDeep } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { ApiError, errorMessage } from '../../../shared/api';
 import { FormDialog } from '../../../shared/ui/form-dialog';
-import { type OwnCharacter, useOwnCharacters } from '../../identity';
+import { type OwnCharacter, useKnowsOwnCharacters, useOwnCharacters } from '../../identity';
 import { createCopy, entryCopy } from '../copy';
 import { formCopy as copy, seatCopy } from '../page-copy';
 import { type Basics, createRequest, emptyBasics, emptySeat, type Seat } from '../draft';
@@ -36,6 +37,12 @@ export default function CreateRoom({
   onClose: () => void;
 }) {
   const own = useOwnCharacters();
+  const known = useKnowsOwnCharacters();
+  const [seen, setSeen] = useState<OwnCharacter[]>([]);
+  // 讀不到清單不代表分身不能用，席位照最後讀到的清單顯示與送出。
+  // 改成別的內容會換新的冪等鍵，上一次其實已建立時就會多一間房。
+  const latest = known && own ? replaceEqualDeep(seen, own) : seen;
+  if (latest !== seen) setSeen(latest);
   const send = useCreateParty();
   const { seconds } = usePartyLimits();
   const form = useForm<Basics>({ defaultValues: emptyBasics });
@@ -61,10 +68,13 @@ export default function CreateRoom({
   if (!open) return null;
 
   // 開啟期間可能在其他分頁停用或改用其他角色，不符合的不列出，也不送出。
-  const others = own?.filter(({ id, is_active }) => is_active && id !== leader.id) ?? [];
-  const occupantOf = ({ character_id }: Seat) => others.find(({ id }) => id === character_id);
+  const usable = ({ id, is_active }: OwnCharacter) => is_active && id !== leader.id;
+  const others = own?.filter(usable) ?? [];
+  const occupantOf = ({ character_id }: Seat) =>
+    latest.filter(usable).find(({ id }) => id === character_id);
   const shown = seats.slice(0, size);
   const spare = others.filter(({ id }) => !shown.some(({ character_id }) => character_id === id));
+  const choice = spare.find(({ id }) => id === chosen);
 
   function show(next: View) {
     setBlocked(false);
@@ -183,11 +193,12 @@ export default function CreateRoom({
             }}
             onAdd={(order) => {
               const [first, second] = spare;
+              if (!first) return;
               if (!second) {
-                change([order], { character_id: first?.id ?? null });
+                change([order], { character_id: first.id });
                 return;
               }
-              choose(first?.id);
+              choose(first.id);
               show({ name: 'choose', order });
             }}
             onRemove={(order, character) => {
@@ -227,11 +238,11 @@ export default function CreateRoom({
           title={seatCopy.chooseTitle}
           submit={seatCopy.confirm}
           sending={seatCopy.confirm}
-          ready={chosen !== undefined}
+          ready={choice !== undefined}
           pending={false}
           seconds={0}
           onSubmit={() => {
-            change([view.order], { character_id: chosen ?? null });
+            if (choice) change([view.order], { character_id: choice.id });
           }}
           onCancel={backToSeats}
         >

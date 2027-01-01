@@ -30,6 +30,7 @@ interface Entry {
   account: string;
   id: string;
   managing: boolean;
+  leavingVisit: boolean;
   cancel: (error?: ApiError) => void;
 }
 const entries = new WeakMap<QueryClient, Set<Entry>>();
@@ -41,9 +42,10 @@ export function watchPartyEntry(
   id: string,
   cancel: Entry['cancel'],
   managing = false,
+  leavingVisit = false,
 ) {
   const active = entries.get(client) ?? new Set<Entry>();
-  const entry = { account, id, cancel, managing };
+  const entry = { account, id, cancel, managing, leavingVisit };
   active.add(entry);
   entries.set(client, active);
   return () => {
@@ -71,6 +73,16 @@ export function freelyVisible(party: Party | Room | undefined) {
 
 export function canManageParty(party: Party) {
   return party.viewer.is_manager && party.status !== 'CLOSED';
+}
+
+/** 按鈕和待送操作都依同一份最新詳情判斷。 */
+export function canLeaveVisit({ scope, status, viewer }: Party) {
+  return (
+    scope === 'PUBLIC' &&
+    (status === 'RECRUITING' || status === 'ACTIVE') &&
+    !viewer.is_member &&
+    (viewer.is_visitor || viewer.has_pending_application)
+  );
 }
 
 /** 只能用已知範圍排除無關的撤銷，不能據此授予進房或管理資格。 */
@@ -283,8 +295,10 @@ export function loseRooms(
     // 要求密碼時，進房操作由密碼視窗接手。
     const entering = whole && error?.code !== 'PARTY_PASSWORD_REQUIRED';
     for (const entry of entries.get(client) ?? []) {
-      if (entry.account === account && (entering || entry.managing) && lost(entry.id))
-        entry.cancel(error);
+      if (entry.account !== account || !id(entry.id)) continue;
+      // 待審者可能已失去訂閱，仍能按離開房間。保留待審內容，撤銷時只作廢待送的離開。
+      if (entry.leavingVisit && right === 'subscription') entry.cancel(error);
+      else if ((entering || entry.managing) && !settled.has(entry.id)) entry.cancel(error);
     }
     for (const query of cache.findAll({ queryKey: [...partyKeys.all(), 'applications'] })) {
       const { queryKey: key, state } = query;
@@ -391,9 +405,10 @@ export function acceptParty(
   /** 開始讀取詳情時的 roomsVersion。 */
   version: number,
 ) {
-  if (!canManageParty(party)) {
-    for (const entry of entries.get(client) ?? [])
-      if (entry.account === account && entry.id === party.id && entry.managing) entry.cancel();
+  for (const entry of entries.get(client) ?? []) {
+    if (entry.account !== account || entry.id !== party.id) continue;
+    if ((entry.managing && !canManageParty(party)) || (entry.leavingVisit && !canLeaveVisit(party)))
+      entry.cancel();
   }
   if (!canManageParty(party) || !party.requires_approval)
     clear(client, [{ queryKey: [...partyKeys.queue(party.id), account] }]);

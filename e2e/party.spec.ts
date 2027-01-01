@@ -8,7 +8,7 @@ import {
 } from '@playwright/test';
 import type { components } from '../src/contract/openapi.gen';
 import { localConnection } from '../scripts/local-https';
-import { signIn } from './member';
+import { signIn, switchToNew } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
 import {
   apply,
@@ -1146,6 +1146,36 @@ test('@party 房間因閒置而隱藏時，在大廳詢問是否還在', async (
   await checkPolicy(page);
   // 視窗關閉後可能還在重讀房間，不再改寫這些回覆。
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('@party 另一分頁切換角色，快速加入前核對並等待重新操作', async ({ page, context }) => {
+  const target = uniqueTarget();
+  const id = await openRoom(leader, target, { title: '切換角色', slots: [{}, open] });
+  const other = await context.newPage();
+  await visit(page, '/?' + new URLSearchParams({ target }).toString());
+  const join = page.getByRole('button', { name: '快速加入' });
+  await expect(join).toBeEnabled();
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url() === api + '/parties/quick-join')
+      writes.push(request.url());
+  });
+  await switchToNew(other.request, '青嵐');
+  await join.click();
+  await expect(page.getByText(/目前角色已變更/)).toBeVisible();
+  expect(writes).toHaveLength(0);
+  const room = async () =>
+    (await (
+      await leader.request.get(api + '/parties/' + id)
+    ).json()) as Schemas['PartyDetailResponse'];
+  expect((await room()).slots[1]?.member).toBeNull();
+  await join.click();
+  await expect(page).toHaveURL('/parties/' + id);
+  expect(writes).toHaveLength(1);
+  expect((await room()).slots[1]?.member?.character?.id).toBe(
+    await currentCharacter(context.request),
+  );
+  await checkPolicy(page);
 });
 
 test('@party 快速加入依篩選條件入席，沒有符合的房間時留在大廳', async ({ page }) => {

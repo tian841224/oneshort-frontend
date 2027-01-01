@@ -67,6 +67,8 @@ export const entryCopy = {
   noFit: '沒有符合此條件的角色',
   everyone: '全部角色',
   notSent: '房間資格剛有變動，這次操作沒有送出。',
+  characterChanged: '目前角色已變更，請確認角色後再按一次快速加入。',
+  accountChanged: '請確認目前的登入身分後再按一次快速加入。',
 };
 
 /** 閒置確認。 */

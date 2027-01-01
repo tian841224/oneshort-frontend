@@ -12,6 +12,7 @@ import {
 import { watchPartyEntry } from '../access';
 import { createCopy, entryCopy as copy, lobbyCopy } from '../copy';
 import {
+  NotSent,
   type Password,
   usePartyLimits,
   usePartyWrites,
@@ -260,6 +261,11 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
       (characters.length === 1 ? first : undefined);
     if (character) return occupy(operation, party, slot, character, password);
     const { account } = operation;
+    // 在大廳要等詳情回來才知道是管理者替分身選角，確認後仍由席位寫入核對管理權。
+    if (party.viewer.is_manager) {
+      operation.stop?.();
+      operation.stop = watchPartyEntry(client, account, party.id, cancel, true);
+    }
     setStep({
       account,
       kind: 'character',
@@ -276,17 +282,26 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     return undefined;
   }
 
-  async function joinAny(account: string, filters: LobbyFilters) {
-    const { live, wait } = begin(account);
-    setBusy({ account, partyId: undefined });
+  async function joinAny(
+    { account, character }: Parameters<NonNullable<Parameters<typeof request>[0]>>[0],
+    filters: LobbyFilters,
+  ) {
+    const { id, kind } = account;
+    const { live, wait } = begin(id);
+    setBusy({ account: id, partyId: undefined });
     try {
-      onEntered((await wait(sendQuick({ account, filters }))).party_id);
+      onEntered(
+        (await wait(sendQuick({ account: id, kind, character: character?.id, live, filters })))
+          .party_id,
+      );
     } catch (error) {
       if (!live()) return;
-      if (error instanceof ApiError && error.code === 'PARTY_NO_COMPATIBLE_SLOT') {
-        report(account, undefined, lobbyCopy.noQuickMatch);
+      if (error instanceof NotSent) {
+        report(id, undefined, error.message);
+      } else if (error instanceof ApiError && error.code === 'PARTY_NO_COMPATIBLE_SLOT') {
+        report(id, undefined, lobbyCopy.noQuickMatch);
       } else {
-        fail(account, undefined, error);
+        fail(id, undefined, error);
       }
     } finally {
       if (live()) setBusy(undefined);
@@ -372,8 +387,8 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     /** 由後端依篩選條件挑選房間並入席。 */
     quickJoin: (filters: LobbyFilters) => {
       setFailure(undefined);
-      request(({ account }) => {
-        void joinAny(account.id, filters);
+      request((actor) => {
+        void joinAny(actor, filters);
       });
     },
     /** 從大廳加入。列表沒有席位 ID，先讀房間再找到同一席。 */
@@ -389,6 +404,8 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
           );
         }
         const party = await wait(read(partyId, account));
+        // 首次詳情可能已經關房，隊長仍有管理者標記，但不能再操作席位。
+        if (party.status === 'CLOSED') return copy.closed;
         const slot = party.slots.find(({ slot_order }) => slot_order === slotOrder);
         if (!slot?.is_open || slot.member) return copy.slotTaken;
         const fitting = spareCharacters(party, own).filter(

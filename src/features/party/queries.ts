@@ -24,6 +24,7 @@ import {
 } from '../../shared/api';
 import {
   pendingIdentityRead,
+  useAccountWrite,
   useConfirmAccount,
   useConfirmMember,
   type useMe,
@@ -263,6 +264,8 @@ function entrant({ characterId, password }: Entrant) {
 }
 
 interface Options {
+  /** 移除分身與本人離隊共用 API，只有從管理視窗移除時才要求保留管理資格。 */
+  removing?: true;
   /** 送出密碼時，失敗次數的限制和其他操作分開。 */
   password?: Password | undefined;
   /** 送出前的核對，不能送出時丟出 NotSent。 */
@@ -274,6 +277,7 @@ interface Options {
 export function usePartyWrites() {
   const client = useQueryClient();
   const confirm = useConfirmAccount();
+  const verified = useAccountWrite();
   const keyed = useIntentKey();
   const mutate = useSecretMutation((send: () => Promise<unknown>) => send());
 
@@ -283,7 +287,7 @@ export function usePartyWrites() {
     operation: Operation,
     intent: (string | undefined)[],
     args: (key: string) => RoomArguments<Operation>,
-    { password, check, ...call }: Options = {},
+    { password, check, removing, ...call }: Options = {},
   ) {
     // 等待核對期間可能撤權。只保護尚未送出的操作，已送出的結果仍依原流程處理。
     const pending = new AbortController();
@@ -294,7 +298,8 @@ export function usePartyWrites() {
       () => {
         pending.abort(new NotSent());
       },
-      isManaging(operation),
+      removing ?? isManaging(operation),
+      operation === 'partyLeaveVisit',
     );
     async function prepare() {
       try {
@@ -305,18 +310,23 @@ export function usePartyWrites() {
         pending.signal.throwIfAborted();
         throw new NotSent(errorMessage(error), true);
       }
-      await confirm(account);
+    }
+    function send() {
       if (live?.() === false) pending.abort(new NotSent());
       pending.signal.throwIfAborted();
       stop();
       onSend?.();
+      return keyed([account, partyId, operation, ...intent].join(), (key) =>
+        callRoom(client, account, operation, args(key), call),
+      );
     }
     try {
       return (await mutate(async () => {
+        if (operation === 'partyCloseParty' || operation === 'partyLeaveVisit')
+          return verified(account, send);
         await prepare();
-        return keyed([partyId, operation, ...intent].join(), (key) =>
-          callRoom(client, account, operation, args(key), call),
-        );
+        await confirm(account);
+        return send();
       })) as Awaited<ReturnType<typeof callRoom<Operation>>>;
     } catch (error) {
       const limit = password ? partyKeys.passwordRetryAt() : partyKeys.writeRetryAt();
@@ -357,6 +367,10 @@ export function usePartyWrites() {
     /** 沒有指定角色時，讓本人的所有角色離隊。 */
     leave: (target: Target, characterId: string | undefined) =>
       write(target, 'partyLeaveParty', [characterId], (key) => [target.partyId, characterId, key]),
+    remove: (target: Target, characterId: string) =>
+      write(target, 'partyLeaveParty', [characterId], (key) => [target.partyId, characterId, key], {
+        removing: true,
+      }),
     confirm: (target: Target) =>
       write(target, 'partyConfirmLiveness', [], (key) => [target.partyId, key]),
     kick: (target: Target, memberId: string) =>
@@ -414,13 +428,29 @@ export function usePartyWrites() {
   };
 }
 
+interface QuickJoin {
+  account: string;
+  kind: NonNullable<ReturnType<typeof useMe>['data']>['account']['kind'];
+  character: string | undefined;
+  live: () => boolean;
+  filters: LobbyFilters;
+}
+
 export function useQuickJoin() {
   const client = useQueryClient();
   const keyed = useIntentKey();
+  const verified = useAccountWrite();
+  const readMe = useReadMeState();
   return useMutation({
     networkMode: 'always',
-    mutationFn: ({ account, filters }: { account: string; filters: LobbyFilters }) =>
-      keyed(JSON.stringify([account, filters]), (key) => quickJoin(filters, key)),
+    mutationFn: ({ account, kind, character, live, filters }: QuickJoin) =>
+      verified(account, () => {
+        if (!live()) throw new NotSent();
+        const { data, ready } = readMe();
+        if (!ready || data?.account.kind !== kind) throw new NotSent(entryCopy.accountChanged);
+        if (data.character?.id !== character) throw new NotSent(entryCopy.characterChanged);
+        return keyed(JSON.stringify([account, filters]), (key) => quickJoin(filters, key));
+      }),
     onError: (error) => {
       rememberLimit(client, partyKeys.writeRetryAt(), error);
     },

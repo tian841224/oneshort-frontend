@@ -94,7 +94,8 @@ async function reread(client: QueryClient, account: Account, partyId: string, le
     client.invalidateQueries({ queryKey, refetchType: leaving ? 'none' : 'all' }),
     client.invalidateQueries({ queryKey: partyKeys.applications(partyId) }),
   ]);
-  if (client.getQueryCache().find({ queryKey, exact: true })?.isActive()) await reading;
+  // 離開看房與關房只在跨分頁鎖內等待寫入，不能等其他讀取或身分核對。
+  if (!leaving && client.getQueryCache().find({ queryKey, exact: true })?.isActive()) await reading;
 }
 
 interface Call<Value> {

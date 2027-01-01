@@ -523,7 +523,12 @@ function rejectGuildRead(
   if (!officersOnly || error.code === 'GUILD_NOT_FOUND') {
     if (!confirmedSince(client, guildId, account, version))
       removeMembership(client, guildId, account);
-  } else demote(client, account, guildId);
+  } else if (
+    error.code !== 'ACCESS_SESSION_REQUIRED' &&
+    error.code !== 'ACCESS_MEMBER_REQUIRED' &&
+    error.code !== 'IDENTITY_ACCOUNT_BANNED'
+  )
+    demote(client, account, guildId);
   void recheckGuildAccess(client, guildId, account);
 }
 

@@ -318,6 +318,9 @@ describe('不代表失去資格的回覆', () => {
     ['partyReplaceParty', 404, 'PARTY_SLOT_NOT_FOUND'],
     ['partyConfirmLiveness', 404, 'PARTY_IDLE_ACTION_EXPIRED'],
     ['partyConfirmLiveness', 403, 'ACCESS_FORBIDDEN'],
+    ['partyKickMember', 403, 'ACCESS_MEMBER_REQUIRED'],
+    ['partyUpdateSlot', 401, 'ACCESS_SESSION_REQUIRED'],
+    ['partyApply', 403, 'IDENTITY_ACCOUNT_BANNED'],
     ...join.flatMap((name): [RoomOperation, number, ErrorCode][] => [
       [name, 403, 'PARTY_KICK_LIMIT_REACHED'],
       [name, 403, 'PARTY_GUEST_NOT_ALLOWED'],

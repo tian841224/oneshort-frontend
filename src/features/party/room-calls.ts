@@ -22,13 +22,6 @@ const unrelated = new Set<ErrorCode>([
   'PARTY_UNLINKED_NOT_ALLOWED',
 ]);
 
-/** 這些拒絕說明的是登入或帳號狀態，與房間資格無關，交給身分流程處理。 */
-const identity = new Set<ErrorCode>([
-  'ACCESS_SESSION_REQUIRED',
-  'ACCESS_MEMBER_REQUIRED',
-  'IDENTITY_ACCOUNT_BANNED',
-]);
-
 /** 只有房間的管理者能執行，被拒就是失去管理權。 */
 const managing = new Set<RoomOperation>([
   'partyUpdateParty',
@@ -66,12 +59,15 @@ function lostBySuccess(operation: RoomOperation): Right | undefined {
   }
 }
 
-/** 後端拒絕代表失去的資格。分不出來時當成已經失去，由接著的重讀確認。 */
+/**
+ * 後端拒絕代表失去的資格。分不出來時當成已經失去，由接著的重讀確認。
+ * 登入失效、帳號遭封禁或需要會員身分也一樣先收起：這時無法確認還有沒有資格，不能留著舊內容和
+ * 管理按鈕。說明原因與要求登入仍由身分流程處理，兩者不衝突。
+ */
 function lostByRefusal(operation: RoomOperation, error: unknown): Right | undefined {
   if (!(error instanceof ApiError) || ![401, 403, 404].includes(error.status)) return undefined;
   const { code } = error;
   if (error.replayed && reauthorized.has(operation)) return undefined;
-  if (code && identity.has(code)) return undefined;
   if (operation === 'messagingListPartyMessages') return 'chat';
   if (operation === 'partyGetParty') return 'room';
   // 角色早已不在隊，和離隊成功相同。

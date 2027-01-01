@@ -300,6 +300,50 @@ describe('失去資格時先收起整間房', () => {
     },
   );
 
+  it.each([
+    ['IDENTITY_ACCOUNT_BANNED', '這個帳號已遭封禁。'],
+    ['ACCESS_MEMBER_REQUIRED', '這個功能需要會員身分'],
+  ] as const)('重讀房間收到 %s 時收起房間並說明原因，可以重新載入', async (code, reason) => {
+    const { read, client } = await openManaged(busyRoom());
+    expect(main()).toContain('16 頻');
+    read.mockImplementationOnce(() => problem(403, code));
+    await act(() => client.invalidateQueries({ queryKey: ['party', 'detail', id] }));
+    await waitFor(() => {
+      expect(alerts()).toEqual([reason]);
+    });
+    expect(main()).not.toContain('16 頻');
+    expect(main()).not.toContain('集合地點');
+    expect(screen.queryByRole('button', { name: '編輯房間' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /待審申請/ })).toBeNull();
+    fireEvent.click(button('重新載入'));
+    await shown('隊伍房間');
+    expect(main()).toContain('16 頻');
+  });
+
+  it('踢人時登入已失效，立即收起房間並要求重新登入', async () => {
+    const page = await openManaged(busyRoom());
+    const signedOut = () => problem(401, 'ACCESS_SESSION_REQUIRED');
+    const visible = vi.fn();
+    page.kick.mockImplementationOnce(() => {
+      server.use(http.get(base + '/me', signedOut));
+      page.read.mockImplementation(signedOut);
+      return signedOut();
+    });
+    await submit('踢出');
+    await waitFor(() => {
+      expect(page.kick).toHaveBeenCalledOnce();
+      expect(main()).not.toContain('16 頻');
+    });
+    page.client.getQueryCache().subscribe(() => {
+      if (page.client.getQueryData(['party', 'detail', id, page.identity.me.account.id])) visible();
+    });
+    await screen.findByText('登入狀態已過期，請重新登入。');
+    await advance(5000);
+    expect(main()).not.toContain('集合地點');
+    expect(screen.queryByRole('dialog', { name: '踢出隊員' })).toBeNull();
+    expect(visible).not.toHaveBeenCalled();
+  });
+
   it('重讀後仍有管理權而待審清單又回 403 時，等使用者手動重試', async () => {
     const { read, list, client } = await openManaged(guildRoom({}, { requires_approval: true }));
     list.mockClear();

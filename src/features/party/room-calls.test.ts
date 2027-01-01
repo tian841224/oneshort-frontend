@@ -204,6 +204,13 @@ const refusals: Record<RoomOperation, Record<'ACCESS_FORBIDDEN' | 'PARTY_NOT_FOU
   messagingListPartyMessages: { ACCESS_FORBIDDEN: chat, PARTY_NOT_FOUND: chat },
 };
 
+/** 登入或帳號狀態的拒絕無法確認還有沒有資格，不留著舊內容。隊聊歷史只撤下隊聊。 */
+const identityRefusals = [
+  [401, 'ACCESS_SESSION_REQUIRED'],
+  [403, 'ACCESS_MEMBER_REQUIRED'],
+  [403, 'IDENTITY_ACCOUNT_BANNED'],
+] as const;
+
 const settle = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
@@ -256,13 +263,15 @@ describe('帶房間編號的 API 都經過同一個入口', () => {
 
 describe('遭拒且重讀受限', () => {
   it.each(
-    names.flatMap((name) =>
-      ([403, 404] as const).map(
-        (status) =>
-          [name, status, status === 403 ? 'ACCESS_FORBIDDEN' : 'PARTY_NOT_FOUND'] as const,
+    names.flatMap((name) => [
+      [name, 403, 'ACCESS_FORBIDDEN', refusals[name].ACCESS_FORBIDDEN] as const,
+      [name, 404, 'PARTY_NOT_FOUND', refusals[name].PARTY_NOT_FOUND] as const,
+      ...identityRefusals.map(
+        ([status, code]) =>
+          [name, status, code, name === 'messagingListPartyMessages' ? chat : whole] as const,
       ),
-    ),
-  )('%s 收到 %i %s', async (name, status, code) => {
+    ]),
+  )('%s 收到 %i %s', async (name, status, code, outcome) => {
     const page = open(name);
     const { client, read, reply, run, state, viewer, shownQueue } = page;
     // 遭拒前送出的詳情，遭拒後才回覆。
@@ -281,7 +290,7 @@ describe('遭拒且重讀受限', () => {
     });
 
     await expect(run()).rejects.toMatchObject({ status, code });
-    const expected = refusals[name][code] as { room: boolean };
+    const expected = outcome as { room: boolean };
     refused = !expected.room;
     expect(state()).toMatchObject({ ...expected, ...(expected.room && { queue: shownQueue }) });
     late.resolve(HttpResponse.json(seen(viewer)));
@@ -318,9 +327,6 @@ describe('不代表失去資格的回覆', () => {
     ['partyReplaceParty', 404, 'PARTY_SLOT_NOT_FOUND'],
     ['partyConfirmLiveness', 404, 'PARTY_IDLE_ACTION_EXPIRED'],
     ['partyConfirmLiveness', 403, 'ACCESS_FORBIDDEN'],
-    ['partyKickMember', 403, 'ACCESS_MEMBER_REQUIRED'],
-    ['partyUpdateSlot', 401, 'ACCESS_SESSION_REQUIRED'],
-    ['partyApply', 403, 'IDENTITY_ACCOUNT_BANNED'],
     ...join.flatMap((name): [RoomOperation, number, ErrorCode][] => [
       [name, 403, 'PARTY_KICK_LIMIT_REACHED'],
       [name, 403, 'PARTY_GUEST_NOT_ALLOWED'],

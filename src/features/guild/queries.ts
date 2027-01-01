@@ -506,7 +506,10 @@ function confirmedSince(
   );
 }
 
-/** 只有幹部專屬讀取被拒時，會員仍然可以聊天。公會不存在則一併撤下會籍。 */
+/**
+ * 只有幹部專屬讀取被拒時，會員仍然可以聊天。公會不存在則一併撤下會籍。
+ * 登入或帳號狀態的拒絕也先當成降職，重讀確認仍是幹部就清除紀錄，之後真正降職時仍會收起。
+ */
 function rejectGuildRead(
   client: QueryClient,
   guildId: string,
@@ -523,12 +526,7 @@ function rejectGuildRead(
   if (!officersOnly || error.code === 'GUILD_NOT_FOUND') {
     if (!confirmedSince(client, guildId, account, version))
       removeMembership(client, guildId, account);
-  } else if (
-    error.code !== 'ACCESS_SESSION_REQUIRED' &&
-    error.code !== 'ACCESS_MEMBER_REQUIRED' &&
-    error.code !== 'IDENTITY_ACCOUNT_BANNED'
-  )
-    demote(client, account, guildId);
+  } else demote(client, account, guildId);
   void recheckGuildAccess(client, guildId, account);
 }
 

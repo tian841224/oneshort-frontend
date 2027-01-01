@@ -719,7 +719,10 @@ test('@party 關房回覆找不到但房間仍可管理時，留在房間並說�
   await checkPolicy(page);
 });
 
-test('@party 設定空位與分身後建立房間，關閉後回到大廳', async ({ page, context }) => {
+test('@party 設定空位與分身後建立房間，回應中斷時重按仍進入同一間，關閉後回到大廳', async ({
+  page,
+  context,
+}) => {
   await createAlt(context.request);
   const title = '炎魔兩場' + crypto.randomUUID().slice(0, 8);
   const basics = await startRoom(page);
@@ -755,10 +758,30 @@ test('@party 設定空位與分身後建立房間，關閉後回到大廳', asyn
     await seats.getByRole('button', { name: '減少一席' }).click();
   }
   await expect(seats.getByRole('listitem')).toHaveCount(4);
+
+  // 後端已建好房間，但回應只傳到一半。
+  const keys: (string | undefined)[] = [];
+  let created = '';
+  await page.route(api + '/parties', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    keys.push(route.request().headers()['idempotency-key']);
+    if (created) return route.continue();
+    const response = await route.fetch();
+    expect(response.status(), await response.text()).toBe(201);
+    created = ((await response.json()) as Schemas['PartyDetailResponse']).id;
+    opened.push([context.request, created]);
+    return route.fulfill({ response, body: '{"id":' });
+  });
+  await seats.getByRole('button', { name: '建立房間' }).click();
+  await expect(seats.getByRole('alert')).toHaveText('無法連線到伺服器，請確認網路後再試');
+  await expect(seats.getByRole('listitem').nth(1)).toContainText('雨音');
+  await verifyPage(page);
+  expect(keys).toHaveLength(1);
   await seats.getByRole('button', { name: '建立房間' }).click();
 
   await expect(inRoom(page)).toBeVisible();
-  opened.push([context.request, new URL(page.url()).pathname.split('/').at(-1) ?? '']);
+  await expect(page).toHaveURL('/parties/' + created);
+  expect(keys).toEqual([keys[0], keys[0]]);
   await expect(page.getByRole('main').getByRole('heading', { name: title })).toBeVisible();
   await expect(page.getByText('12 頻')).toBeVisible();
   await expect(page.getByText('需密碼')).toBeVisible();

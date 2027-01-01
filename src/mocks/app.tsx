@@ -21,6 +21,18 @@ export async function openApp(path = '/') {
   return { router, client, ...view };
 }
 
+/** 內容不完整時，Safari 的 response.json() 丟出 DOMException，不是 SyntaxError 的實例。 */
+export function readLikeSafari() {
+  vi.spyOn(Response.prototype, 'json').mockImplementation(async function (this: Response) {
+    const text = await this.text();
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      throw new DOMException('The string did not match the expected pattern.', 'SyntaxError');
+    }
+  });
+}
+
 export function setWidth(width: number) {
   act(() => {
     window.innerWidth = width;

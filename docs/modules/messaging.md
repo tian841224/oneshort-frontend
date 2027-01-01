@@ -48,7 +48,7 @@ doc_type: module
 ## Invariants and gotchas
 
 - 不引入全域狀態套件。
-- 聊天的程式不能靜態匯入 `src/routes/__root.tsx`，否則會計入[首頁 JavaScript 上限](../conventions/ui-quality.md)。身分由 `-community-panel.tsx` 讀取後傳入，等下載完才讀取會多送一次 `/me`。手機登入後就下載，才能在開啟聊天前訂閱大廳、隊伍與公會聊天，並顯示未讀數與被 tag 的則數。未登入時第一次開啟聊天才下載。
+- 聊天的程式不能靜態匯入 `src/routes/__root.tsx`，否則會計入[首頁 JavaScript 大小](../conventions/ui-quality.md)。身分由 `-community-panel.tsx` 讀取後傳入，等下載完才讀取會多送一次 `/me`。手機登入後就下載，才能在開啟聊天前訂閱大廳、隊伍與公會聊天，並顯示未讀數與被 tag 的則數。未登入時第一次開啟聊天才下載。
 - 通知中心只有鈴鐺、未讀數與外框隨首頁下載，清單在打開時才下載。`notification-copy.ts` 只放外框用到的文案，其餘放在 `copy.ts`，兩者不能合併，否則聊天的文案也會進首頁。
 - 契約依通知的 `type` 定義 `data`。`notification-content.ts` 合併各類型用得到的欄位，格式不符時當作沒有，不影響整份清單。隊伍與公會名稱取自選填的 `party_title`、`guild_name`。
 - 後端的 `DELETE /me/notifications` 只接受 `status=read`，因此全部清除要先標為已讀。

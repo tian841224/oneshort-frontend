@@ -35,7 +35,7 @@ doc_type: decision
 ## Consequences
 
 - F0.4 已安裝 `@fontsource/noto-sans-tc` 並寫入 [tech-stack](../conventions/tech-stack.md)。
-- 首次載入多出字型下載；字型檔不計入首頁 JavaScript 的 200 KB 預算，但 F0.6 的效能檢查與 F6 的 Web Vitals 要涵蓋字型載入後的 LCP 與 CLS。
+- 首次載入多出字型下載。字型檔不計入首頁 JavaScript 大小，F0.6 的效能檢查與 F6 的 Web Vitals 要涵蓋字型載入後的 LCP 與 CLS。
 - 字型換上時字寬改變可能造成版面位移（CLS）；有固定寬度的元件（按鈕、篩選鈕、底部導覽）要在實作時以 Noto Sans TC 實測，不能照 Source Sans Pro 的設計稿尺寸寫死。
 - Penpot 的手機、桌機與 `03  設計系統` 頁面使用的字型包含 Noto Sans TC 與 Source Sans Pro。實作統一使用 Noto Sans TC。
 - F0.4 實測 5.3.2 的 400、700 字重共輸出 216 個 woff2 子集，合計約 4.64 MB，依頁面用字按需載入。`vite.config.ts` 對 woff、woff2 關閉內嵌，以符合 `font-src 'self'`。

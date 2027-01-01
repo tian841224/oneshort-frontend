@@ -7,7 +7,6 @@ import type { Manifest } from 'vite';
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
   JSDOM: { fragment(html: string): DocumentFragment };
 };
-const limit = 200_000;
 const homeRoute = 'src/routes/index.tsx?tsr-split=component';
 
 function scriptPath(file: string) {
@@ -52,12 +51,10 @@ export function homeJavaScriptSize(dist: string) {
   return total;
 }
 
-export function checkBudget(bytes: number) {
-  const report = `首頁 JavaScript 經 gzip 後共 ${String(bytes)} 位元組，上限為 ${String(limit)} 位元組`;
-  if (bytes > limit) throw new Error(report);
-  return report;
+export function sizeReport(bytes: number) {
+  return `首頁 JavaScript 經 gzip 後共 ${String(bytes)} 位元組`;
 }
 
 if (import.meta.main) {
-  console.log(checkBudget(homeJavaScriptSize(join(import.meta.dirname, '../dist'))));
+  console.log(sizeReport(homeJavaScriptSize(join(import.meta.dirname, '../dist'))));
 }

@@ -21,7 +21,7 @@ export function Community({ nav, memberConfirmed, ...props }: Props) {
   // 重新確認身分期間不知道是誰，先沿用上一個帳號。確認換人或登出後，才移除它的隊伍聊天。
   const [account, setAccount] = useState(me?.account.id);
   if (me !== undefined && me?.account.id !== account) setAccount(me?.account.id);
-  const parties = useJoinedParties(account, me !== undefined);
+  const joined = useJoinedParties(account, me !== undefined);
   const { guildError, ...membership } = useChatGuilds(account, memberConfirmed);
   const directory = useLocation({ select: ({ pathname }) => pathname === '/guilds' });
   const openedParty = useParams({ strict: false, select: ({ partyId }) => partyId });
@@ -40,7 +40,7 @@ export function Community({ nav, memberConfirmed, ...props }: Props) {
         {...props}
         {...membership}
         account={account}
-        parties={parties}
+        {...joined}
         openedParty={openedParty}
       />
     </div>

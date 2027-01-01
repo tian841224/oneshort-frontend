@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type ErrorCode, restartQueries } from '../../shared/api';
 import { refetchType, useRealtimeEvent, useRealtimeRoom } from '../../shared/realtime';
-import { guildKeys, memberRoleQueries, recheckGuildAccess } from './queries';
+import { revokeGuildParties } from '../party';
+import { demote, guildKeys, memberRoleQueries, recheckGuildAccess } from './queries';
 
 const accessErrors = new Set<ErrorCode>([
   'ACCESS_FORBIDDEN',
@@ -31,7 +32,10 @@ export function OfficerEvents({ guildId, accountId }: { guildId: string; account
     });
   }
   useRealtimeRoom('guild:' + guildId + ':officers', refresh, (code) => {
-    if (accessErrors.has(code)) void recheckGuildAccess(client, guildId, accountId);
+    if (accessErrors.has(code)) {
+      demote(client, accountId, guildId);
+      void recheckGuildAccess(client, guildId, accountId);
+    }
   });
   useRealtimeEvent('guild.join_request.created', ({ data }) => {
     if (data.guild_id === guildId) refresh();
@@ -63,6 +67,7 @@ export function GuildEvents({
       void restartQueries(client, { queryKey: guildKeys.mine(), refetchType: refetchType() });
   }
   function revoke() {
+    revokeGuildParties(client, accountId, (id) => id === guildId);
     void recheckGuildAccess(client, guildId, accountId);
     void restartQueries(client, { queryKey: guildKeys.mine(), refetchType: refetchType() });
   }

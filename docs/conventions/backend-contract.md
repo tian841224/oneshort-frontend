@@ -54,12 +54,13 @@ doc_type: module
 
 - 錯誤格式是 problem+json：`ApiError` 保留 `status`、`code`、`detail` 與欄位級驗證錯誤 `errors`（型別取自 `src/contract/`）；文案以 `code` 查 `src/shared/i18n`，查無時顯示 `detail`。不以 HTTP 狀態碼或 `detail` 文字做業務判斷。`src/shared/api` 的 client 對非 2xx 回應丟出 `ApiError`、對網路失敗丟出 `NetworkError`（請求被取消時保留原本的 `AbortError`）；顯示文字一律經 `errorMessage()`。
 - 409 版本衝突（例如整隊編輯 `PUT /parties/{id}`）→ 重讀詳情，保留使用者的編輯內容並標示衝突處，讓使用者重送。
-- 429 → 依 `Retry-After`（WebSocket 錯誤為 `retry_after`）倒數後才可重試，不自動連續重送。聊天訊息例外，等待後以同一個 `client_msg_id` 自動重送，見 [chat](../flows/chat.md)。
+- 429 → 依 `Retry-After`（WebSocket 錯誤為 `retry_after`）倒數後才可重試，不自動連續重送。聊天訊息例外，等待後以同一個 `client_msg_id` 自動重送，見 [chat](../flows/chat.md)。隊伍與隊聊的讀取在倒數結束後自動補讀一次，見 [party-join](../flows/party-join.md)。
 - 404 `PARTY_IDLE_ACTION_EXPIRED` → 靜默關閉閒置提醒。
 - 有 session 的寫入帶 `Idempotency-Key`（UUID），契約沒有宣告這個參數的路由不帶（例如登出、`PUT /me/pin` 與 `POST /dev/sessions`）：每次使用者意圖產生一把（`useIdempotencyKey()`，同一個元件能送出多種操作時用 `useIntentKey()`，以操作內容分辨是否為同一次意圖），請求結束後呼叫 `settle()`（成功不帶參數，失敗帶錯誤）決定下一次送出用哪一把。後端處理完的請求不論成功或錯誤，24 小時內同一把鍵重送都只會重放第一次的結果，所以只有後端沒記錄結果時沿用：網路失敗（沒收到回應，含請求被取消）、不是重放的 5xx 與 429、401 `ACCESS_SESSION_REQUIRED`（重新登入後重送）、409 `REQUEST_IN_PROGRESS`；成功、其他 4xx（驗證失敗、業務衝突、`IDEMPOTENCY_KEY_MISMATCH`）與帶 `Idempotent-Replayed: true` 的錯誤換新。例如建房回 409 `PARTY_ACTIVITY_CONFLICT` 後，排除衝突再送用新的鍵；建房時網路斷線，重送沿用同一把，後端若已建立會回同一個結果。回 409 `REQUEST_IN_PROGRESS` 時改為重讀資源現況，隊伍的三種編輯視窗例外，見[房間管理](../flows/party-room.md)。
 - 契約宣告（`OS-38`）：支援冪等的寫入操作有選填的 header parameter `Idempotency-Key`（UUID）；冪等重放的回應帶 `Idempotent-Replayed: true`；登入、登出、建立訪客、Discord 回呼與升級，以及 `PUT /me/pin` 的回應宣告 `X-Oneshort-Session: changed`，冪等重放的回應不帶；429 與 503 回應宣告 `Retry-After`（秒數，伺服器能估計時才附上）。`X-Oneshort-Session`、`Retry-After` 與 `Idempotent-Replayed` 由 `src/shared/api` 的 middleware 統一讀取，各功能不自己讀；`Idempotency-Key` 由各功能以 `useIdempotencyKey()` 取得後放進請求的 `params.header`，middleware 不自動加上。
-- 4xx 不重試：讀取遇到 4xx（含 401、403、404、409、429）不自動重試，依各錯誤碼的規則處理；429 依 `Retry-After` 倒數。
+- 4xx 不重試：讀取遇到 4xx（含 401、403、404、409、429）不自動重試，依各錯誤碼的規則處理；429 依上述規則倒數。
 - 5xx 與網路失敗：503 帶有效 `Retry-After` 時和 429 一樣倒數，期限內不重送。其餘 5xx 與網路錯誤的讀取由 TanStack Query 重試，最後顯示可重試的錯誤狀態。寫入不自動重試，顯示錯誤並保留使用者輸入，讓使用者手動重送（`Idempotency-Key` 是否沿用依上方的冪等鍵規則）。畫面呈現方式見 [ui-quality](ui-quality.md)。
+- 帳號專屬的讀取可能在送出後才失去資格。隊伍與公會會籍經 `readCurrent()` 或 `readCurrentItems()` 讀取，得知失權時呼叫 `outdateReads()`，回覆含有失去的資格就不採用並重讀。新增同類讀取時沿用這三個函式，不自行判斷先後。
 - 離線：瀏覽器 `offline` 時顯示全站離線提示並暫停寫入按鈕；恢復連線後讓查詢失效並重建 WebSocket。
 
 **文字與資料格式**

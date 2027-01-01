@@ -21,6 +21,8 @@ import {
   NetworkError,
   notifySessionChanged,
   onSessionEvent,
+  outdateReads,
+  readCurrent,
   rememberLimit,
   restartQueries,
   retryDeadline,
@@ -39,6 +41,7 @@ import {
   useThrottledReread,
 } from '../../shared/realtime';
 import { useConfirmAccount, useConfirmMember, useMemberWrite } from '../identity';
+import { loseGuildRole, regainGuildRole, revokeGuildParties, useGuildRevoked } from '../party';
 import { guildChanged } from './copy';
 import { orderedMembers } from './rules';
 import {
@@ -215,27 +218,14 @@ function useGuildRevocation(account: string | undefined) {
     for (const id of affected) void recheckGuildAccess(client, id);
     reread();
   }
-  function onGuildAccessLost(guildId: string) {
-    remove((id) => id === guildId);
-  }
-  useRealtimeEvent('subscription.revoked', ({ data }) => {
-    const rooms = [data.room, ...(data.rooms ?? [])];
-    if (
-      !rooms.some((room) => room && /^guild:[^:]+$/.test(room)) &&
-      !data.room_prefixes?.some(
-        (prefix) => 'guild:'.startsWith(prefix) || prefix.startsWith('guild:'),
-      )
-    )
-      return;
-    remove((id) => isRevoked(data, 'guild:' + id));
+  useGuildRevoked(account, remove, (guild) => {
+    if (account) demote(client, account, guild);
   });
-  useRealtimeEvent('guild.disbanded', ({ data }) => {
-    onGuildAccessLost(data.guild_id);
-  });
-  useRealtimeEvent('guild.member_left', ({ data }) => {
-    if (data.account_id === account) onGuildAccessLost(data.guild_id);
-  });
-  return onGuildAccessLost;
+  return (guildId: string) => {
+    const lost = (id: string) => id === guildId;
+    if (account) revokeGuildParties(client, account, lost);
+    remove(lost);
+  };
 }
 
 // 同一份清單可能同時被公會頁與聊天觀察。取消會還原上次成功狀態，重建後更新次數又從零開始。
@@ -302,17 +292,22 @@ export function useMyGuilds(accountId: string | undefined, confirmed = true) {
       previous: version,
       version: Symbol(),
     });
-    await confirm(accountId);
-    signal.throwIfAborted();
-    const items = await getMyGuilds(signal);
-    signal.throwIfAborted();
-    // 空清單不會開放任何房間，只需等進行中的身分核對結束。有會籍才另外核對 Cookie。
-    if (items.length) await confirmMember(accountId);
-    else await confirm(accountId);
-    signal.throwIfAborted();
+    async function load(account: string) {
+      await confirm(account);
+      signal.throwIfAborted();
+      const items = await getMyGuilds(signal);
+      signal.throwIfAborted();
+      // 空清單不會開放任何房間，只需等進行中的身分核對結束。有會籍才另外核對 Cookie。
+      if (items.length) await confirmMember(account);
+      else await confirm(account);
+      signal.throwIfAborted();
+      return items;
+    }
+    // 會籍清單只去除一家會被當成已確認離會，因此整份重讀。
+    const items = await readCurrent(client, key, () => load(accountId));
     const previous = client.getQueryData<MyGuild[]>(key);
     const joined = new Map(started?.map(({ id, joined_at }) => [id, joined_at]));
-    return items.filter(({ id, joined_at }) => {
+    const confirmed = items.filter(({ id, joined_at }) => {
       // 清單請求送出後才確認離會，不能讓這份回覆恢復原會籍。
       const original = joined.get(id);
       if (original === joined_at && started !== previous && !membership(client, accountId, id))
@@ -322,6 +317,26 @@ export function useMyGuilds(accountId: string | undefined, confirmed = true) {
       if (original && original !== joined_at) void recheckGuildAccess(client, id);
       return true;
     });
+    const current = new Map(confirmed.map((item) => [item.id, item]));
+    // 首次完整清單與明確離會都要涵蓋尚未載入的在隊清單。正常重讀不反覆中斷進房。
+    const listed = new Set(items.map(({ id }) => id));
+    const removed = previous?.some(({ id }) => !listed.has(id));
+    revokeGuildParties(
+      client,
+      accountId,
+      (id) => !listed.has(id),
+      removed ? 'membership' : previous ? 'list' : 'firstList',
+    );
+    for (const former of previous ?? []) {
+      const item = current.get(former.id);
+      if (item && item.joined_at !== former.joined_at)
+        revokeGuildParties(client, accountId, (id) => id === former.id);
+      else if (former.my_role !== 'MEMBER' && item?.my_role === 'MEMBER')
+        loseGuildRole(client, accountId, former.id);
+    }
+    for (const { id, my_role } of confirmed)
+      if (my_role !== 'MEMBER') regainGuildRole(client, accountId, id);
+    return confirmed;
   });
   const state = useMembershipState(accountId);
   const check = membershipCheck(client, accountId);
@@ -347,18 +362,48 @@ function newerMembership(guild: GuildDetail | undefined, account: string, joined
   return !!officer && officer.joined_at.slice(0, -1) > joinedAt.slice(0, -1);
 }
 
-/** 只撤回已確認失效的那一次入會，保留正在核對其他公會與新會籍的請求。 */
-function retireMembership(client: QueryClient, account: string, guild: string, joinedAt: string) {
+/** 依已確認的結果修改會籍清單，不算成核對成功，進行中的重讀照常繼續。 */
+function amendMemberships(
+  client: QueryClient,
+  account: string,
+  change: (items: MyGuild[]) => MyGuild[],
+) {
   const queryKey = [...guildKeys.mine(), account];
   const query = client.getQueryCache().find<MyGuild[]>({ queryKey, exact: true });
   const state = query?.state;
-  if (!query || !state?.data) return;
-  const kept = state.data.filter((item) => item.id !== guild || item.joined_at !== joinedAt);
-  if (kept.length === state.data.length) return;
-  // 更新重讀取消時可回復的資料，但不把本機移除算成核對成功。
+  if (!query || !state?.data) return false;
+  const data = change(state.data);
+  if (
+    data.length === state.data.length &&
+    data.every((item, index) => item === state.data?.[index])
+  )
+    return false;
+  // 更新重讀取消時可回復的資料。
   if (state.status === 'success' && state.fetchStatus !== 'idle')
-    client.setQueryData(queryKey, kept);
-  query.setState({ ...state, data: kept });
+    client.setQueryData(queryKey, data);
+  query.setState({ ...state, data });
+  return true;
+}
+
+/** 只撤回已確認失效的那一次入會，保留正在核對其他公會與新會籍的請求。 */
+function retireMembership(client: QueryClient, account: string, guild: string, joinedAt: string) {
+  const retired = amendMemberships(client, account, (items) =>
+    items.filter((item) => item.id !== guild || item.joined_at !== joinedAt),
+  );
+  if (retired) revokeGuildParties(client, account, (id) => id === guild);
+}
+
+/**
+ * 本人不再是幹部。收起本人管理的房間，不影響會員仍可使用的內容。同時更新會籍清單的職務，
+ * 降職前送出的清單不採用。
+ */
+export function demote(client: QueryClient, account: string, guildId: string) {
+  const demoted = (item: MyGuild) => item.id === guildId && item.my_role !== 'MEMBER';
+  loseGuildRole(client, account, guildId);
+  outdateReads(client, guildKeys.mine(), account, demoted);
+  amendMemberships(client, account, (items) =>
+    items.map((item) => (demoted(item) ? { ...item, my_role: 'MEMBER' } : item)),
+  );
 }
 
 function confirmingMembership(list: QueryState | undefined) {
@@ -435,21 +480,42 @@ function removeMembership(client: QueryClient, guildId: string, account: string)
   const queryKey = [...guildKeys.mine(), account];
   const state = client.getQueryState<MyGuild[]>(queryKey);
   const listed = state?.data?.find(({ id }) => id === guildId);
-  if (state?.fetchStatus === 'fetching' && state.data) {
-    if (listed) retireMembership(client, account, guildId, listed.joined_at);
+  if (listed && state?.fetchStatus === 'fetching') {
+    retireMembership(client, account, guildId, listed.joined_at);
     return;
   }
-  if (!listed && state?.fetchStatus !== 'fetching') return;
+  revokeGuildParties(client, account, (id) => id === guildId);
+  if (!listed) {
+    // 沒有先前的入會時間可以比對。讀取中的清單若仍列出這個公會，分不出先後，由它重讀一次。
+    outdateReads(client, guildKeys.mine(), account, ({ id }: MyGuild) => id === guildId);
+    return;
+  }
   forgetGuilds(client, (id) => id === guildId, account);
   void restartQueries(client, { queryKey });
 }
 
-/** 只有幹部專屬讀取被拒時，會員仍然可以聊天。公會不存在則一併撤下會籍。 */
+/** 讀取期間清單已確認會籍時，較早送出的拒絕不能撤下它，改以重讀的詳情為準。 */
+function confirmedSince(
+  client: QueryClient,
+  guildId: string,
+  account: string,
+  version: symbol | null,
+) {
+  return (
+    membershipCheck(client, account).version !== version && !!membership(client, account, guildId)
+  );
+}
+
+/**
+ * 只有幹部專屬讀取被拒時，會員仍然可以聊天。公會不存在則一併撤下會籍。
+ * 登入或帳號狀態的拒絕也先當成降職，重讀確認仍是幹部就清除紀錄，之後真正降職時仍會收起。
+ */
 function rejectGuildRead(
   client: QueryClient,
   guildId: string,
   account: string,
   error: ApiError,
+  version: symbol | null,
   officersOnly = false,
 ) {
   if (
@@ -457,7 +523,10 @@ function rejectGuildRead(
     error.code === 'IDENTITY_ACCOUNT_BANNED'
   )
     notifySessionChanged();
-  if (!officersOnly || error.code === 'GUILD_NOT_FOUND') removeMembership(client, guildId, account);
+  if (!officersOnly || error.code === 'GUILD_NOT_FOUND') {
+    if (!confirmedSince(client, guildId, account, version))
+      removeMembership(client, guildId, account);
+  } else demote(client, account, guildId);
   void recheckGuildAccess(client, guildId, account);
 }
 
@@ -469,12 +538,13 @@ export function useGuild(guildId: string, accountId: string | null | undefined) 
   const { state: mine, isFetchedAfterMount: fresh, error: listError, errorUpdatedAt } = memberships;
   const listed = mine?.data?.find(({ id }) => id === guildId);
   const detailKey = [...guildKeys.detail(guildId), accountId === undefined ? 'unknown' : accountId];
-  const query = useGuildRead<GuildDetail & { listVersion?: symbol | null }>(
+  type Detail = GuildDetail & { listVersion?: symbol | null };
+  const query = useGuildRead<Detail>(
     detailKey,
     accountId !== undefined,
-    async (signal) => {
+    async function read(signal): Promise<Detail> {
+      const listVersion = membershipCheck(client, accountId).version;
       try {
-        const listVersion = membershipCheck(client, accountId).version;
         const guild = await getGuild(guildId, signal);
         if (!accountId) return { ...guild, my_role: null };
         signal.throwIfAborted();
@@ -482,16 +552,24 @@ export function useGuild(guildId: string, accountId: string | null | undefined) 
         signal.throwIfAborted();
         const listed = membership(client, accountId, guildId);
         // 較新的詳情只撤回已核對的那一次入會，不再用同一份衝突清單反覆重讀詳情。
-        if (
-          listed &&
-          (newerMembership(guild, accountId, listed.joined_at) ||
-            (guild.my_role === null && membershipCheck(client, accountId).version === listVersion))
-        ) {
+        const lost =
+          guild.my_role === null && membershipCheck(client, accountId).version === listVersion;
+        if (lost || (listed && newerMembership(guild, accountId, listed.joined_at))) {
           // 只有從成員變成非成員才主動補讀。補讀仍衝突時直接撤回，不重複啟動查詢。
-          if (!guild.my_role && client.getQueryData<GuildDetail>(detailKey)?.my_role)
+          if (!listed || (!guild.my_role && client.getQueryData<GuildDetail>(detailKey)?.my_role))
             removeMembership(client, guildId, accountId);
           else retireMembership(client, accountId, guildId, listed.joined_at);
         }
+        const previous = client.getQueryData<GuildDetail>(detailKey)?.my_role;
+        if (previous && previous !== 'MEMBER' && guild.my_role === 'MEMBER')
+          demote(client, accountId, guildId);
+        // 讀取期間清單已更新時，這份詳情可能較舊，職務以清單為準。
+        else if (
+          guild.my_role &&
+          guild.my_role !== 'MEMBER' &&
+          membershipCheck(client, accountId).version === listVersion
+        )
+          regainGuildRole(client, accountId, guildId);
         return { ...guild, listVersion };
       } catch (error) {
         if (
@@ -499,8 +577,10 @@ export function useGuild(guildId: string, accountId: string | null | undefined) 
           !signal.aborted &&
           error instanceof ApiError &&
           error.code === 'GUILD_NOT_FOUND'
-        )
+        ) {
+          if (confirmedSince(client, guildId, accountId, listVersion)) return read(signal);
           removeMembership(client, guildId, accountId);
+        }
         throw error;
       }
     },
@@ -577,6 +657,7 @@ export function useGuildAnnouncements(guildId: string, accountId: string | undef
     if (!accountId) throw new Error('尚未確認會員身分');
     await confirm(accountId);
     signal.throwIfAborted();
+    const { version } = membershipCheck(client, accountId);
     try {
       const items = await getAnnouncements(guildId, signal);
       signal.throwIfAborted();
@@ -584,7 +665,7 @@ export function useGuildAnnouncements(guildId: string, accountId: string | undef
       return items;
     } catch (error) {
       if (!signal.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-        rejectGuildRead(client, guildId, accountId, error);
+        rejectGuildRead(client, guildId, accountId, error, version);
       }
       throw error;
     }
@@ -716,6 +797,7 @@ function useMemberPages<T>(
         if (!accountId) throw new Error('尚未確認會員身分');
         await confirm(accountId);
         signal.throwIfAborted();
+        const { version } = membershipCheck(client, accountId);
         try {
           const page = await fetchPage(guildId, cursor, signal);
           signal.throwIfAborted();
@@ -727,7 +809,14 @@ function useMemberPages<T>(
             error instanceof ApiError &&
             [401, 403, 404].includes(error.status)
           ) {
-            rejectGuildRead(client, guildId, accountId, error, fetchPage === getJoinRequests);
+            rejectGuildRead(
+              client,
+              guildId,
+              accountId,
+              error,
+              version,
+              fetchPage === getJoinRequests,
+            );
           }
           throw error;
         }
@@ -808,6 +897,7 @@ function useGuildWrite<Input, Result>(
       // 解散成功已確認公會不存在，與離會不同，不必等已卸載的表單或會籍清單。
       if (target?.onDisbanded && target.accountId) {
         target.onDisbanded();
+        revokeGuildParties(client, target.accountId, (id) => id === target.guildId);
         forgetGuilds(client, (id) => id === target.guildId, target.accountId);
         refresh(true);
         return result;

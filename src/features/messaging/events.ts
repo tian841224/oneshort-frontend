@@ -4,7 +4,7 @@ import { useRealtimeEvent, useRealtimeRoom } from '../../shared/realtime';
 import {
   type Channel,
   type ChatHistory,
-  lostGuildAccess,
+  lostChatAccess,
   messagingKeys,
   rereadChat,
   updateChat,
@@ -12,16 +12,19 @@ import {
 import { receiveMessage } from './rules';
 
 /** 事件已帶完整的訊息，直接寫入快取。每則都重讀會讓所有連線同時讀取歷史紀錄。 */
-export function useChatEvents(channel: Channel, onGuildAccessLost?: (id: string) => void) {
+export function useChatEvents(channel: Channel, onAccessLost?: (id: string) => void) {
   const client = useQueryClient();
-  const active = channel.guild?.confirmed !== false;
-  const guildId = channel.guild?.id;
+  const active = (channel.guild ?? channel.party)?.confirmed !== false;
+  const membership = channel.guild;
+  const joined = () => {
+    void rereadChat(client, channel);
+  };
   useRealtimeRoom(
-    active ? channel.room : undefined,
-    () => void rereadChat(client, channel),
-    guildId
+    active && !channel.party ? channel.room : undefined,
+    joined,
+    membership
       ? (code) => {
-          if (lostGuildAccess(new ApiError({ status: 0, code }))) onGuildAccessLost?.(guildId);
+          if (lostChatAccess(new ApiError({ status: 0, code }))) onAccessLost?.(membership.id);
         }
       : undefined,
   );
@@ -36,4 +39,5 @@ export function useChatEvents(channel: Channel, onGuildAccessLost?: (id: string)
     );
     if (active && shown && document.visibilityState === 'visible') void rereadChat(client, channel);
   });
+  return joined;
 }

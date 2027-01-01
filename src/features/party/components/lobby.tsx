@@ -15,7 +15,8 @@ import { useBlockedRoom } from '../hooks/use-blocked-room';
 import { useCreateRoom } from '../hooks/use-create-room';
 import { useHoverPreview } from '../hooks/use-hover-preview';
 import { usePartyEntry } from '../hooks/use-party-entry';
-import { useParties } from '../queries';
+import { partyKeys, useParties } from '../queries';
+import { useReadSeconds } from '../read-limit';
 import type { BlockedRoom } from '../room';
 import { hasConditions, type LobbyFilters } from '../rules';
 import type { Jobs } from '../vacancy';
@@ -87,6 +88,10 @@ export function Lobby({
 
   const rooms = list.data;
   const previewId = desktop ? hover.id : openedId;
+  const readSeconds = useReadSeconds(
+    previewId && entry.account ? [...partyKeys.detail(previewId), entry.account] : undefined,
+  );
+  const previewSeconds = Math.max(entry.seconds, readSeconds);
   const previewed = rooms?.find(({ id }) => id === previewId);
   const gone = Boolean(previewId && rooms && !previewed);
   const failed = entry.failure;
@@ -325,8 +330,8 @@ export function Lobby({
             desktop={desktop}
             entered={desktop ? hover.entered : undefined}
             sending={entry.busyId === previewed.id}
-            seconds={entry.seconds}
-            disabled={!online || entry.active || entry.seconds > 0}
+            seconds={previewSeconds}
+            disabled={!online || entry.active || previewSeconds > 0}
             error={failed?.partyId === previewed.id ? failed.text : undefined}
             onEnter={() => {
               entry.enter(previewed.id);

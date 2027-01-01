@@ -914,6 +914,26 @@ describe('點選通知', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
+  it('從通知重開限流中的隊伍，沿用同房倒數並保留大廳的建隊操作', async () => {
+    const { read } = serveParty(raid);
+    read.mockImplementationOnce(() => limited());
+    serveNotifications(applied);
+    const { client, router } = await open();
+    await listed('未讀｜小莓果申請加入隊伍｜炎魔速刷，缺一主教｜20:48');
+    choose(/小莓果/);
+    await inPanel().findByText('操作太頻繁，請稍後再試');
+    await advance(5000);
+    choose(/小莓果/);
+    await inPanel().findByText('操作太頻繁，請稍後再試');
+    expect(read).toHaveBeenCalledOnce();
+    expect(client.getQueryData(['party', 'write-retry-at'])).toBeUndefined();
+    expect(router.state.location.pathname).toBe('/');
+    await advance(25000);
+    choose(/小莓果/);
+    await screen.findByRole('heading', { name: '隊伍詳情' });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it('密碼房先要求輸入密碼', async () => {
     serveParty(raid, { password: '1234' });
     serveNotifications(applied);

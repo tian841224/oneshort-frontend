@@ -2,7 +2,8 @@ import { type QueryClient, queryOptions, useQuery, useQueryClient } from '@tanst
 import { useCallback, useLayoutEffect } from 'react';
 import { ApiError, canRead, isSessionEventPending, restartQueries } from '../../shared/api';
 import { isRefreshPending } from '../../shared/realtime';
-import { getGuildMessages, getLobbyMessages, getPartyMessages, sendMessage } from './api';
+import { readPartyMessages } from '../party';
+import { getGuildMessages, getLobbyMessages, sendMessage } from './api';
 import { addMessage, type ChatMessage, type ChatRequest, type Draft, mergeHistory } from './rules';
 
 interface Membership {
@@ -84,7 +85,7 @@ export function useSendMessage(channel: Channel) {
     });
 }
 
-export function lostGuildAccess(error: unknown) {
+export function lostChatAccess(error: unknown) {
   return (
     error instanceof ApiError &&
     ([401, 403, 404].includes(error.status) ||
@@ -95,6 +96,7 @@ export function lostGuildAccess(error: unknown) {
         'GUILD_FORBIDDEN',
         'GUILD_NOT_FOUND',
         'GUILD_MEMBER_NOT_FOUND',
+        'PARTY_NOT_FOUND',
         'IDENTITY_ACCOUNT_BANNED',
       ].includes(error.code ?? ''))
   );
@@ -191,7 +193,10 @@ export function chatHistory(channel: Channel) {
       const latest = () => client.getQueryData<ChatHistory>(queryKey);
       const before = latest();
       if (guild) return refreshGuild(guild.id, signal, before, latest);
-      const history = await (party ? getPartyMessages(party.id, signal) : getLobbyMessages(signal));
+      const history = await (party
+        ? readPartyMessages(client, party, queryKey, signal)
+        : getLobbyMessages(signal));
+      signal.throwIfAborted();
       return { messages: mergeHistory(history, before?.messages, latest()?.messages) };
     },
   });
@@ -225,7 +230,8 @@ export function useChatHistory(channel: Channel) {
     },
   });
   const { room } = channel;
-  const owner = guild?.account;
+  const membership = guild ?? channel.party;
+  const owner = membership?.account;
   const joinedAt = guild?.joinedAt;
   useLayoutEffect(() => {
     if (!owner) return;
@@ -234,9 +240,9 @@ export function useChatHistory(channel: Channel) {
     };
   }, [client, owner, room, joinedAt]);
   useLayoutEffect(() => {
-    if (owner && !guild.confirmed)
+    if (owner && !membership.confirmed)
       void client.cancelQueries({ queryKey: chatKey(room, owner, joinedAt) });
-  }, [client, owner, room, joinedAt, guild?.confirmed]);
+  }, [client, owner, room, joinedAt, membership?.confirmed]);
   const { refetch } = page;
   const loadEarlier = useCallback(() => {
     void refetch();
@@ -268,7 +274,8 @@ export function updateChat(
 ) {
   const queryKey = messagingKeys.chat(channel);
   const query = client.getQueryCache().find<ChatHistory>({ queryKey, exact: true });
-  if (channel.guild && (!query || !channel.guild.confirmed || isSessionEventPending())) return;
+  const membership = channel.guild ?? channel.party;
+  if (membership && (!query || !membership.confirmed || isSessionEventPending())) return;
   function append(current: ChatHistory = { messages: [] }) {
     const updated = { ...current, messages: update(current.messages, message) };
     const { initial } = current;

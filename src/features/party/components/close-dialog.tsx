@@ -1,20 +1,26 @@
-import { ApiError, errorMessage } from '../../../shared/api';
+import { ApiError } from '../../../shared/api';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import { entryCopy } from '../copy';
+import type { Operation } from '../hooks/use-operation';
 import { editCopy, pageCopy as copy } from '../page-copy';
-import { type useCloseParty, usePartyLimits } from '../queries';
+import { CloseUnconfirmed } from '../page-queries';
+import { usePartyLimits } from '../queries';
+
+/** 這些結果都已經重讀過房間，視窗不必留著，改由房間頁說明。 */
+function settled(error: unknown) {
+  if (error instanceof CloseUnconfirmed) return copy.closeUnconfirmed;
+  return error instanceof ApiError &&
+    (error.code === 'PARTY_NOT_FOUND' || error.code === 'ACCESS_FORBIDDEN')
+    ? editCopy.stopped(false, false)
+    : undefined;
+}
 
 export function CloseDialog({
-  close: { error, isPending, mutate, reset },
-  onClosed,
-  onLost,
-  onCancel,
+  operation: { run, close, pending = false, text },
+  send,
 }: {
-  close: ReturnType<typeof useCloseParty>;
-  onClosed: () => void;
-  /** 房間還開著，但本人已經不是房主。 */
-  onLost: (reason: string) => void;
-  onCancel: () => void;
+  operation: Operation;
+  send: () => Promise<void>;
 }) {
   const { seconds } = usePartyLimits();
   return (
@@ -23,28 +29,12 @@ export function CloseDialog({
       submit={copy.close}
       sending={entryCopy.sending}
       destructive
-      error={error ? errorMessage(error) : undefined}
+      error={text}
       ready
-      pending={isPending}
+      pending={pending}
       seconds={seconds}
-      onSubmit={() => {
-        mutate(undefined, {
-          onSuccess: onClosed,
-          onError: (reason) => {
-            if (
-              !(reason instanceof ApiError) ||
-              (reason.code !== 'PARTY_NOT_FOUND' && reason.code !== 'ACCESS_FORBIDDEN')
-            )
-              return;
-            reset();
-            onLost(editCopy.stopped(false, false));
-          },
-        });
-      }}
-      onCancel={() => {
-        reset();
-        onCancel();
-      }}
+      onSubmit={() => void run({ send, settled, leaves: true })}
+      onCancel={close}
     >
       <p className="text-md leading-5.5 text-danger">{copy.closeQuestion}</p>
     </FormDialog>

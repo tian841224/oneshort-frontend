@@ -43,6 +43,8 @@ doc_type: module
 - 聊天查詢鍵以 `['messaging', 'chat', room]` 為起點，隊伍另加讀取的帳號，公會另加帳號和入會時間（`['messaging', 'chat', room, accountId, joinedAt]`）。這兩類聊天沒有畫面使用後立即丟棄（`gcTime: 0`）。私訊 `['messaging', 'direct', ...]`。
 - `notification-list/queries.ts` 定義清單 `['messaging', 'notifications', 'list', accountId]`，`notifications.ts` 定義未讀數 `['messaging', 'notifications', 'unread-count', accountId]`，寫入結束或收到事件時一起失效。兩者沒有畫面使用後立即丟棄（`gcTime: 0`）。清單被限流時另外記住這次的錯誤與時間（`['messaging', 'notification-list-limit', accountId]`），重新展開時繼續倒數，不提早重讀。不以延長 `gcTime` 保留清單：同一個查詢的 `gcTime` 只能延長，限流結束後也不會恢復，而且重新展開時會在確認帳號前就顯示。
 - 草稿、還沒有結果的訊息與捲動位置都是 `Conversation` 的元件狀態。切換聊天室，或 `AppShell` 切換頁面、預覽房間卡、手機切換分頁時都只隱藏，不卸載，因此都會保留。
+- 隊聊的歷史與訂閱使用[隊伍模組](party.md)的 `readPartyMessages` 與 `PartySubscription`，遭拒時由隊伍模組撤下對話並核對在隊資格，不在這裡判斷。公會聊天的歷史或訂閱遭拒時，由 `onGuildAccessLost` 通知公會模組。卸載時 `useChatHistory` 依帳號和房間清除聊天紀錄。發言遭拒則由 `useOutbox` 依頻道種類處理。
+- 隊聊和公會聊天在身分核對失敗時取消歷史讀取，暫停接收新訊息。隊聊依帳號和房間保留歷史讀取期限，清除訊息或重新訂閱不會重設倒數，期限屆滿後自動補讀一次。
 - 目前的聊天室與看過的最後一則是 `ChatPanel` 的元件狀態，只在這個分頁有效。隊伍與公會聊天在會籍有效期間持續掛載，因此同時負責跨頁訂閱。重新確認身分期間 `/me` 沒有資料，`-community.tsx` 沿用上一個帳號，`ChatPanel` 隱藏隊伍與公會聊天，也不讀取，確認換人或登出後才卸載。
 
 ## Invariants and gotchas

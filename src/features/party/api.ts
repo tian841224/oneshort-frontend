@@ -30,7 +30,7 @@ export async function getMyRooms(signal: AbortSignal) {
   return data.items;
 }
 
-export async function getParty(partyId: string, signal: AbortSignal) {
+async function getParty(partyId: string, signal: AbortSignal) {
   const { data } = await api.GET('/parties/{partyId}', { signal, params: { path: { partyId } } });
   if (!data) throw new Error('房間詳情缺少回應內容');
   // 隊長與管理者會收到密碼明文。畫面用不到，不讓它進查詢快取。
@@ -49,7 +49,7 @@ export async function createParty(body: Schemas['PartyCreatePartyRequest'], key:
   return data.id;
 }
 
-export async function closeParty(partyId: string, key: string) {
+async function closeParty(partyId: string, key: string) {
   await api.DELETE('/parties/{partyId}', { params: writeTo(partyId, key) });
 }
 
@@ -59,16 +59,12 @@ export async function closeParty(partyId: string, key: string) {
  */
 const withoutBody = { parseAs: 'stream' } as const;
 
-export async function updateParty(
-  partyId: string,
-  body: Schemas['PartyUpdatePartyRequest'],
-  key: string,
-) {
+async function updateParty(partyId: string, body: Schemas['PartyUpdatePartyRequest'], key: string) {
   await api.PATCH('/parties/{partyId}', { ...withoutBody, params: writeTo(partyId, key), body });
 }
 
 /** 一次儲存所有席位。名單在編輯期間變動過就整筆失敗。 */
-export async function replaceSlots(
+async function replaceSlots(
   partyId: string,
   body: Schemas['PartyReplacePartyRequest'],
   key: string,
@@ -76,7 +72,7 @@ export async function replaceSlots(
   await api.PUT('/parties/{partyId}', { ...withoutBody, params: writeTo(partyId, key), body });
 }
 
-export async function updateSlot(
+async function updateSlot(
   partyId: string,
   slotId: string,
   body: Schemas['PartySlotEditRequest'],
@@ -100,7 +96,7 @@ export async function getNotifications(signal: AbortSignal) {
 }
 
 /** 確認仍在隊伍中，因閒置而隱藏的房間會恢復公開。 */
-export async function confirmLiveness(partyId: string, key: string) {
+async function confirmLiveness(partyId: string, key: string) {
   await api.POST('/parties/{partyId}/liveness', { params: writeTo(partyId, key) });
 }
 
@@ -125,7 +121,7 @@ export async function getHistory(cursor: string | undefined, signal: AbortSignal
 }
 
 /** 管理者要審核的申請，先送出的在前。一次最多取一頁，處理後重讀會補上後面的。 */
-export async function getApplicationQueue(partyId: string, signal: AbortSignal) {
+async function getApplicationQueue(partyId: string, signal: AbortSignal) {
   const { data } = await api.GET('/parties/{partyId}/applications', {
     signal,
     params: { path: { partyId }, query: { limit: PAGE_SIZE } },
@@ -142,24 +138,20 @@ function writeToApplication(partyId: string, applicationId: string, key: string)
   return { path: { partyId, applicationId }, header: { 'Idempotency-Key': key } };
 }
 
-export async function visitParty(partyId: string, body: Schemas['PartyVisitRequest'], key: string) {
+async function visitParty(partyId: string, body: Schemas['PartyVisitRequest'], key: string) {
   await api.PUT('/parties/{partyId}/visitors/me', { params: writeTo(partyId, key), body });
 }
 
-export async function leaveVisit(partyId: string, key: string) {
+async function leaveVisit(partyId: string, key: string) {
   await api.DELETE('/parties/{partyId}/visitors/me', { params: writeTo(partyId, key) });
 }
 
-export async function joinParty(partyId: string, body: Schemas['PartyJoinRequest'], key: string) {
+async function joinParty(partyId: string, body: Schemas['PartyJoinRequest'], key: string) {
   await api.POST('/parties/{partyId}/members', { params: writeTo(partyId, key), body });
 }
 
 /** 送出成功不代表待審，已有角色在其他即時隊伍時會直接取消，要看回傳的狀態。 */
-export async function applyToParty(
-  partyId: string,
-  body: Schemas['PartyApplyRequest'],
-  key: string,
-) {
+async function applyToParty(partyId: string, body: Schemas['PartyApplyRequest'], key: string) {
   const { data } = await api.POST('/parties/{partyId}/applications', {
     params: writeTo(partyId, key),
     body,
@@ -169,7 +161,7 @@ export async function applyToParty(
 }
 
 /** 接受時申請人可能已加入其他即時隊伍，這時回傳 CANCELLED，沒有入隊。 */
-export async function reviewApplication(
+async function reviewApplication(
   partyId: string,
   applicationId: string,
   action: Schemas['PartyReviewAction'],
@@ -183,21 +175,21 @@ export async function reviewApplication(
   return data.status;
 }
 
-export async function withdrawApplication(partyId: string, applicationId: string, key: string) {
+async function withdrawApplication(partyId: string, applicationId: string, key: string) {
   await api.DELETE('/parties/{partyId}/applications/{applicationId}', {
     params: writeToApplication(partyId, applicationId, key),
   });
 }
 
 /** 踢出其他帳號的隊員。以成員而不是席位指定，不會誤踢之後才坐上同一席的人。 */
-export async function kickMember(partyId: string, memberId: string, key: string) {
+async function kickMember(partyId: string, memberId: string, key: string) {
   await api.DELETE('/parties/{partyId}/members/{memberId}', {
     params: { path: { partyId, memberId }, header: { 'Idempotency-Key': key } },
   });
 }
 
 /** 沒有指定角色時，本人在隊的所有角色都離隊，隊長除外。 */
-export async function leaveParty(partyId: string, characterId: string | undefined, key: string) {
+async function leaveParty(partyId: string, characterId: string | undefined, key: string) {
   await api.DELETE('/parties/{partyId}/members/me', {
     params: {
       ...writeTo(partyId, key),
@@ -205,6 +197,39 @@ export async function leaveParty(partyId: string, characterId: string | undefine
     },
   });
 }
+
+/** 本人這次入隊後的隊聊訊息，最近 24 小時、最多 100 則，由舊到新。沒有資格時回 404。 */
+async function getMessages(partyId: string, signal: AbortSignal) {
+  const { data } = await api.GET('/parties/{partyId}/messages', {
+    signal,
+    params: { path: { partyId } },
+  });
+  if (!data) throw new Error('隊伍聊天紀錄缺少回應內容');
+  return data.items;
+}
+
+/**
+ * 帶房間編號的 API，鍵為契約的 operationId，第一個參數是房間編號。
+ * 只由 room-calls.ts 送出，回覆才會一律判斷是否失去資格。
+ */
+export const roomApi = {
+  partyGetParty: getParty,
+  partyUpdateParty: updateParty,
+  partyReplaceParty: replaceSlots,
+  partyCloseParty: closeParty,
+  partyUpdateSlot: updateSlot,
+  partyListApplications: getApplicationQueue,
+  partyApply: applyToParty,
+  partyReviewApplication: reviewApplication,
+  partyCancelApplication: withdrawApplication,
+  partyJoinParty: joinParty,
+  partyLeaveParty: leaveParty,
+  partyKickMember: kickMember,
+  partyEnterQuickParty: visitParty,
+  partyLeaveVisit: leaveVisit,
+  partyConfirmLiveness: confirmLiveness,
+  messagingListPartyMessages: getMessages,
+};
 
 export async function quickJoin(filters: LobbyFilters, key: string) {
   const { data } = await api.POST('/parties/quick-join', {

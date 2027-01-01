@@ -6,8 +6,10 @@ import { formatPast } from '../../../shared/time/schedule';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { ResponsiveDialog } from '../../../shared/ui/dialog';
 import { roomCopy } from '../copy';
+import type { Operation } from '../hooks/use-operation';
 import { reviewCopy as copy, seatCopy } from '../page-copy';
-import { type useApplicationQueue, usePartyLimits, usePartyWrites } from '../queries';
+import type { useApplicationQueue } from '../page-queries';
+import { usePartyLimits, usePartyWrites } from '../queries';
 import type { Application, Party } from '../room';
 import { conditionText, type Jobs } from '../vacancy';
 import { CharacterInfo } from './character-options';
@@ -38,11 +40,19 @@ function Reload({ queue: { error, errorUpdatedAt, refetch } }: { queue: Queue })
  * 「待審申請」入口，沒有待審申請時不顯示。讀取失敗而沒有申請可以顯示時改為重新載入，
  * 包含先前讀到沒有人申請，避免房主以為之後也沒有人申請。
  */
-export function ReviewEntry({ queue, onOpen }: { queue: Queue; onOpen: () => void }) {
+export function ReviewEntry({
+  queue,
+  disabled,
+  onOpen,
+}: {
+  queue: Queue;
+  disabled: boolean;
+  onOpen: () => void;
+}) {
   const count = queue.data?.length ?? 0;
   if (!count) return queue.isError && <Reload queue={queue} />;
   return (
-    <button type="button" className={linkStyle} onClick={onOpen}>
+    <button type="button" className={linkStyle} disabled={disabled} onClick={onOpen}>
       {copy.entry(count)}
       <ChevronRight size={16} aria-hidden="true" />
     </button>
@@ -66,50 +76,55 @@ function reason(error: unknown, name: string) {
   }
 }
 
+interface Result {
+  character: Application['character'];
+  joined: boolean;
+}
+
+function outcome({ character: { id, name }, joined }: Result, slots: Party['slots']) {
+  if (!joined) return copy.elsewhere(name);
+  // 席位由後端安排，不一定是申請時選的那一席。
+  const seat = slots.find(({ member }) => member?.character?.id === id);
+  return copy.accepted(name, seat && seatCopy.order(seat.slot_order));
+}
+
 /** 逐筆審核申請。處理完留在視窗，說明結果後可以接著處理下一筆。 */
 export function ReviewDialog({
   party,
   account,
   jobs,
   queue,
-  onClose,
+  operation: { run, close, pending = false, text: failure },
 }: {
   party: Party;
   account: string;
   jobs: Jobs;
   queue: Queue;
-  onClose: () => void;
+  operation: Operation;
 }) {
   const { review } = usePartyWrites();
   const { seconds } = usePartyLimits();
   const online = useOnline();
   const applications = queue.data ?? [];
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string>();
-  const [result, setResult] = useState<{ character: Application['character']; joined: boolean }>();
+  const [result, setResult] = useState<Result>();
 
   async function submit({ id, character }: Application, action: 'accept' | 'reject') {
-    setPending(true);
-    setFailure(undefined);
     setResult(undefined);
-    try {
-      const status = await review({ partyId: party.id, account }, id, action);
-      if (action === 'accept') setResult({ character, joined: status === 'ACCEPTED' });
-    } catch (error) {
-      setFailure(reason(error, character.name));
-    }
-    setPending(false);
+    const { name } = character;
+    let accepted: Result | undefined;
+    const succeeded = await run({
+      send: async () => {
+        const status = await review({ partyId: party.id, account }, id, action);
+        if (action === 'accept') accepted = { character, joined: status === 'ACCEPTED' };
+      },
+      done: () => (accepted ? outcome(accepted, []) : copy.rejected(name)),
+      explain: (error) => reason(error, name),
+      stay: true,
+    });
+    if (succeeded) setResult(accepted);
   }
 
-  function outcome() {
-    if (!result) return undefined;
-    const { id, name } = result.character;
-    if (!result.joined) return copy.elsewhere(name);
-    // 席位由後端安排，不一定是申請時選的那一席。
-    const seat = party.slots.find(({ member }) => member?.character?.id === id);
-    return copy.accepted(name, seat && seatCopy.order(seat.slot_order));
-  }
-  const text = outcome();
+  const text = result && outcome(result, party.slots);
 
   // 按下的按鈕停用或隨著申請消失後，焦點留在視窗內。
   const content = useRef<HTMLDivElement>(null);
@@ -118,7 +133,7 @@ export function ReviewDialog({
   }, [pending, applications.length]);
 
   return (
-    <ResponsiveDialog open mode="compact" title={copy.title} busy={pending} onClose={onClose}>
+    <ResponsiveDialog open mode="compact" title={copy.title} busy={pending} onClose={close}>
       <div ref={content} tabIndex={-1} className="text-md leading-5.5 outline-none">
         <div role="status">
           {text && <p className="mb-3 text-danger">{text}</p>}

@@ -141,6 +141,7 @@ export const pageCopy = {
   leaveWhich: '要讓哪個角色離開隊伍？',
   close: '關閉房間',
   closeQuestion: '確定要關閉這間房嗎？關閉後無法重新開啟。',
+  closeUnconfirmed: '無法確認房間是否已關閉，請稍後再試。',
   hide: '隱藏房間',
   publish: '重新公開',
   ended: '隊伍已關閉',
@@ -211,6 +212,10 @@ export const editCopy = {
   /** 沒收到儲存結果時不知道有沒有送出，unsent 為 false。 */
   stopped: (closed: boolean, unsent: boolean) =>
     `${closed ? '房間已關閉' : '你已不是房主'}${unsent ? '，這次修改沒有送出' : ''}。`,
+  /** 視窗隨房間收起，還不知道重讀後是否仍能管理。 */
+  interrupted: (unsent: boolean) => `房間資格剛有變動${unsent ? '，這次修改沒有送出' : ''}。`,
+  slotGone: (order: number) => `第 ${String(order)} 席已被刪除，條件沒有儲存。`,
+  saved: '已儲存。',
 };
 
 /** 席位右側的操作與確認視窗。 */
@@ -219,6 +224,8 @@ export const memberCopy = {
   kickTitle: '踢出隊員',
   kickQuestion: (name: string) => `確定要將${name}踢出隊伍嗎？`,
   alreadyGone: (name: string) => `${name}已經不在隊伍中。`,
+  kicked: (name: string) => `已將${name}踢出隊伍。`,
+  withdrawn: '申請已取消。',
   withdraw: '取消申請',
   withdrawTitle: '取消加入申請',
   withdrawQuestion: '確定要收回這筆申請嗎？',
@@ -235,6 +242,7 @@ export const reviewCopy = {
   reject: '婉拒',
   /** 重讀後找不到席位時 seat 為 undefined。 */
   accepted: (name: string, seat: string | undefined) => `${name}已加入${seat ?? '隊伍'}。`,
+  rejected: (name: string) => `已婉拒${name}的申請。`,
   elsewhere: (name: string) => `${name}已加入其他即時隊伍，申請已取消。`,
   handled: (name: string) => `${name}的申請已取消或處理過。`,
   noSlot: (name: string) => `目前沒有適合${name}的空位。`,

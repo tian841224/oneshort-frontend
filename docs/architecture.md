@@ -67,7 +67,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
   - `member-required`：使用者觸發的寫入，或加上 `asUserAction` 的讀取回 403 `ACCESS_MEMBER_REQUIRED`。身分沒有改變，不讓 `/me` 失效，也不重建 WebSocket，只開啟快速登入說明需要會員身分。只有目前讀到的身分仍是會員時，才先重讀 `/me` 核對。
   - `identity` 查詢 `GET /me` 使用 `src/shared/api` 的 `withoutSessionEvents`，這次請求不再發出 session 事件。只有 401 `ACCESS_SESSION_REQUIRED` 轉成代表未登入的 `null`，其他 401 保留錯誤碼。
   - 接續操作或送出建角時，`identity` 會即時檢查查詢和 `isSessionEventPending()`（只計算 `changed` 與 `expired`）。事件還在合併、查詢重讀或因離線暫停時，先前的身分與期間抵達的舊回應都不能用來授權操作。讀取因人而異的資料時，先以 `sessionEventSettled()` 等通知送達再比對帳號，不當成讀取失敗。重新確認後仍以後端判斷為準。
-  - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）只在 `/me` 已成功確認身分時啟用。未登入的 `null` 和尚未取得或正在重新確認身分的 `undefined` 都不啟用。隊伍聊天在重新確認身分期間同樣不讀取，但保留訂閱並隱藏內容，仍是同一個帳號時才能恢復輸入中的文字。這時的訂閱由後端依連線的身分判斷。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。唯一例外是直接開啟密碼房的網址，會回到大廳並開啟登入對話框（[party-join](flows/party-join.md)）。
+  - 需要 session 的讀取（未讀數、我的申請、在隊跨頁訂閱等）只在 `/me` 已成功確認身分時啟用。未登入的 `null` 和尚未取得或正在重新確認身分的 `undefined` 都不啟用。隊伍聊天在身分未確認時保留對話狀態並隱藏內容，停止歷史讀取和隊聊訂閱。確認仍是同一個帳號且有在隊資格後，才重新訂閱並顯示對話。匿名使用者進入需要 session 的頁面時，頁面顯示「建立訪客或登入」的引導，不自動開對話框。唯一例外是直接開啟密碼房的網址，會回到大廳並開啟登入對話框（[party-join](flows/party-join.md)）。
   - `identity` 匯出的無畫面元件在 `src/routes/__root.tsx` 訂閱事件：`changed` 與 `expired` 都讓 `/me` 查詢失效；`expired` 與 `member-required` 開啟登入對話框。
   - `src/shared/realtime` 的 `useRealtimeConnection()` 掛在同一處，訂閱 `changed` 與 `expired` 重建 WebSocket。
 - 業務規則與功能流程寫在 `docs/flows/`；`docs/modules/` 只寫模組定位、契約範圍與技術限制。

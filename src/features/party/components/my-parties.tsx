@@ -1,17 +1,8 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Clock, Users } from 'lucide-react';
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useId, useRef } from 'react';
 import { errorMessage, isRetryable } from '../../../shared/api';
 import { commonCopy } from '../../../shared/i18n/common-copy';
-import { useRealtimeRoom } from '../../../shared/realtime';
 import { formatDayTitle, formatTime } from '../../../shared/time/schedule';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
@@ -19,14 +10,23 @@ import { FlashNotice } from '../../../shared/ui/flash-notice';
 import { Initial } from '../../../shared/ui/initial';
 import { RetryButton } from '../../../shared/ui/retry-button';
 import { useIsDesktop } from '../../../shared/ui/use-desktop';
-import { type OwnCharacter, useMe, useOwnCharacters, useRequestIdentity } from '../../identity';
+import {
+  confirmedMe,
+  type OwnCharacter,
+  useMe,
+  useOwnCharacters,
+  useRequestIdentity,
+} from '../../identity';
 import { roomCopy } from '../copy';
 import { memberCopy, myCopy as copy, pageCopy, participationCopy } from '../page-copy';
-import { useMyHistoryEvents, useMyPartyEvents } from '../events';
+import { PartySubscription } from '../events';
+import { useMyHistoryEvents, useMyPartyEvents } from '../page-events';
 import { useCreateRoom } from '../hooks/use-create-room';
 import { useCheckParty } from '../hooks/use-enter-party';
+import { useOperation } from '../hooks/use-operation';
 import { usePartyEntry } from '../hooks/use-party-entry';
-import { useMyApplications, useMyHistory, useMyRooms, useRefreshLists } from '../queries';
+import { useMyApplications, useMyHistory } from '../page-queries';
+import { useMyRooms, useRefreshLists } from '../queries';
 import { departure, type OwnApplication, type Participation, type Room } from '../room';
 import { CreateButton, CreateDialog } from './create-entry';
 import { MemberDialog } from './member-dialog';
@@ -64,7 +64,7 @@ export function MyParties({
 }) {
   const online = useOnline();
   const identity = useMe();
-  const { data: me } = identity;
+  const me = confirmedMe(identity);
   const account = me?.account.id;
   const requestIdentity = useRequestIdentity();
   const own = useOwnCharacters();
@@ -73,15 +73,24 @@ export function MyParties({
   const creation = useCreateRoom();
   const checkParty = useCheckParty({ allowClosed: true });
   const refreshLists = useRefreshLists();
-  const [withdrawing, setWithdrawing] = useState<OwnApplication & { account: string }>();
-  // 重新確認身分後，就算是同一個帳號也要重新操作。
-  if (withdrawing && withdrawing.account !== account) setWithdrawing(undefined);
+  const operation = useOperation<{ application: string }>(me === null ? null : account);
+  const { dialog } = operation;
+  // 撤權或換人後，視窗不保留舊申請的房名。
+  const withdrawing = account
+    ? applications.data?.find(({ id }) => id === dialog?.application)
+    : undefined;
+  if (dialog && !withdrawing) operation.close();
 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // 取消後那張卡片已經移除，重試後按鈕也已經移除，焦點移到標題，鍵盤操作才能從這個畫面繼續。
     if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
   }, [withdrawing, account, identity.isError]);
+
+  function clear() {
+    entry.clear();
+    operation.clear();
+  }
 
   /** 最近一次點選。又點選其他房間、開關視窗、切換分頁或離開後，先前確認的結果不再處理。 */
   const latest = useRef(0);
@@ -93,7 +102,7 @@ export function MyParties({
   );
   async function open(partyId: string) {
     const turn = ++latest.current;
-    entry.clear();
+    clear();
     if (!account) return;
     if (!online) {
       entry.report(partyId, commonCopy.offline);
@@ -136,7 +145,7 @@ export function MyParties({
             own={own}
             onWithdraw={(application) => {
               entry.clear();
-              setWithdrawing({ ...application, account: me.account.id });
+              operation.open({ application: application.id });
             }}
             {...shared}
           />
@@ -155,8 +164,8 @@ export function MyParties({
       <div className="sticky top-0 z-10 h-0">
         <FlashNotice
           className="inset-x-0 -top-1.5 mx-auto w-72.5 max-w-full text-md lg:-top-5"
-          text={entry.failure?.text}
-          onEnd={entry.clear}
+          text={entry.failure?.text ?? (account && !dialog ? operation.text : undefined)}
+          onEnd={clear}
         />
       </div>
       <div className="flex h-8.5 items-center justify-between gap-3">
@@ -173,7 +182,7 @@ export function MyParties({
             aria-current={item === view ? 'page' : undefined}
             className="group flex min-h-11 items-center text-sm font-bold lg:text-md lg:font-normal"
             onClick={() => {
-              entry.clear();
+              clear();
               onView(item);
             }}
           >
@@ -191,7 +200,7 @@ export function MyParties({
       </nav>
       {content()}
       <CreateDialog creation={creation} onCreated={onEnter} />
-      {withdrawing && (
+      {withdrawing && account && (
         <MemberDialog
           action={{
             kind: 'withdraw',
@@ -200,11 +209,8 @@ export function MyParties({
             applications: [withdrawing],
           }}
           partyId={withdrawing.party_id}
-          account={withdrawing.account}
-          onClose={(reason) => {
-            setWithdrawing(undefined);
-            if (reason) entry.report(withdrawing.party_id, reason);
-          }}
+          account={account}
+          operation={operation}
         />
       )}
     </div>
@@ -223,12 +229,9 @@ function MyPartyEvents({
   // 隱藏期間的變動只通知房內，因此要另外訂閱。
   return rooms
     ?.filter(({ status }) => status === 'HIDDEN')
-    .map(({ id }) => <RoomSubscription key={id} partyId={id} onJoined={reread} />);
-}
-
-function RoomSubscription({ partyId, onJoined }: { partyId: string; onJoined: () => void }) {
-  useRealtimeRoom('party:' + partyId, onJoined);
-  return null;
+    .map(({ id }) => (
+      <PartySubscription key={id} account={account} partyId={id} onJoined={reread} />
+    ));
 }
 
 /** 沒有清單可以顯示時的說明，附上接下來可以做的操作。 */
@@ -572,7 +575,7 @@ function History({ account, onOpen, ...props }: TabProps & { account: string }) 
       {list.isFetchingNextPage && (
         <p className="py-4 text-center text-md text-muted">{copy.loadingMore}</p>
       )}
-      {list.nextPageFailed && (
+      {list.data && list.nextPageFailed && (
         <Failed text={copy.moreFailed}>
           <RetryButton query={list} onRetry={list.fetchNextPage} />
         </Failed>

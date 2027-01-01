@@ -314,15 +314,37 @@ describe('我的隊伍', () => {
     await main().findByRole('heading', { name: '即時隊伍' });
   });
 
+  it('同房倒數不限制其他房間，也不把詳情的等待時間算進建隊', async () => {
+    serveMine({ rooms: [boss, training] });
+    const { read } = serveParty(party(1));
+    read.mockImplementation(() => limited());
+    serveParty(party(2));
+    const { client } = await openApp('/me/parties');
+    for (const attempt of [1, 2]) {
+      fireEvent.click(await main().findByRole('button', { name: /炎魔速刷/ }));
+      await main().findByText('操作太頻繁，請稍後再試');
+      expect(read).toHaveBeenCalledOnce();
+      expect(main().getByRole<HTMLButtonElement>('button', { name: '建立房間' }).disabled).toBe(
+        false,
+      );
+      expect(client.getQueryData(['party', 'write-retry-at'])).toBeUndefined();
+      if (attempt === 1) await advance(5000);
+    }
+    fireEvent.click(main().getByRole('button', { name: /菇菇練等/ }));
+    await screen.findByRole('heading', { name: '隊伍詳情' });
+    expect(button('進入房間').disabled).toBe(false);
+  });
+
   it('最近關閉的房間進入唯讀的房間頁，可以前往參與紀錄', async () => {
     serveMine({ rooms: [ended], history: [record(ended, '2026-12-28T09:20:00Z')] });
-    serveParty({
+    const { read } = serveParty({
       ...party(4, { title: ended.title, status: 'CLOSED', closed_at: '2026-12-28T12:00:00Z' }),
       viewer: { ...party(4).viewer, is_member: true },
     });
     const { router } = await openApp('/me/parties');
     fireEvent.click(await main().findByRole('button', { name: /鐘王雙場/ }));
     await screen.findByRole('heading', { name: '隊伍已關閉' });
+    expect(read).toHaveBeenCalledOnce();
     fireEvent.click(button('回到紀錄'));
     await main().findByRole('heading', { name: '今天' });
     expect(router.state.location.href).toBe('/me/parties?view=history');
@@ -376,7 +398,12 @@ describe('我的隊伍', () => {
   ] as const)('確認房間期間改為%s時，不再進入先前按的房間', async (_, change, name) => {
     serveMine({ applications: [first] });
     const gate = pendingResponse();
-    server.use(http.get(base + '/parties/' + first.party_id, () => gate.promise));
+    server.use(
+      http.get(base + '/parties/' + first.party_id, () => gate.promise),
+      http.get(base + '/catalog/raid-targets', () =>
+        HttpResponse.json({ items: raidTargets, next_cursor: null }),
+      ),
+    );
     const { router } = await openApp('/me/applications');
     fireEvent.click(await main().findByRole('button', { name: /^拉圖斯練手/ }));
     change();
@@ -450,6 +477,38 @@ describe('我的申請', () => {
     expect(router.state.location.pathname).toBe('/parties/' + first.party_id);
   });
 
+  it.each([
+    '取消申請視窗開啟期間被移出公會',
+    '單房撤銷後只移除這間房的取消確認',
+    '單房撤銷公開房的取消確認',
+  ])('%s，重讀失敗也不再顯示原房名', async (event) => {
+    const guild = '01a23ecd-4444-7000-8000-000000000001';
+    const item = application(
+      1,
+      room(5, '拉圖斯申請', event.includes('公開') ? {} : { scope: 'GUILD', guild_id: guild }),
+    );
+    const { readApplications, withdraw } = serveMine({ applications: [item, second] });
+    await openApp('/me/applications');
+    fireEvent.click(await main().findByRole('button', { name: /^取消申請拉圖斯申請/ }));
+    expect(dialog('取消加入申請').getByText(item.party.title)).toBeTruthy();
+    const before = readApplications.mock.calls.length;
+    readApplications.mockImplementation(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
+    act(() => {
+      FakeSocket.last.accept();
+      const room = event.startsWith('單房') ? 'party:' + item.party.id : 'guild:' + guild;
+      FakeSocket.last.emit('subscription.revoked', { room }, 'account:1');
+    });
+    await waitFor(() => {
+      expect(readApplications.mock.calls.length).toBeGreaterThan(before);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(screen.queryByText(item.party.title)).toBeNull();
+    expect(main().getByText(second.party.title)).toBeTruthy();
+    expect(withdraw).not.toHaveBeenCalled();
+  });
+
   it('按取消申請先確認，按返回時不送出', async () => {
     const { withdraw } = serveMine({ applications: [first] });
     const { router } = await openApp('/me/applications');
@@ -506,6 +565,36 @@ describe('我的申請', () => {
     expect(await main().findByText('目前沒有等待審核的申請。')).toBeTruthy();
     fireEvent.click(tab(/我的隊伍/));
     expect(await main().findByRole('button', { name: /拉圖斯練手/ })).toBeTruthy();
+  });
+
+  it('上一筆取消申請的房間重讀較晚完成，保留下一筆確認視窗', async () => {
+    const { withdraw } = serveMine({ applications: [first, second] });
+    const detail = base + '/parties/' + first.party_id;
+    server.use(http.get(detail, () => problem(404, 'PARTY_NOT_FOUND')));
+    const { client } = await openApp('/me/applications');
+    fireEvent.click(await main().findByRole('button', { name: /^拉圖斯練手/ }));
+    await main().findByText('這間房已關閉或不再公開。');
+    const gate = pendingResponse();
+    const reread = vi.fn(() => gate.promise);
+    server.use(http.get(detail, reread));
+    try {
+      fireEvent.click(main().getByRole('button', { name: /^取消申請拉圖斯練手/ }));
+      fireEvent.click(dialog('取消加入申請').getByRole('button', { name: '取消申請' }));
+      await waitFor(() => {
+        expect(reread).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      fireEvent.click(main().getByRole('button', { name: /^取消申請天空組隊/ }));
+      expect(dialog('取消加入申請').getByText(second.party.title)).toBeTruthy();
+    } finally {
+      gate.resolve(HttpResponse.json(party(5)));
+    }
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    await advance(100);
+    expect(dialog('取消加入申請').getByText(second.party.title)).toBeTruthy();
+    expect(withdraw).toHaveBeenCalledOnce();
   });
 
   it('連線失敗時留在視窗，重送沿用同一把冪等鍵', async () => {
@@ -606,6 +695,83 @@ describe('參與紀錄', () => {
     expect(await screen.findByRole('dialog', { name: '請輸入房間密碼' })).toBeTruthy();
   });
 
+  it('翻頁限流後公會撤權清除紀錄，只保留整份重讀及原期限', async () => {
+    const { readHistory, page } = serveMine();
+    readHistory.mockImplementation((cursor) =>
+      cursor ? limited() : page(history.slice(0, 1), 'next'),
+    );
+    const { client } = await openApp('/me/parties?view=history');
+    // 首份公會清單確認前送出的紀錄會重讀，等它完成再計算次數。
+    await waitFor(() => {
+      expect(client.getQueriesData({ queryKey: ['guild', 'mine'] })[0]?.[1]).toEqual([]);
+      expect(client.isFetching()).toBe(0);
+    });
+    await main().findByText('無法載入更多紀錄。');
+    const reads = readHistory.mock.calls.length;
+    act(() => {
+      FakeSocket.last.accept();
+      FakeSocket.last.emit('subscription.revoked', { room: 'guild:' + boss.id }, 'account:1');
+    });
+    await advance(2500);
+    expect(main().queryByText(boss.title)).toBeNull();
+    expect(main().queryByText('無法載入更多紀錄。')).toBeNull();
+    expect(main().getByRole<HTMLButtonElement>('button', { name: /2[78] 秒/ }).disabled).toBe(true);
+    expect(readHistory).toHaveBeenCalledTimes(reads);
+    await advance(30000);
+    await waitFor(() => {
+      expect(readHistory.mock.calls[reads]?.[0]).toBeNull();
+    });
+  });
+
+  it('首次公會清單已排除公會，較早送出的紀錄晚到時改為重讀', async () => {
+    const { readHistory, page } = serveMine({ rooms: [boss] });
+    const memberships = pendingResponse();
+    const old = pendingResponse();
+    const requested = vi.fn(() => memberships.promise);
+    readHistory
+      .mockImplementationOnce(() => old.promise)
+      .mockImplementation(() => page([record(boss, '2026-12-28T12:18:00Z')]));
+    server.use(http.get(base + '/me/guilds', () => requested()));
+    const { client } = await openApp('/me/parties?view=history');
+    await waitFor(() => {
+      expect(requested).toHaveBeenCalled();
+      expect(readHistory).toHaveBeenCalledOnce();
+    });
+    memberships.resolve(HttpResponse.json({ items: [], next_cursor: null }));
+    await waitFor(() => {
+      expect(client.isFetching({ queryKey: ['guild', 'mine'] })).toBe(0);
+    });
+    const team = room(7, '舊公會的紀錄', { scope: 'GUILD', guild_id: training.id });
+    const shown = vi.fn();
+    const view = new MutationObserver(() => {
+      if (screen.queryByText(team.title)) shown();
+    });
+    view.observe(document.body, { childList: true, subtree: true });
+    old.resolve(page([record(team, '2026-12-28T11:40:00Z')]));
+    expect(await main().findByText(boss.title)).toBeTruthy();
+    await advance(300);
+    view.disconnect();
+    expect(shown).not.toHaveBeenCalled();
+    expect(readHistory).toHaveBeenCalledTimes(2);
+    expect(requested).toHaveBeenCalledOnce();
+  });
+
+  it('首次公會清單排除公會前已顯示的紀錄，重讀受限時不繼續顯示', async () => {
+    const { readHistory, page } = serveMine({ rooms: [boss] });
+    const team = room(7, '舊公會的紀錄', { scope: 'GUILD', guild_id: training.id });
+    const memberships = pendingResponse();
+    readHistory
+      .mockImplementationOnce(() => page([record(team, '2026-12-28T11:40:00Z')]))
+      .mockImplementation(() => limited());
+    server.use(http.get(base + '/me/guilds', () => memberships.promise));
+    await openApp('/me/parties?view=history');
+    await main().findByText(team.title);
+    memberships.resolve(HttpResponse.json({ items: [], next_cursor: null }));
+    expect(await main().findByRole('button', { name: /秒/ })).toBeTruthy();
+    expect(main().queryByText(team.title)).toBeNull();
+    expect(readHistory).toHaveBeenCalledTimes(2);
+  });
+
   it('自動讀完後續各頁，下一頁失敗時保留已讀到的並可重試', async () => {
     const { readHistory, page } = serveMine();
     let broken = true;
@@ -687,6 +853,53 @@ describe('登入狀態與讀取失敗', () => {
     expect(tab(/我的申請/).textContent).toBe('我的申請');
   });
 
+  it.each(['/me/parties', '/me/applications', '/me/parties?view=history'])(
+    '背景核對身分失敗後不顯示上次的 %s，原帳號核對成功才能再看',
+    async (path) => {
+      serveMine({
+        rooms: [boss],
+        applications: [application(1, boss)],
+        history: [record(boss, '2026-12-28T12:18:00Z')],
+      });
+      const { client } = await openApp(path);
+      await main().findByText(boss.title);
+      const queryKey = ['identity', 'me'];
+      server.use(http.get(base + '/me', () => problem(400, 'REQUEST_VALIDATION_FAILED')));
+      await act(() => client.invalidateQueries({ queryKey }));
+      expect(client.getQueryData(queryKey)).toBeTruthy();
+      await waitFor(() => {
+        expect(main().queryByText(boss.title)).toBeNull();
+      });
+      serveMember();
+      await act(() => client.invalidateQueries({ queryKey }));
+      expect(await main().findByText(boss.title)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ['/me/parties', '無法取得隊伍。'],
+    ['/me/applications', '無法取得申請。'],
+    ['/me/parties?view=history', '無法取得紀錄。'],
+  ])('登出後同帳號重登，%s 重讀失敗也不顯示上次的公會房名', async (path, message) => {
+    const privateRoom = { ...boss, scope: 'GUILD' as const, guild_id: training.id };
+    const mine = serveMine({
+      rooms: [privateRoom],
+      applications: [application(1, privateRoom)],
+      history: [record(privateRoom, '2026-12-28T12:18:00Z')],
+    });
+    await openApp(path);
+    await main().findByText(boss.title);
+    server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
+    act(notifySessionChanged);
+    await main().findByText('登入或建立訪客後，就能看到你的隊伍。');
+    serveMember();
+    for (const read of [mine.readRooms, mine.readApplications, mine.readHistory])
+      read.mockImplementation(() => problem(503, 'SYSTEM_SHUTTING_DOWN'));
+    act(notifySessionChanged);
+    expect(await failure()).toBe(message);
+    expect(main().queryByText(boss.title)).toBeNull();
+  });
+
   it.each([
     ['/me/parties', '無法取得隊伍。', 'readRooms'],
     ['/me/applications', '無法取得申請。', 'readApplications'],
@@ -715,6 +928,25 @@ describe('登入狀態與讀取失敗', () => {
     fireEvent.click(main().getByRole('button', { name: '重試' }));
     expect(await main().findByText('炎魔速刷，缺一主教')).toBeTruthy();
     expect(main().queryByRole('alert')).toBeNull();
+  });
+
+  it('限流倒數中登出再以同帳號登入，仍須等原期限才能重讀', async () => {
+    const { readRooms } = serveMine({ rooms: [boss] });
+    readRooms.mockImplementationOnce(() => limited());
+    await openApp('/me/parties');
+    await main().findByRole('button', { name: /30 秒/ });
+    server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
+    act(notifySessionChanged);
+    await main().findByText('登入或建立訪客後，就能看到你的隊伍。');
+    await advance(2000);
+    serveMember();
+    act(notifySessionChanged);
+    const retry = await main().findByRole<HTMLButtonElement>('button', { name: /2\d 秒/ });
+    expect(retry.disabled).toBe(true);
+    expect(readRooms).toHaveBeenCalledOnce();
+    await advance(30000);
+    fireEvent.click(retry);
+    await main().findByText(boss.title);
   });
 
   it('被限流時倒數後才能重試', async () => {
@@ -759,6 +991,62 @@ describe('即時更新', () => {
     return { ...served, ...app };
   }
 
+  it.each(['隊伍', '隊聊先撤銷', '申請', '紀錄'])(
+    '公會撤權時清除%s中的房名，保留背景重讀的限流期限',
+    async (view) => {
+      const team = room(7, '本會的私人團', { scope: 'GUILD', guild_id: boss.id });
+      const rooms = view === '隊伍' || view === '隊聊先撤銷';
+      const path = rooms
+        ? '/me/parties'
+        : view === '申請'
+          ? '/me/applications'
+          : '/me/parties?view=history';
+      const { client, readRooms, readApplications, readHistory } = await openMine(path, {
+        rooms: [team, boss],
+        applications: [application(3, team), second],
+        history: [record(team, '2026-12-28T12:15:00Z')],
+      });
+      expect(await main().findByText(team.title)).toBeTruthy();
+      const read = rooms ? readRooms : view === '申請' ? readApplications : readHistory;
+      read.mockImplementation(() => {
+        if (view !== '紀錄') return limited();
+        const unavailable = problem(503, 'SYSTEM_SHUTTING_DOWN');
+        unavailable.headers.set('Retry-After', '30');
+        return unavailable;
+      });
+      await act(() => client.invalidateQueries({ queryKey: ['party', 'mine'] }));
+      expect(await main().findByRole('button', { name: /30 秒/ })).toBeTruthy();
+      read.mockClear();
+      if (view === '隊聊先撤銷')
+        emit('subscription.revoked', { room: `party:${team.id}:chat` }, 'account:1');
+      emit('subscription.revoked', { room: 'guild:' + boss.id }, 'account:1');
+      await advance(2500);
+      expect(main().queryByText(team.title)).toBeNull();
+      if (view !== '紀錄')
+        expect(main().getByText(rooms ? boss.title : second.party.title)).toBeTruthy();
+      expect(read).not.toHaveBeenCalled();
+      expect(main().getByRole<HTMLButtonElement>('button', { name: /2[78] 秒/ }).disabled).toBe(
+        true,
+      );
+    },
+  );
+
+  it('單房撤銷後參與紀錄重讀失敗，隱藏該房並保留其他紀錄', async () => {
+    const team = room(7, '原公會活動', { scope: 'GUILD', guild_id: boss.id });
+    const { readHistory } = await openMine('/me/parties?view=history', {
+      history: [record(team, '2026-12-28T12:15:00Z'), record(boss, '2026-12-28T10:15:00Z')],
+    });
+    expect(await main().findByText(team.title)).toBeTruthy();
+    readHistory.mockClear();
+    readHistory.mockImplementation(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
+    emit('subscription.revoked', { rooms: ['party:' + team.id] }, 'account:1');
+    await waitFor(() => {
+      expect(readHistory).toHaveBeenCalled();
+    });
+    expect(main().queryByText(team.title)).toBeNull();
+    expect(main().getByText(boss.title)).toBeTruthy();
+  });
+
   it('自己的房間有新版本時重讀，其他房間的變動不重讀', async () => {
     const { state, readRooms } = await openMine('/me/parties', { rooms: [boss] });
     expect(FakeSocket.last.partyRooms).toContain('parties:public');
@@ -770,6 +1058,28 @@ describe('即時更新', () => {
     state.rooms = [{ ...boss, title: '炎魔改約晚上', revision: 2 }];
     emit('parties.changed', { party_id: boss.id, revision: 2 }, 'parties:public');
     expect(await main().findByRole('button', { name: /炎魔改約晚上/ })).toBeTruthy();
+  });
+
+  it('隱藏房間訂閱被拒，重讀失敗也只撤下該房', async () => {
+    const hidden = { ...training, scope: 'GUILD' as const, guild_id: boss.id };
+    const { readRooms } = await openMine('/me/parties', { rooms: [hidden, boss] });
+    const subscription = FakeSocket.last.sent.find(
+      (frame) => frame.op === 'subscribe' && frame.room === 'party:' + hidden.id,
+    );
+    expect(subscription).toBeDefined();
+    readRooms.mockImplementation(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
+    act(() => {
+      FakeSocket.last.receive({
+        op: 'error',
+        ref: subscription?.ref,
+        code: 'ACCESS_FORBIDDEN',
+        message: '',
+      });
+    });
+    await waitFor(() => {
+      expect(main().queryByText(hidden.title)).toBeNull();
+    });
+    expect(main().getByText(boss.title)).toBeTruthy();
   });
 
   it('隱藏中的房間有新版本時，我的隊伍與參與紀錄都更新', async () => {

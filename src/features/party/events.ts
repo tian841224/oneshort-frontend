@@ -1,17 +1,71 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { createElement, useLayoutEffect, useReducer, useState } from 'react';
 import { restartQueries } from '../../shared/api';
 import {
+  isRevoked,
   refetchType,
   useRealtimeEvent,
+  useRealtimeReset,
   useRealtimeRoom,
   useThrottledReread,
 } from '../../shared/realtime';
-import { type PartyNotification, partyNotification } from './outcome';
-import { partyKeys } from './queries';
-import type { OwnApplication, Participation, Party } from './room';
+import {
+  clearPreviousAccount,
+  loseGuildRole,
+  loseRooms,
+  partyKeys,
+  regainGuildRole,
+  revokeGuildParties,
+  roomsOf,
+} from './access';
+import { partyNotification } from './outcome';
+import type { Party } from './room';
 
-const PUBLIC_ROOM = 'parties:public';
+export const PUBLIC_ROOM = 'parties:public';
+
+interface SubscriptionProps {
+  account: string | undefined;
+  partyId: string;
+  /** 訂閱這間房的隊聊，而不是房間的變動。 */
+  chat?: boolean;
+  onJoined: () => void;
+}
+
+function Subscription({ account, partyId, chat = false, onJoined }: SubscriptionProps) {
+  const client = useQueryClient();
+  const room = 'party:' + partyId + (chat ? ':chat' : '');
+  useRealtimeRoom(room, onJoined, (code) => {
+    if (
+      ![
+        'ACCESS_FORBIDDEN',
+        'ACCESS_MEMBER_REQUIRED',
+        'ACCESS_SESSION_REQUIRED',
+        'GUILD_FORBIDDEN',
+        'GUILD_NOT_FOUND',
+        'GUILD_MEMBER_NOT_FOUND',
+        'PARTY_NOT_FOUND',
+        'PARTY_PASSWORD_REQUIRED',
+        'IDENTITY_ACCOUNT_BANNED',
+      ].includes(code)
+    )
+      return;
+    if (account)
+      loseRooms(
+        client,
+        account,
+        chat ? 'chat' : 'subscription',
+        roomsOf((id) => id === partyId),
+      );
+  });
+  return null;
+}
+
+/** 有拒絕回呼的訂閱在重連時會先解除。只重建訂閱，保留正在瀏覽的內容及對話。 */
+export function PartySubscription(props: SubscriptionProps) {
+  const [connection, reset] = useReducer((n: number) => n + 1, 0);
+  useRealtimeReset(reset);
+  return createElement(Subscription, { ...props, key: connection });
+}
 
 /**
  * 房間有變動時呼叫。隱藏期間只有訂閱這間房才收得到，而且加入與離隊可能沒有 party.updated，
@@ -40,68 +94,88 @@ export function usePartyListEvents() {
   useRealtimeEvent('character.updated', schedule);
 }
 
-const applicationOutcomes = [
-  'party.application_accepted',
-  'party.application_rejected',
-  'party.application_auto_cancelled',
-];
-
 /**
- * 我的隊伍與我的申請的即時更新，回傳重讀在隊房間的函式。
- * 在隊的房間有變動時，由 useJoinedParties 重讀。
+ * 會籍及隊伍使用同一個撤銷範圍。幹部專屬訂閱被撤銷時仍可當一般會員。
+ * 後端對一次降職送出幹部房撤銷，以及公會與帳號各一則職務變動，demote 會收到多次。
  */
-export function useMyPartyEvents(applications: OwnApplication[] | undefined) {
-  const rereadRooms = useThrottledReread(partyKeys.myRooms());
-  const rereadApplications = useThrottledReread(partyKeys.myApplications());
-  useRealtimeRoom(PUBLIC_ROOM, () => {
-    rereadRooms();
-    rereadApplications();
+export function useGuildRevoked(
+  account: string | undefined,
+  revoke: (matches: (id: string) => boolean) => void,
+  demote: (guild: string) => void,
+) {
+  useRealtimeEvent('guild.member_role_changed', ({ data }) => {
+    if (data.account_id === account && data.role === 'MEMBER') demote(data.guild_id);
   });
-  // 本人是房主時，房間卡顯示本人的角色名稱。
-  useRealtimeEvent('character.updated', rereadRooms);
-  useRealtimeEvent('parties.changed', ({ data }) => {
+  useRealtimeEvent('guild.disbanded', ({ data }) => {
+    revoke((id) => id === data.guild_id);
+  });
+  useRealtimeEvent('guild.member_left', ({ data }) => {
+    if (data.account_id === account) revoke((id) => id === data.guild_id);
+  });
+  useRealtimeEvent('subscription.revoked', ({ data }) => {
+    const rooms = [data.room, ...(data.rooms ?? [])];
+    const prefixes = data.room_prefixes ?? [];
     if (
-      applications?.some(
-        ({ party }) => party.id === data.party_id && data.revision > party.revision,
-      )
+      prefixes.some((prefix) => 'guild:'.startsWith(prefix) || /^guild:[^:]+$/.test(prefix)) ||
+      rooms.some((room) => room && /^guild:[^:]+$/.test(room))
     )
-      rereadApplications();
+      revoke((id) => isRevoked(data, 'guild:' + id));
+    const named = [...rooms, ...prefixes].map((name) => name && /^guild:([^:]+):/.exec(name)?.[1]);
+    for (const id of new Set(named))
+      if (id && isRevoked(data, 'guild:' + id + ':officers') && !isRevoked(data, 'guild:' + id))
+        demote(id);
   });
-  useRealtimeEvent('notification.created', ({ data }) => {
-    const { type = '' } = partyNotification(data) ?? {};
-    if (applicationOutcomes.includes(type)) rereadApplications();
-  });
-  return rereadRooms;
 }
 
-/** 參與紀錄的即時更新。只有還在隊的房間會再改變。 */
-export function useMyHistoryEvents(history: Participation[] | undefined) {
-  const reread = useThrottledReread(partyKeys.myHistory());
-  useRealtimeRoom(PUBLIC_ROOM, reread);
-  useRoomChanged((data) => {
-    if (history?.some(({ party_id, status }) => party_id === data.party_id && status === 'JOINED'))
-      reread();
-  });
-  useRealtimeEvent('notification.created', ({ data }) => {
-    if (partyNotification(data)?.type === 'party.application_accepted') reread();
-  });
-  useRealtimeEvent('subscription.revoked', reread);
-}
-
-/** 收到新的閒置提醒時重讀提醒與那間房。 */
-export function useIdleEvents() {
+/** 閒置提醒常駐，房間頁與聊天尚未掛載時也要撤下失效的內容。 */
+export function useIdleEvents(current: string | null | undefined) {
   const client = useQueryClient();
+  // 重驗期間仍接收原帳號的撤權，避免確認同一人後恢復已失效的資料。
+  const [account, setAccount] = useState(current);
+  if (current !== undefined && current !== account) setAccount(current);
+  useLayoutEffect(() => {
+    if (account !== undefined) clearPreviousAccount(client, account);
+  }, [client, account]);
+  useGuildRevoked(
+    account ?? undefined,
+    (lost) => {
+      if (account) revokeGuildParties(client, account, lost);
+    },
+    (guild) => {
+      if (account) loseGuildRole(client, account, guild);
+    },
+  );
+  useRealtimeEvent('guild.member_role_changed', ({ data }) => {
+    if (account && data.account_id === account && data.role !== 'MEMBER')
+      regainGuildRole(client, account, data.guild_id);
+  });
+  useRealtimeReset(() => {
+    if (account) regainGuildRole(client, account);
+  });
+  useRealtimeEvent('subscription.revoked', ({ data }) => {
+    if (!account) return;
+    const names = [data.room, ...(data.rooms ?? []), ...(data.room_prefixes ?? [])];
+    const lost = (id: string) => isRevoked(data, 'party:' + id);
+    if (names.some((name) => name && ('party:'.startsWith(name) || /^party:[^:]+$/.test(name))))
+      loseRooms(client, account, 'subscription', roomsOf(lost));
+    loseRooms(
+      client,
+      account,
+      'chat',
+      roomsOf((id) => isRevoked(data, 'party:' + id + ':chat')),
+    );
+  });
   useRealtimeEvent('notification.created', ({ data }) => {
     const notification = partyNotification(data);
     if (notification?.type !== 'party.idle_warning') return;
     for (const queryKey of [partyKeys.idleWarnings(), partyKeys.detail(notification.party_id)])
-      void client.invalidateQueries({ queryKey, refetchType: refetchType() });
+      void restartQueries(client, { queryKey, refetchType: refetchType() });
   });
 }
 
 /** 房間有更新的版本時重讀詳情。事件由訂閱中的房間送來，onChanged 可以一併重讀其他內容。 */
 export function usePartyChanges(
-  { id, revision }: Pick<Party, 'id' | 'revision'>,
+  { id, revision }: { id: Party['id']; revision: Party['revision'] | undefined },
   onChanged?: () => void,
 ) {
   const client = useQueryClient();
@@ -113,60 +187,7 @@ export function usePartyChanges(
     });
   }
   useRoomChanged((data) => {
-    if (data.party_id === id && data.revision > revision) void reread();
+    if (revision !== undefined && data.party_id === id && data.revision > revision) void reread();
   });
   return reread;
-}
-
-/**
- * 房間頁的即時更新。房間本身的事件只有成員、管理者與看房者收得到，
- * 其他人靠公開房間的變動，審核結果則靠個人通知。onNotified 在收到這間房的個人通知時呼叫。
- */
-export function usePartyEvents(
-  party: Party,
-  onNotified: (notification: PartyNotification) => void,
-) {
-  const { id, viewer } = party;
-  const client = useQueryClient();
-  const [revoked, setRevoked] = useState(0);
-
-  const rereadQueue = useThrottledReread(partyKeys.queue(id));
-
-  const refresh = usePartyChanges(party, () => {
-    const queryKey = partyKeys.applications(id);
-    void restartQueries(client, { queryKey, refetchType: refetchType() });
-  });
-  useRealtimeRoom(PUBLIC_ROOM, () => void refresh());
-  // 申請的變動不影響房間內容，只重讀管理者的待審申請。申請人可以一直申請再取消，因此合併重讀，
-  // 避免用完管理者的讀取額度。
-  function queued({ data }: { data: { party_id: string } }) {
-    if (data.party_id === id) rereadQueue();
-  }
-  useRealtimeEvent('party.application_created', queued);
-  useRealtimeEvent('party.application_cancelled', queued);
-  useRealtimeEvent('notification.created', ({ data }) => {
-    const notification = partyNotification(data);
-    // 有人申請時，管理者已經收到房間的事件。
-    if (notification?.party_id !== id || notification.type === 'party.application_created') return;
-    onNotified(notification);
-    void refresh();
-  });
-  // 角色資料改變時，房間不會另外收到事件。
-  useRealtimeEvent('character.updated', ({ data }) => {
-    if (party.slots.some(({ member }) => member?.character?.id === data.character_id))
-      void refresh();
-  });
-  // 撤銷訂閱不一定代表失去資格，例如離隊後恢復看房。重讀後仍有資格就重新訂閱。
-  useRealtimeEvent('subscription.revoked', () => {
-    void refresh().then(() => {
-      setRevoked((count) => count + 1);
-    });
-  });
-
-  const role = viewer.is_member || viewer.is_manager ? 'member' : viewer.is_visitor && 'visitor';
-  return {
-    /** 可以訂閱時才有值。值改變時要重新訂閱。 */
-    subscription: role ? role + String(revoked) : undefined,
-    refresh,
-  };
 }

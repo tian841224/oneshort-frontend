@@ -8,9 +8,10 @@ import {
   useRequestIdentity,
 } from '../../identity';
 import { chatCopy as copy } from '../copy';
+import { PartySubscription } from '../../party';
 import { useChatEvents } from '../events';
 import { useOutbox } from '../hooks/use-outbox';
-import { type Channel, lostGuildAccess, useChatHistory } from '../queries';
+import { type Channel, lostChatAccess, useChatHistory } from '../queries';
 import { type ChatMessage, type Draft, editDraft, isBlank, returnDraft, tagSender } from '../rules';
 import { Composer } from './composer';
 import { MessageList } from './message-list';
@@ -35,16 +36,14 @@ export function Conversation({
   me: ReturnType<typeof useMe>['data'];
   own: OwnCharacter[] | undefined;
 }) {
-  useChatEvents(channel, onGuildAccessLost);
+  const joined = useChatEvents(channel, onGuildAccessLost);
   const { history, page, earlier } = useChatHistory(channel);
-  const denied =
-    channel.guild && (lostGuildAccess(history.error) || lostGuildAccess(page.error))
-      ? channel.guild.id
-      : undefined;
+  const denied = lostChatAccess(history.error) || lostChatAccess(page.error);
+  const deniedGuild = denied ? channel.guild?.id : undefined;
   const lost = useEffectEvent((id: string) => onGuildAccessLost?.(id));
   useLayoutEffect(() => {
-    if (denied) lost(denied);
-  }, [denied]);
+    if (deniedGuild) lost(deniedGuild);
+  }, [deniedGuild]);
   const requestIdentity = useRequestIdentity();
   const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Draft>({ text: '', tag: null });
@@ -91,9 +90,17 @@ export function Conversation({
     setError(undefined);
   }
 
-  if (denied) return null;
+  if (denied && (channel.guild ?? channel.party)) return null;
   return (
     <section hidden={hidden} className="flex min-h-0 flex-1 flex-col">
+      {channel.party?.confirmed && (
+        <PartySubscription
+          account={channel.party.account}
+          partyId={channel.party.id}
+          chat
+          onJoined={joined}
+        />
+      )}
       <h2 className="sr-only">{title}</h2>
       {history.isError && <ReadError query={history} onRetry={history.refetch} />}
       {history.isPending && outbox.pending.length === 0 ? (

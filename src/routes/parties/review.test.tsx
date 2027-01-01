@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { HttpResponse } from 'msw';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  base,
   limited,
   pendingResponse,
   problem,
@@ -10,6 +11,7 @@ import {
 } from '../../features/identity/fixtures';
 import { application, party, serveParty, slot, slotId } from '../../features/party/fixtures';
 import { advance, button, dialog, openApp } from '../../mocks/app';
+import { server } from '../../mocks/server';
 import {
   as,
   emit,
@@ -72,11 +74,165 @@ describe('審核申請', () => {
     });
   }
 
+  it.each(['本人降職', '幹部房撤權', '幹部房前綴撤權'])(
+    '首次讀取公會詳情期間收到%s，舊回覆不能恢復管理操作',
+    async (event) => {
+      const { state } = serveMember();
+      const guildId = '01a23ecd-4444-7000-8000-000000000001';
+      const options = { scope: 'GUILD' as const, guild_id: guildId, requires_approval: true };
+      const { read } = serveParty(as({}, options), { queue: [application(berry, 6)] });
+      const gate = pendingResponse();
+      read.mockImplementationOnce(() => gate.promise);
+      const { client } = await openApp(path);
+      try {
+        await waitFor(() => {
+          expect(read).toHaveBeenCalledOnce();
+        });
+        socket();
+        if (event === '本人降職')
+          emit(
+            'guild.member_role_changed',
+            {
+              guild_id: guildId,
+              account_id: state.me.account.id,
+              role: 'MEMBER',
+            },
+            'guild:' + guildId,
+          );
+        else {
+          const room = 'guild:' + guildId + ':officers';
+          emit(
+            'subscription.revoked',
+            event === '幹部房撤權' ? { room } : { room_prefixes: [room] },
+            'account:1',
+          );
+        }
+      } finally {
+        gate.resolve(HttpResponse.json(as({ is_manager: true }, options)));
+      }
+      await shown('隊伍詳情');
+      await waitFor(() => {
+        expect(client.isFetching()).toBe(0);
+      });
+      expect(read.mock.calls.length).toBeGreaterThan(1);
+      expect(screen.queryByRole('button', { name: /待審申請/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: '編輯房間' })).toBeNull();
+    },
+  );
+
+  it.each(['本人降職', '幹部房撤權', '幹部房前綴撤權'])(
+    '公會審核清單收到%s時立即撤下，重讀失敗不恢復管理操作',
+    async (event) => {
+      const { state } = serveMember();
+      const guildId = '01a23ecd-4444-7000-8000-000000000001';
+      const { read } = serveParty(
+        as(
+          { is_manager: true },
+          {
+            scope: 'GUILD',
+            guild_id: guildId,
+            requires_approval: true,
+          },
+        ),
+        { queue: [application(berry, 6), application(peach, 5)] },
+      );
+      const { client } = await openReview();
+      await review().findByText('小莓果');
+      socket();
+      await waitFor(() => {
+        expect(client.isFetching()).toBe(0);
+      });
+      const gate = pendingResponse();
+      const reload = vi.fn(() => gate.promise);
+      read.mockImplementation(reload);
+      try {
+        if (event === '本人降職')
+          emit(
+            'guild.member_role_changed',
+            {
+              guild_id: guildId,
+              account_id: state.me.account.id,
+              role: 'MEMBER',
+            },
+            'guild:' + guildId,
+          );
+        else {
+          const room = 'guild:' + guildId + ':officers';
+          emit(
+            'subscription.revoked',
+            event === '幹部房撤權' ? { room } : { room_prefixes: [room] },
+            'account:1',
+          );
+        }
+        await waitFor(() => {
+          expect(screen.queryByText('小莓果')).toBeNull();
+          expect(screen.queryByRole('button', { name: '待審申請 2' })).toBeNull();
+          expect(reload).toHaveBeenCalled();
+        });
+      } finally {
+        gate.resolve(problem(400, 'REQUEST_VALIDATION_FAILED'));
+      }
+      await waitFor(() => {
+        expect(client.isFetching()).toBe(0);
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByText('小莓果')).toBeNull();
+    },
+  );
+
   async function openReview() {
     const app = await openApp(path);
     fireEvent.click(await screen.findByRole('button', { name: '待審申請 2' }));
     return app;
   }
+
+  it.each([
+    ['公會待審清單先回覆拒絕', 403],
+    ['公會待審清單先回覆拒絕', 404],
+    ['公開房待審先遭拒', 403],
+    ['公開房待審先遭拒', 404],
+  ] as const)('%s %i 時，立即撤下申請人與管理入口，不等舊詳情回覆', async (scenario, status) => {
+    serveMember();
+    const options = {
+      ...(scenario.startsWith('公會') && {
+        scope: 'GUILD' as const,
+        guild_id: '01a23ecd-4444-7000-8000-000000000001',
+      }),
+      requires_approval: true,
+    };
+    const previous = as({ is_manager: true }, options);
+    const { list, read } = serveParty(previous, {
+      queue: [application(berry, 6), application(peach, 5)],
+    });
+    const { client } = await openReview();
+    await review().findByText('小莓果');
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    const old = pendingResponse();
+    const latest = pendingResponse();
+    read.mockImplementationOnce(() => old.promise).mockImplementation(() => latest.promise);
+    list.mockImplementation(() =>
+      problem(status, status === 403 ? 'ACCESS_FORBIDDEN' : 'PARTY_NOT_FOUND'),
+    );
+    try {
+      act(() => {
+        void client.invalidateQueries({ queryKey: ['party'] });
+      });
+      await waitFor(() => {
+        expect(screen.queryByText('小莓果')).toBeNull();
+        expect(screen.queryByRole('button', { name: '編輯房間' })).toBeNull();
+      });
+    } finally {
+      old.resolve(HttpResponse.json(previous));
+      latest.resolve(HttpResponse.json(as({}, options)));
+    }
+    await shown('隊伍詳情');
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(screen.queryByRole('button', { name: /待審申請/ })).toBeNull();
+  });
 
   it('沒有待審申請時不顯示入口，收到新申請或申請人取消時更新件數', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -260,6 +416,83 @@ describe('審核申請', () => {
     expect(again().disabled).toBe(false);
   });
 
+  it.each(['關閉房間', '踢出森野', '移除青嵐', '待審申請 1'])(
+    '管理資格重讀失效時收起%s並清除名單，不影響普通會員',
+    async (name) => {
+      const { state: identity } = serveMember();
+      const guest = slot(2, mine({ ...amane, id: 'mori', name: '森野' }));
+      const { state, close, kick, leave } = serveParty(
+        hosted([guest, slot(3, mine(aoi)), slot(4)]),
+        { queue: [application(berry, 4)] },
+      );
+      const { client } = await openApp(path);
+      const key = ['party', 'applications', id, 'queue', identity.me.account.id];
+      await screen.findByRole('button', { name: '待審申請 1' });
+      expect(client.getQueryData(key)).toHaveLength(1);
+      fireEvent.click(await screen.findByRole('button', { name }));
+      await screen.findByRole('dialog');
+      socket();
+      const previous = state.party;
+      state.party = as({ is_member: true }, { revision: 2 }, [slot(3, mine(aoi)), guest]);
+      emit('party.updated', { party_id: id, revision: 2 });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      expect(await screen.findByRole('button', { name: '離開隊伍' })).toBeTruthy();
+      expect(client.getQueryData(key)).toBeUndefined();
+      state.party = { ...previous, revision: 3 };
+      emit('party.updated', { party_id: id, revision: 3 });
+      await screen.findByRole('button', { name: '待審申請 1' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      for (const write of [close, kick, leave]) expect(write).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['429', '503', '網路中斷'])(
+    '公會房背景重讀遇到%s，仍保有已授權的房間與待審名單',
+    async (cause) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      serveMember();
+      const guild = {
+        id: '01a23ecd-4444-7000-8000-000000000001',
+        name: '晨曦',
+        my_role: 'LEADER',
+        joined_at: '2026-12-18T08:00:00Z',
+      };
+      server.use(
+        http.get(base + '/me/guilds', () =>
+          HttpResponse.json({ items: [guild], next_cursor: null }),
+        ),
+      );
+      const { read } = serveParty(
+        hosted([slot(5), slot(6)], { scope: 'GUILD', guild_id: guild.id }),
+        { queue: [application(berry, 6), application(peach, 5)] },
+      );
+      const { client } = await openReview();
+      await review().findByText('小莓果');
+      await waitFor(() => {
+        expect(client.isFetching()).toBe(0);
+      });
+      read.mockImplementation(() => {
+        if (cause === '網路中斷') return HttpResponse.error();
+        if (cause === '429') return limited();
+        const unavailable = problem(503, 'SYSTEM_SHUTTING_DOWN');
+        unavailable.headers.set('Retry-After', '30');
+        return unavailable;
+      });
+      act(() => {
+        void client.invalidateQueries({ queryKey: ['party', 'detail', id] });
+      });
+      await advance(8000);
+      expect(client.isFetching()).toBe(0);
+      expect(screen.getByText(/無法取得最新內容/)).toBeTruthy();
+      expect(review().getByText('小莓果')).toBeTruthy();
+      expect(review().getByRole<HTMLButtonElement>('button', { name: '接受小莓果' }).disabled).toBe(
+        false,
+      );
+    },
+  );
+
   it('失去管理資格時立即關閉視窗並移除入口，恢復後不自動開啟', async () => {
     const { state } = serveQueue();
     await openReview();
@@ -275,6 +508,43 @@ describe('審核申請', () => {
     emit('party.updated', { party_id: id, revision: 3 });
     expect(await screen.findByRole('button', { name: '待審申請 2' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('公會待審被拒但詳情仍允許管理，訂閱成功後等手動重讀', async () => {
+    serveMember();
+    const guild = {
+      scope: 'GUILD' as const,
+      guild_id: '01a23ecd-4444-7000-8000-000000000001',
+      requires_approval: true,
+    };
+    const { list, read } = serveParty(as({ is_manager: true }, guild), {
+      queue: [application(berry, 6)],
+    });
+    const denied = vi.fn(() => problem(403, 'ACCESS_FORBIDDEN'));
+    list.mockImplementation(denied);
+    const { client } = await openApp(path);
+    await screen.findByRole('button', { name: '重新載入待審申請' });
+    const connection = socket();
+    const before = read.mock.calls.length;
+    await waitFor(() => {
+      expect(connection.partyRooms).toContain('party:' + id);
+    });
+    const frame = connection.sent.find(
+      (item) => item.op === 'subscribe' && item.room === 'party:' + id,
+    );
+    act(() => {
+      connection.receive({ op: 'ack', ref: frame?.ref });
+    });
+    await waitFor(() => {
+      expect(read.mock.calls.length).toBeGreaterThan(before);
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(denied).toHaveBeenCalledOnce();
+    list.mockImplementation(() =>
+      HttpResponse.json({ items: [application(berry, 6)], next_cursor: null }),
+    );
+    fireEvent.click(button('重新載入待審申請'));
+    await screen.findByRole('button', { name: '待審申請 1' });
   });
 
   it('待審申請讀取失敗時可以重新載入', async () => {
@@ -760,6 +1030,21 @@ describe('處理結果的說明', () => {
     const revoke = () => {
       emit('subscription.revoked', { rooms: ['party:' + id] }, 'account:1');
     };
+
+    it('撤銷後重讀期間收到踢出通知，核對公開詳情後仍說明原因', async () => {
+      const { read } = await openMember();
+      const gate = pendingResponse();
+      read.mockImplementation(() => gate.promise);
+      revoke();
+      await waitFor(() => {
+        expect(screen.queryByText('（你的角色）')).toBeNull();
+      });
+      notify('party.member_kicked', { character_id: hoshino.id });
+      expect(screen.queryByText('（你的角色）')).toBeNull();
+      gate.resolve(HttpResponse.json(party(2)));
+      await shown('隊伍詳情');
+      expect(screen.getByRole('alert').textContent).toBe('星野凜已被踢出這支隊伍。');
+    });
 
     it.each([
       ['密碼房', 403, 'PARTY_PASSWORD_REQUIRED'],

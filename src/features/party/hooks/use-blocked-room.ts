@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
-import { useIdentitySettled, useMe } from '../../identity';
+import { confirmedMe, useIdentitySettled, useMe } from '../../identity';
 import { lobbyCopy as copy, outcomeCopy } from '../copy';
 import type { BlockedRoom } from '../room';
 import type { PartyEntry } from './use-party-entry';
@@ -33,7 +33,7 @@ export function useBlockedRoom(
 ) {
   const [room, setRoom] = useState(received);
   const [asking, setAsking] = useState<{ id: string; reason: 'locked' | 'expired' }>();
-  const { data: me } = useMe();
+  const me = confirmedMe(useMe());
   const settled = useIdentitySettled();
   const reason = room?.reason;
   const waiting = reason === 'locked' || reason === 'expired' ? reason : undefined;

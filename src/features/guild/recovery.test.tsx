@@ -4,7 +4,16 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, expect, it, vi } from 'vitest';
 import { server } from '../../mocks/server';
 import { IdentityProvider } from '../identity';
-import { base, guest, member, pendingResponse, problem, serveMember } from '../identity/fixtures';
+import {
+  base,
+  guest,
+  limited,
+  member,
+  pendingResponse,
+  problem,
+  serveMember,
+} from '../identity/fixtures';
+import { room as partyRoom } from '../party/fixtures';
 import { button, openApp } from '../../mocks/app';
 import { FakeSocket } from '../../mocks/fake-socket';
 import { input, reconnect, type } from '../../mocks/chat';
@@ -159,6 +168,396 @@ it.each(['入會', '婉拒', '第二頁婉拒'])(
 );
 
 const roster = path + '/members';
+
+it('公會清單受限且先確認非成員，尚未載入的在隊清單不能恢復舊隊聊', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  serveMember();
+  const team = partyRoom(3, '原公會隊聊', { scope: 'GUILD', guild_id: id });
+  const other = partyRoom(4, '另一公會隊聊', { scope: 'GUILD', guild_id: member.account.id });
+  const page = (items: unknown[]) => HttpResponse.json({ items, next_cursor: null });
+  const first = pendingResponse();
+  const detail = pendingResponse();
+  const mine = vi.fn<() => Response | Promise<Response>>(() => page([other]));
+  mine.mockImplementationOnce(() => first.promise);
+  server.use(
+    http.get(base + '/guilds', () => page([])),
+    http.get(base + '/me/guilds', () => limited()),
+    http.get(base + path, () => detail.promise),
+    http.get(base + '/parties', ({ request }) =>
+      new URL(request.url).searchParams.has('mine') ? mine() : undefined,
+    ),
+  );
+  const { client } = await openApp(path);
+  await waitFor(() => {
+    expect(mine).toHaveBeenCalledOnce();
+  });
+  detail.resolve(HttpResponse.json({ ...guild, my_role: null }));
+  await waitFor(() => {
+    expect(client.isFetching({ queryKey: ['guild', 'detail', id] })).toBe(0);
+  });
+  const chats = within(screen.getByRole('complementary', { name: '社群' }));
+  const seen = vi.fn();
+  const view = new MutationObserver(() => {
+    if (chats.queryByRole('button', { name: team.title })) seen();
+  });
+  view.observe(document.body, { childList: true, subtree: true });
+  first.resolve(page([team, other]));
+  await chats.findByRole('button', { name: other.title });
+  await waitFor(() => {
+    expect(client.isFetching()).toBe(0);
+  });
+  view.disconnect();
+  expect(seen).not.toHaveBeenCalled();
+  expect(chats.getByRole('button', { name: other.title })).toBeTruthy();
+  expect(mine).toHaveBeenCalledTimes(2);
+});
+
+it.each(['非成員', '公會不存在'])(
+  '未取得公會清單但詳情確認%s，仍只撤下該會隊聊',
+  async (result) => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    serveMember();
+    const team = partyRoom(3, '原公會隊聊', { scope: 'GUILD', guild_id: id });
+    const other = partyRoom(4, '另一公會隊聊', { scope: 'GUILD', guild_id: member.account.id });
+    const page = (items: unknown[]) => HttpResponse.json({ items, next_cursor: null });
+    const detail = vi.fn(() =>
+      result === '非成員'
+        ? HttpResponse.json({ ...guild, my_role: null })
+        : problem(404, 'GUILD_NOT_FOUND'),
+    );
+    let failed = false;
+    server.use(
+      http.get(base + '/guilds', () => page([])),
+      http.get(base + '/me/applications', () => page([])),
+      http.get(base + '/me/guilds', () => problem(400, 'GUILD_INVALID')),
+      http.get(base + path, () => detail()),
+      http.get(base + '/parties', () =>
+        failed ? problem(400, 'REQUEST_VALIDATION_FAILED') : page([team, other]),
+      ),
+    );
+    const { client, router } = await openApp('/me/parties');
+    const chats = within(screen.getByRole('complementary', { name: '社群' }));
+    await chats.findByRole('button', { name: team.title });
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    failed = true;
+    await act(() => router.navigate({ to: '/guilds/$guildId', params: { guildId: id } }));
+    await waitFor(() => {
+      expect(detail).toHaveBeenCalled();
+      expect(chats.queryByRole('button', { name: team.title })).toBeNull();
+      expect(chats.getByRole('button', { name: other.title })).toBeTruthy();
+    });
+  },
+);
+
+it.each([
+  ['舊清單', '公會不存在'],
+  ['舊清單', '非成員'],
+  ['新會籍', '公會不存在'],
+  ['新會籍', '非成員'],
+])('原本只有乙會，%s與甲會詳情「%s」交錯時，以較新的確認為準', async (list, status) => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  serveMember();
+  const fresh = list === '新會籍';
+  const first = { ...summary, my_role: 'MEMBER', joined_at: summary.created_at };
+  const second = { ...first, id: member.account.id, name: '乙會' };
+  const page = (items: unknown[]) => HttpResponse.json({ items, next_cursor: null });
+  const roster = pendingResponse();
+  const detail = pendingResponse();
+  const read = vi.fn<() => Response | Promise<Response>>(() => limited());
+  read.mockImplementationOnce(() => detail.promise);
+  const mine = vi.fn<() => Response | Promise<Response>>(() => page([second]));
+  server.use(
+    http.get(base + '/guilds', () => page([])),
+    http.get(base + '/me/guilds', () => mine()),
+    http.get(base + path, () => read()),
+    http.get(base + '/guilds/:id/messages', () => page([])),
+  );
+  const { client, router } = await openApp('/');
+  const chats = within(screen.getByRole('complementary', { name: '社群' }));
+  const shown = () => chats.queryByRole('button', { name: first.name });
+  await chats.findByRole('button', { name: second.name });
+  await waitFor(() => {
+    expect(client.isFetching({ queryKey: ['guild', 'mine'] })).toBe(0);
+  });
+  mine.mockClear();
+  mine
+    .mockImplementationOnce(() => roster.promise)
+    .mockImplementation(() => page(fresh ? [second, first] : [second]));
+  await act(() => router.navigate({ to: '/guilds/$guildId', params: { guildId: id } }));
+  await waitFor(() => {
+    expect(read).toHaveBeenCalled();
+  });
+  void client.invalidateQueries({ queryKey: ['guild', 'mine'] }, { cancelRefetch: false });
+  await waitFor(() => {
+    expect(mine).toHaveBeenCalledOnce();
+  });
+  const seen = vi.fn();
+  const view = new MutationObserver(() => {
+    if (shown()) seen();
+  });
+  const outcome = () =>
+    status === '非成員'
+      ? HttpResponse.json({ ...guild, my_role: null })
+      : problem(404, 'GUILD_NOT_FOUND');
+  if (fresh) {
+    roster.resolve(page([second, first]));
+    await waitFor(() => {
+      expect(shown()).toBeTruthy();
+    });
+    detail.resolve(outcome());
+  } else {
+    view.observe(document.body, { childList: true, subtree: true });
+    detail.resolve(outcome());
+    await waitFor(() => {
+      expect(client.isFetching({ queryKey: ['guild', 'detail', id] })).toBe(0);
+    });
+    roster.resolve(page([second, first]));
+  }
+  await waitFor(() => {
+    expect(client.isFetching()).toBe(0);
+  });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  view.disconnect();
+  expect(seen).not.toHaveBeenCalled();
+  expect(!!shown()).toBe(fresh);
+  expect(chats.getByRole('button', { name: second.name })).toBeTruthy();
+  expect(mine.mock.calls.length).toBeLessThanOrEqual(2);
+});
+
+it('首份公會清單讀取中先確認非成員，清單仍列出該會時重讀一次，不短暫開放聊天', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  serveMember();
+  const first = { ...summary, my_role: 'MEMBER', joined_at: summary.created_at };
+  const second = { ...first, id: member.account.id, name: '乙會' };
+  const page = (items: unknown[]) => HttpResponse.json({ items, next_cursor: null });
+  const roster = pendingResponse();
+  const mine = vi.fn<() => Response | Promise<Response>>(() => page([second]));
+  mine.mockImplementationOnce(() => roster.promise);
+  server.use(
+    http.get(base + '/guilds', () => page([])),
+    http.get(base + '/me/guilds', () => mine()),
+    http.get(base + path, () => problem(404, 'GUILD_NOT_FOUND')),
+    http.get(base + '/guilds/:id/messages', () => page([])),
+  );
+  const { client } = await openApp(path);
+  await waitFor(() => {
+    expect(mine).toHaveBeenCalledOnce();
+    expect(client.getQueryCache().findAll({ queryKey: ['guild', 'detail'] })).toHaveLength(1);
+    expect(client.isFetching({ queryKey: ['guild', 'detail', id] })).toBe(0);
+  });
+  const chats = within(screen.getByRole('complementary', { name: '社群' }));
+  const seen = vi.fn();
+  const view = new MutationObserver(() => {
+    if (chats.queryByRole('button', { name: first.name })) seen();
+  });
+  view.observe(document.body, { childList: true, subtree: true });
+  roster.resolve(page([first, second]));
+  await chats.findByRole('button', { name: second.name });
+  await waitFor(() => {
+    expect(client.isFetching()).toBe(0);
+  });
+  view.disconnect();
+  expect(seen).not.toHaveBeenCalled();
+  expect(mine).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['仍是成員', 'MEMBER'],
+  ['已非成員', null],
+])('成員名單的拒絕晚於清單重新確認時，以重讀的詳情為準（%s）', async (_, role) => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  serveMember();
+  const first = { ...summary, my_role: 'MEMBER', joined_at: summary.created_at };
+  const second = { ...first, id: member.account.id, name: '乙會' };
+  const page = (items: unknown[]) => HttpResponse.json({ items, next_cursor: null });
+  const denied = pendingResponse();
+  const detail = vi.fn(() => HttpResponse.json({ ...guild, my_role: 'MEMBER' as string | null }));
+  const members = vi.fn<() => Response | Promise<Response>>(() => page([]));
+  members.mockImplementationOnce(() => denied.promise);
+  server.use(
+    http.get(base + '/guilds', () => page([])),
+    http.get(base + '/me/guilds', () => page([first, second])),
+    http.get(base + path, () => detail()),
+    http.get(base + roster, () => members()),
+    http.get(base + '/guilds/:id/messages', () => page([])),
+  );
+  const { client } = await openApp(roster);
+  const chats = within(screen.getByRole('complementary', { name: '社群' }));
+  await chats.findByRole('button', { name: first.name });
+  await waitFor(() => {
+    expect(members).toHaveBeenCalledOnce();
+  });
+  await act(() => client.invalidateQueries({ queryKey: ['guild', 'mine'] }));
+  const reread = pendingResponse();
+  detail.mockClear();
+  server.use(
+    http.get(base + path, () => {
+      detail();
+      return reread.promise;
+    }),
+  );
+  denied.resolve(problem(403, 'GUILD_FORBIDDEN'));
+  await waitFor(() => {
+    expect(detail).toHaveBeenCalled();
+  });
+  expect(chats.getByRole('button', { name: first.name })).toBeTruthy();
+  if (!role) server.use(http.get(base + '/me/guilds', () => page([second])));
+  reread.resolve(HttpResponse.json({ ...guild, my_role: role }));
+  await waitFor(() => {
+    expect(client.isFetching()).toBe(0);
+    expect(!!chats.queryByRole('button', { name: first.name })).toBe(!!role);
+  });
+  expect(chats.getByRole('button', { name: second.name })).toBeTruthy();
+});
+
+it('首次成功的公會清單排除舊公會時，撤下該會隊聊並保留清單中的公會', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  serveMember();
+  const team = partyRoom(3, '舊會內部團', { scope: 'GUILD', guild_id: id });
+  const other = partyRoom(4, '仍有會籍的團', { scope: 'GUILD', guild_id: member.account.id });
+  const page = (items: unknown[]) => HttpResponse.json({ items, next_cursor: null });
+  let retry = false;
+  const mine = vi.fn(() =>
+    retry
+      ? page([
+          { ...summary, id: member.account.id, my_role: 'MEMBER', joined_at: summary.created_at },
+        ])
+      : problem(400, 'GUILD_INVALID'),
+  );
+  server.use(
+    http.get(base + '/me/applications', () => page([])),
+    http.get(base + '/me/guilds', () => mine()),
+    http.get(base + '/parties', () =>
+      retry ? problem(400, 'REQUEST_VALIDATION_FAILED') : page([team, other]),
+    ),
+  );
+  const { client } = await openApp('/me/parties');
+  const chats = within(screen.getByRole('complementary', { name: '社群' }));
+  await chats.findByRole('button', { name: team.title });
+  await waitFor(() => {
+    expect(mine).toHaveBeenCalled();
+    expect(client.isFetching()).toBe(0);
+  });
+  retry = true;
+  mine.mockClear();
+  await act(() => client.invalidateQueries({ queryKey: ['guild', 'mine'] }));
+  await waitFor(() => {
+    expect(mine).toHaveBeenCalled();
+    expect(chats.queryByRole('button', { name: team.title })).toBeNull();
+  });
+  expect(chats.getByRole('button', { name: other.title })).toBeTruthy();
+});
+
+it('幹部清單被拒先清除隊伍管理資料，保留會員的對話與其他公會', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  const { state } = serveMember();
+  const account = state.me.account.id;
+  const team = partyRoom(3, '本人管理的公會隊伍', { scope: 'GUILD', guild_id: id });
+  const other = partyRoom(4, '另一個公會', { scope: 'GUILD', guild_id: account });
+  const page = (items: unknown[]) => HttpResponse.json({ items, next_cursor: null });
+  const pending = pendingResponse();
+  const waiting = vi.fn(() => pending.promise);
+  let denied = false;
+  server.use(
+    http.get(base + '/me/guilds', () =>
+      page([{ ...summary, my_role: 'LEADER', joined_at: summary.created_at }]),
+    ),
+    http.get(base + path, () =>
+      denied ? problem(400, 'GUILD_INVALID') : HttpResponse.json(guild),
+    ),
+    http.get(base + roster, () => page([])),
+    http.get(base + path + '/join-requests', () => waiting()),
+    http.get(base + '/parties', () => page([team, other])),
+  );
+  const { client } = await openApp(roster);
+  await waitFor(() => {
+    expect(waiting).toHaveBeenCalled();
+  });
+  const detail = (room: string) => ['party', 'detail', room, account];
+  const queue = (room: string) => ['party', 'applications', room, 'queue', account];
+  for (const item of [team, other]) {
+    client.setQueryData(detail(item.id), { ...item, viewer: { is_manager: true } });
+    client.setQueryData(queue(item.id), ['申請人']);
+  }
+  denied = true;
+  pending.resolve(problem(403, 'GUILD_FORBIDDEN'));
+  await waitFor(() => {
+    expect(client.getQueryData(queue(team.id))).toBeUndefined();
+  });
+  expect(client.getQueryData(detail(team.id))).toBeUndefined();
+  expect(client.getQueryData(queue(other.id))).toEqual(['申請人']);
+  expect(client.getQueryData(['party', 'mine', 'rooms', account])).toEqual([team, other]);
+});
+
+it.each(['離開公會', '解散公會', '重讀已加入清單', '公會聊天被拒'])(
+  '%s確認會籍失效，即使沒有推播且隊伍重讀失敗也立即移除本會隊聊',
+  async (action) => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    serveMember();
+    const team = partyRoom(3, '晨曦內部團', { scope: 'GUILD', guild_id: id });
+    const other = partyRoom(4, '別會龍王團', { scope: 'GUILD', guild_id: member.account.id });
+    const page = (items: unknown[]) => HttpResponse.json({ items, next_cursor: null });
+    const membership = { ...summary, my_role: 'LEADER', joined_at: summary.created_at };
+    const otherMembership = { ...membership, id: member.account.id, name: '另一公會' };
+    const history = pendingResponse();
+    const readChat = vi.fn(() => history.promise);
+    let joined = true;
+    const leave = () => {
+      joined = false;
+      return new HttpResponse(null, { status: 204 });
+    };
+    server.use(
+      http.get(base + '/guilds', () => page([])),
+      http.get(base + '/me/guilds', () =>
+        page(joined ? [membership, otherMembership] : [otherMembership]),
+      ),
+      http.get(base + path, () =>
+        HttpResponse.json({ ...guild, my_role: joined ? 'LEADER' : null }),
+      ),
+      http.get(base + roster, () => page([])),
+      http.get(base + path + '/join-requests', () => page([])),
+      http.get(base + path + '/messages', () =>
+        action === '公會聊天被拒' ? readChat() : page([]),
+      ),
+      http.get(base + '/parties', () =>
+        joined ? page([team, other]) : problem(400, 'REQUEST_VALIDATION_FAILED'),
+      ),
+      http.delete(base + roster + '/me', leave),
+      http.delete(base + path, leave),
+    );
+    const { client } = await openApp(action === '離開公會' ? roster : path);
+    const chats = within(screen.getByRole('complementary', { name: '社群' }));
+    await chats.findByRole('button', { name: team.title });
+    if (action === '公會聊天被拒') {
+      act(() => {
+        FakeSocket.last.accept();
+      });
+      fireEvent.click(await chats.findByRole('button', { name: guild.name }));
+      await waitFor(() => {
+        expect(readChat).toHaveBeenCalled();
+      });
+      joined = false;
+      history.resolve(problem(404, 'GUILD_NOT_FOUND'));
+    } else if (action === '重讀已加入清單') {
+      await chats.findByRole('button', { name: guild.name });
+      joined = false;
+      await act(() => client.invalidateQueries({ queryKey: ['guild', 'mine'] }));
+    } else {
+      if (action === '解散公會')
+        fireEvent.click(await screen.findByRole('link', { name: '公會設定' }));
+      await click(action);
+      await click(action === '離開公會' ? '確認離開' : action);
+    }
+    await waitFor(() => {
+      expect(joined).toBe(false);
+      expect(client.isFetching()).toBe(0);
+      expect(chats.queryByRole('button', { name: team.title })).toBeNull();
+      expect(chats.getByRole('button', { name: other.title })).toBeTruthy();
+    });
+  },
+);
 
 async function startLeave(
   role: 'LEADER' | 'MEMBER',

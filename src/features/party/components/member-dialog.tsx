@@ -3,6 +3,7 @@ import { ApiError, errorMessage } from '../../../shared/api';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import type { OwnCharacter } from '../../identity';
 import { entryCopy } from '../copy';
+import type { Operation } from '../hooks/use-operation';
 import { memberCopy as copy, pageCopy, seatCopy } from '../page-copy';
 import { usePartyLimits, usePartyWrites } from '../queries';
 import type { OwnApplication } from '../room';
@@ -10,11 +11,8 @@ import { CharacterInfo, CharacterOptions, type Choice } from './character-option
 
 /** 對席位上的角色要做的操作。seat 是席位的順序。 */
 export type MemberAction =
-  /**
-   * 不知道是哪些角色在隊時 characters 為空，讓所有角色一起離隊。
-   * 讀不到角色清單時 complete 為 false，可能還有其他角色在隊。
-   */
-  | { kind: 'leave'; characters: OwnCharacter[]; complete: boolean }
+  /** 不知道是哪些角色在隊時 characters 為空，讓所有角色一起離隊。 */
+  | { kind: 'leave'; characters: OwnCharacter[] }
   /** characters 是申請的角色中已知的部分。不在房間頁操作時沒有 seat，改以 room 說明是哪一間房。 */
   | {
       kind: 'withdraw';
@@ -82,29 +80,39 @@ function settled(action: MemberAction, error: unknown) {
   }
 }
 
+/** 視窗隨房間收起後才成功時的說明。本人的角色離隊後看到的就是結果，不另外說明。 */
+function done(action: MemberAction) {
+  switch (action.kind) {
+    case 'leave':
+    case 'remove':
+      return undefined;
+    case 'withdraw':
+      return copy.withdrawn;
+    case 'kick':
+      return copy.kicked(action.character.name);
+  }
+}
+
 /** 離隊、取消申請、移除分身與踢出隊員前的確認。 */
 export function MemberDialog({
   action,
   partyId,
   account,
+  operation: { run, close, pending = false, text: failure },
   onLeaving,
-  onClose,
 }: {
   action: MemberAction;
   partyId: string;
   account: string;
+  operation: Operation;
   /** 本人離隊，送出前呼叫。 */
   onLeaving?: () => void;
-  /** reason 是不必再送出的原因，成功或取消時沒有。 */
-  onClose: (reason?: string) => void;
 }) {
   const write = usePartyWrites();
   const { title, submit, cancel, characters, question, which } = describe(action);
   const [first, second] = characters;
   const room = action.kind === 'withdraw' ? action.room : undefined;
   const [chosen, choose] = useState(first?.id);
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string>();
   const { seconds } = usePartyLimits();
 
   function send() {
@@ -112,7 +120,7 @@ export function MemberDialog({
     switch (action.kind) {
       case 'leave':
         onLeaving?.();
-        return write.leave(target, chosen, !chosen || (action.complete && !second));
+        return write.leave(target, chosen);
       case 'withdraw': {
         const { applications } = action;
         const { id } =
@@ -120,27 +128,19 @@ export function MemberDialog({
         return write.withdraw(target, id);
       }
       case 'remove':
-        return write.leave(target, action.character.id, false);
+        return write.leave(target, action.character.id);
       case 'kick':
         return write.kick(target, action.memberId);
     }
   }
 
-  async function confirm() {
-    setPending(true);
-    setFailure(undefined);
-    try {
-      await send();
-      onClose();
-    } catch (error) {
-      const reason = settled(action, error);
-      if (reason) {
-        onClose(reason);
-        return;
-      }
-      setFailure(errorMessage(error));
-      setPending(false);
-    }
+  function confirm() {
+    const text = done(action);
+    void run({
+      send,
+      settled: (error) => settled(action, error),
+      ...(text && { done: () => text }),
+    });
   }
 
   return (
@@ -154,10 +154,8 @@ export function MemberDialog({
       ready
       pending={pending}
       seconds={seconds}
-      onSubmit={() => void confirm()}
-      onCancel={() => {
-        onClose();
-      }}
+      onSubmit={confirm}
+      onCancel={close}
     >
       {second && which ? (
         <CharacterOptions

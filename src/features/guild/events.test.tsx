@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, expect, it, vi } from 'vitest';
 import { server } from '../../mocks/server';
 import { base, guest, member, pendingResponse, problem } from '../identity/fixtures';
+import { room as partyRoom } from '../party/fixtures';
 import { FakeSocket } from '../../mocks/fake-socket';
 import { advance, button, openApp } from '../../mocks/app';
 import { notifySessionChanged } from '../../shared/api';
@@ -836,6 +837,165 @@ it('會長收到審核房間的撤銷後即收起待審資料，確認降職後�
   });
   await screen.findByRole('heading', { name: '公會成員' });
   expect(screen.queryByRole('button', { name: '接受' })).toBeNull();
+});
+
+it('公會詳情先得知降職時收起本人管理的房間一次，之後的通知與清單不再收起，復職後再降職仍收起', async () => {
+  const { client, socket, update } = await view({ ...first, my_role: 'OFFICER' });
+  await waitFor(() => {
+    expect(client.isFetching()).toBe(0);
+  });
+  const managed = partyRoom(3, '會內炎魔房', { scope: 'GUILD', guild_id: id });
+  const key = ['party', 'detail', managed.id, member.account.id];
+  const manage = () => {
+    client.setQueryData(key, { ...managed, viewer: { is_manager: true } });
+  };
+  const shown = () => client.getQueryData(key) !== undefined;
+  /** 只重讀公會詳情，會籍清單還沒反映新的職務。 */
+  const change = async (role: 'OFFICER' | 'MEMBER') => {
+    update({ my_role: role });
+    await act(() => client.invalidateQueries({ queryKey: ['guild', 'detail', id] }));
+  };
+  manage();
+  await change('MEMBER');
+  expect(shown()).toBe(false);
+
+  manage();
+  const account = 'account:' + member.account.id;
+  const data = { guild_id: id, account_id: member.account.id, role: 'MEMBER' };
+  act(() => {
+    socket.emit('subscription.revoked', { room: officerRoom }, account);
+    socket.emit('guild.member_role_changed', data, room);
+    socket.emit('guild.member_role_changed', data, account);
+  });
+  await act(() => client.invalidateQueries({ queryKey: ['guild', 'mine'] }));
+  await waitFor(() => {
+    expect(client.isFetching()).toBe(0);
+  });
+  expect(shown()).toBe(true);
+
+  await change('OFFICER');
+  expect(shown()).toBe(true);
+  await change('MEMBER');
+  expect(shown()).toBe(false);
+});
+
+it.each([
+  [401, 'ACCESS_SESSION_REQUIRED'],
+  [403, 'ACCESS_MEMBER_REQUIRED'],
+  [403, 'IDENTITY_ACCOUNT_BANNED'],
+] as const)(
+  '幹部專屬讀取收到 %i %s 時先收起本人管理的房間，確認仍是幹部後再降職仍會收起',
+  async (status, code) => {
+    const { client, socket, update } = await view({ ...first, my_role: 'OFFICER' });
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    const managed = partyRoom(3, '會內炎魔房', { scope: 'GUILD', guild_id: id });
+    const key = ['party', 'detail', managed.id, member.account.id];
+    const manage = () => {
+      client.setQueryData(key, { ...managed, viewer: { is_manager: true } });
+    };
+    manage();
+    const requests = vi.fn(() => problem(status, code));
+    server.use(
+      http.get(base + homePath + '/members', () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+      http.get(base + homePath + '/join-requests', requests, { once: true }),
+      http.get(base + homePath + '/join-requests', () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    );
+    fireEvent.click(await screen.findByRole('link', { name: '公會成員' }));
+    await waitFor(() => {
+      expect(requests).toHaveBeenCalledOnce();
+      expect(client.getQueryData(key)).toBeUndefined();
+    });
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(client.getQueryData(['guild', 'detail', id, member.account.id])).toMatchObject({
+      my_role: 'OFFICER',
+    });
+
+    // 需要會員身分時帳號沒有改變，沿用原連線。其他兩種會重讀身分並重建連線。
+    const current = FakeSocket.last;
+    expect(current === socket).toBe(code === 'ACCESS_MEMBER_REQUIRED');
+    if (current !== socket)
+      act(() => {
+        current.accept();
+      });
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    manage();
+    update({ my_role: 'MEMBER' });
+    act(() => {
+      current.emit(
+        'guild.member_role_changed',
+        { guild_id: id, account_id: member.account.id, role: 'MEMBER' },
+        room,
+      );
+    });
+    await waitFor(() => {
+      expect(client.getQueryData(key)).toBeUndefined();
+    });
+  },
+);
+
+it('清單先得知降職，降職前送出的公會詳情晚到時不當成復職，之後的通知不再收起房間', async () => {
+  const update = serve({ ...first, my_role: 'OFFICER' });
+  const { router, client } = await openApp('/guilds');
+  const socket = FakeSocket.last;
+  act(() => {
+    socket.accept();
+  });
+  const mine = ['guild', 'mine', member.account.id];
+  await waitFor(() => {
+    expect(client.getQueryData(mine)).toMatchObject([{ my_role: 'OFFICER' }]);
+    expect(client.isFetching()).toBe(0);
+  });
+  const old = pendingResponse();
+  const detail = vi.fn(() => old.promise);
+  server.use(http.get(base + homePath, detail, { once: true }));
+  act(() => {
+    router.history.push(homePath);
+  });
+  await waitFor(() => {
+    expect(detail).toHaveBeenCalledOnce();
+  });
+
+  const managed = partyRoom(3, '會內炎魔房', { scope: 'GUILD', guild_id: id });
+  const key = ['party', 'detail', managed.id, member.account.id];
+  const manage = () => {
+    client.setQueryData(key, { ...managed, viewer: { is_manager: true } });
+  };
+  manage();
+  update({ my_role: 'MEMBER' });
+  await act(() => client.invalidateQueries({ queryKey: ['guild', 'mine'] }));
+  await waitFor(() => {
+    expect(client.getQueryData(key)).toBeUndefined();
+  });
+
+  manage();
+  old.resolve(HttpResponse.json({ ...first, my_role: 'OFFICER' }));
+  await waitFor(() => {
+    expect(client.getQueryData(['guild', 'detail', id, member.account.id])).toMatchObject({
+      my_role: 'MEMBER',
+    });
+    expect(client.isFetching()).toBe(0);
+  });
+  const account = 'account:' + member.account.id;
+  const data = { guild_id: id, account_id: member.account.id, role: 'MEMBER' };
+  act(() => {
+    socket.emit('subscription.revoked', { room: officerRoom }, account);
+    socket.emit('guild.member_role_changed', data, room);
+    socket.emit('guild.member_role_changed', data, account);
+  });
+  await waitFor(() => {
+    expect(client.isFetching()).toBe(0);
+  });
+  expect(client.getQueryData(key)).toBeDefined();
 });
 
 it('非成員在本人房間收到審核通過時重讀職務，失去會籍後回公開首頁', async () => {

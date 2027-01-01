@@ -365,6 +365,8 @@ describe('進入房間', () => {
     });
     expect(waiting.disabled).toBe(true);
     expect(visit).not.toHaveBeenCalled();
+    expect(button('建立房間').disabled).toBe(false);
+    expect(button('快速加入').disabled).toBe(false);
     await advance(30_000);
     enter();
     await arrived(router);
@@ -1078,6 +1080,24 @@ describe('沒有目前角色的密碼房', () => {
 });
 
 describe('從預覽加入', () => {
+  it('預覽背景身分重驗失敗時收起本人可加入的席位，保留公開條件與進房入口', async () => {
+    serveMember();
+    serveRoom({}, [vacancy(5, [232], 140)]);
+    const { client } = await openPreview();
+    const queryKey = ['identity', 'me'];
+    await preview().findByRole('button', { name: /第 5 席/ });
+    server.use(http.get(base + '/me', () => problem(400, 'REQUEST_VALIDATION_FAILED')));
+    await act(() => client.invalidateQueries({ queryKey }));
+    await waitFor(() => {
+      expect(preview().getByText(/主教 Lv\.140/)).toBeTruthy();
+      expect(preview().queryByRole('button', { name: /第 5 席/ })).toBeNull();
+      expect(preview().getByRole('button', { name: '進入房間' })).toBeTruthy();
+    });
+    serveMember();
+    await act(() => client.invalidateQueries({ queryKey }));
+    expect(await preview().findByRole('button', { name: /第 5 席/ })).toBeTruthy();
+  });
+
   it('列出每個空位的條件，只有角色符合時才顯示加入按鈕', async () => {
     serveMember();
     serveRoom({}, [vacancy(4), vacancy(5, [232], 140), vacancy(6, [312], 130)]);

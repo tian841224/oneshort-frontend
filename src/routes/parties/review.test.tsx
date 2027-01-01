@@ -663,6 +663,87 @@ describe('房主移出成員', () => {
     expect(screen.queryByRole('button', { name: '離開隊伍' })).toBeNull();
   });
 
+  it('確認移除分身前詳情失去管理資格，恢復後仍須重選', async () => {
+    serveMember();
+    const { leave, state } = serveParty(hosted([slot(3, mine(aoi))]));
+    const { client } = await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: '移除青嵐' }));
+    await screen.findByRole('dialog', { name: '移除分身' });
+    const before = state.party;
+    state.party = { ...before, revision: 2, viewer: { ...before.viewer, is_manager: false } };
+    await act(() => client.invalidateQueries({ queryKey: ['party', 'detail', id] }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    state.party = { ...before, revision: 3 };
+    await act(() => client.invalidateQueries({ queryKey: ['party', 'detail', id] }));
+    await screen.findByRole('button', { name: '移除青嵐' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('移除分身等待身分核對時降職，恢復隊長資格也不補送', async () => {
+    const { state } = serveMember();
+    const guild = '01a23ecd-4444-7000-8000-000000000001';
+    const { leave } = serveParty({
+      ...hosted([slot(3, mine(aoi))]),
+      scope: 'GUILD',
+      guild_id: guild,
+    });
+    const { client } = await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: '移除青嵐' }));
+    socket();
+    const gate = pendingResponse();
+    const check = vi.fn(async () => (await gate.promise).clone());
+    server.use(http.get(base + '/me', check));
+    const checking = client.refetchQueries({ queryKey: ['identity', 'me'] });
+    await waitFor(() => {
+      expect(check).toHaveBeenCalled();
+    });
+    fireEvent.click(dialog('移除分身').getByRole('button', { name: '移除' }));
+    await waitFor(() => {
+      expect(client.isMutating()).toBeGreaterThan(0);
+    });
+    emit(
+      'guild.member_role_changed',
+      { guild_id: guild, account_id: state.me.account.id, role: 'MEMBER' },
+      'guild:' + guild,
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    gate.resolve(HttpResponse.json(state.me));
+    await checking;
+    await waitFor(() => {
+      expect(client.isMutating()).toBe(0);
+    });
+    expect(leave).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: '移除青嵐' })).toBeTruthy();
+  });
+
+  it('移除分身送出後撤權，恢復畫面仍說明後端拒絕', async () => {
+    serveMember();
+    const { leave, read, state } = serveParty(hosted([slot(3, mine(aoi))]));
+    const gate = pendingResponse();
+    leave.mockImplementationOnce(() => gate.promise);
+    await openApp(path);
+    fireEvent.click(await screen.findByRole('button', { name: '移除青嵐' }));
+    socket();
+    fireEvent.click(dialog('移除分身').getByRole('button', { name: '移除' }));
+    await waitFor(() => {
+      expect(leave).toHaveBeenCalledOnce();
+    });
+    const detail = pendingResponse();
+    read.mockImplementationOnce(() => detail.promise);
+    emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    detail.resolve(HttpResponse.json(state.party));
+    await screen.findByRole('button', { name: '移除青嵐' });
+    gate.resolve(problem(500, 'SYSTEM_INTERNAL_ERROR'));
+    await screen.findByText('伺服器發生錯誤，請稍後再試');
+    expect(leave.mock.calls).toEqual([['character_id=' + aoi.id, expect.stringMatching(KEY)]]);
+  });
+
   it('分身刪除後仍在隊，房主可以移除，不當成其他人', async () => {
     serveMember({ items: [hoshino, deleted(aoi)] });
     const { leave } = serveParty(hosted([slot(3, mine(deleted(aoi))), slot(4, mine(amane))]), {

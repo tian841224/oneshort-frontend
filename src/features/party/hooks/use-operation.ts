@@ -81,7 +81,6 @@ export function useOperation<Dialog>(
       dialog,
       unsettled,
       pending: true,
-      leaving: leaves ? 'sending' : undefined,
     }));
     try {
       const result = await send(resending);
@@ -110,6 +109,10 @@ export function useOperation<Dialog>(
   return {
     ...state,
     run,
+    /** 核對帳號期間仍要接收房間更新，真正送出後才交由操作結果決定去向。 */
+    onLeaving: () => {
+      update((current) => ({ ...current, leaving: 'sending' }));
+    },
     /** 等待結果時不開啟其他視窗。 */
     open: (dialog: Dialog) => {
       update((current) => (current.pending ? current : { dialog }));

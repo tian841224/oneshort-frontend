@@ -1,6 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { LayoutGrid } from 'lucide-react';
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ApiError, errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
 import { commonCopy } from '../../../shared/i18n/common-copy';
 import { formatSchedule } from '../../../shared/time/schedule';
@@ -14,7 +21,7 @@ import {
   useOwnCharacters,
   useReadMeState,
 } from '../../identity';
-import { canManageParty, partyKeys } from '../access';
+import { canLeaveVisit, canManageParty, partyKeys } from '../access';
 import { entryCopy, lobbyCopy, roomCopy } from '../copy';
 import { PartySubscription } from '../events';
 import { closeReasonCopy, editCopy, explain, pageCopy as copy, statusCopy } from '../page-copy';
@@ -98,6 +105,9 @@ export function RoomPage({
   const me = confirmedMe(identity);
   const account = me?.account.id;
   const readMe = useReadMeState();
+  // 身分暫時無法確認時 Room 會卸載，結果未知的離頁操作仍需以原鍵重試。
+  const { exit } = usePartyWrites();
+  const close = useCloseParty();
   const operation = useOperation<Dialog>(
     me === null ? null : account,
     () => client.getQueryData([...partyKeys.detail(partyId), account]) !== undefined,
@@ -199,6 +209,8 @@ export function RoomPage({
         <Room
           key={me?.account.id}
           party={party.data}
+          exit={exit}
+          close={close}
           operation={operation}
           Editor={Editor}
           onEditor={setEditor}
@@ -312,6 +324,8 @@ function PartyEvents({
 
 function Room({
   party,
+  exit,
+  close,
   operation,
   Editor,
   onEditor,
@@ -323,6 +337,8 @@ function Room({
   children,
 }: {
   party: Party;
+  exit: ReturnType<typeof usePartyWrites>['exit'];
+  close: ReturnType<typeof useCloseParty>;
   operation: ReturnType<typeof useOperation<Dialog>>;
   /** 編輯視窗，第一次開啟時才下載。 */
   Editor: typeof RoomEditor | undefined;
@@ -341,8 +357,7 @@ function Room({
   const own = useOwnCharacters();
   const known = useKnowsOwnCharacters();
   const { data: jobs } = useJobClasses();
-  const { update, updateSlot, exit } = usePartyWrites();
-  const close = useCloseParty();
+  const { update, updateSlot } = usePartyWrites();
   const { dialog, run } = operation;
   // 入隊後其他角色仍可申請，這時 has_pending_application 固定為 false。
   const applied = viewer.has_pending_application || (viewer.is_member && party.requires_approval);
@@ -389,7 +404,18 @@ function Room({
   const managing = canManageParty(party);
   const reviewable = managing && party.requires_approval;
   const queue = useApplicationQueue(party.id, reviewable ? me?.account.id : undefined);
-  const canExit = inside && !viewer.is_member && visitable;
+  const canExit = canLeaveVisit(party);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function leavingTarget(account: string) {
+    return { partyId: party.id, account, live: () => mounted.current, onSend: operation.onLeaving };
+  }
 
   // 換頁或按下的按鈕消失後，焦點移到標題，鍵盤與螢幕閱讀器才知道目前的畫面。
   const heading = useRef<HTMLHeadingElement>(null);
@@ -454,7 +480,7 @@ function Room({
             }
             if (!me) return;
             start();
-            const target = { partyId: party.id, account: me.account.id };
+            const target = leavingTarget(me.account.id);
             void run({ send: () => exit(target), leaves: true });
           }}
         >
@@ -639,7 +665,7 @@ function Room({
           Editor={Editor}
           jobs={jobs}
           queue={queue}
-          onClosing={() => close({ partyId: party.id, account: me.account.id })}
+          onClosing={() => close(leavingTarget(me.account.id))}
           onLeaving={onLeaving}
         />
       )}

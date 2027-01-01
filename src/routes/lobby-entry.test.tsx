@@ -1147,6 +1147,49 @@ describe('從預覽加入', () => {
     expect(join).not.toHaveBeenCalled();
   });
 
+  it.each(['單一分身', '多個分身'])('預覽的首次詳情已關房，%s皆不選角或入席', async (mode) => {
+    serveMember({ items: mode === '單一分身' ? [hoshino, aoi] : [hoshino, aoi, amane] });
+    const own = { ...hoshino, player_code: null };
+    serveRoom({ leader: own }, [vacancy(6)]);
+    const original = party(2, { status: 'CLOSED' }, [
+      slot(1, { member: seated(own, { role: 'LEADER' }) }),
+      slot(6),
+    ]);
+    const { editSlot, join, apply } = serveParty({
+      ...original,
+      viewer: { ...original.viewer, is_member: true, is_manager: true },
+    });
+    await openPreview();
+    fireEvent.click(await preview().findByRole('button', { name: '加入隊伍，第 6 席' }));
+    await preview().findByText('這間房已關閉。');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(editSlot).not.toHaveBeenCalled();
+    expect(join).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('預覽替分身選角時重讀已關閉，不保留舊選角視窗', async () => {
+    serveMember({ items: [hoshino, aoi, amane] });
+    const own = { ...hoshino, player_code: null };
+    serveRoom({ leader: own }, [vacancy(6)]);
+    const original = party(2, {}, [slot(1, { member: seated(own, { role: 'LEADER' }) }), slot(6)]);
+    const { state, editSlot, join, apply } = serveParty({
+      ...original,
+      viewer: { ...original.viewer, is_member: true, is_manager: true },
+    });
+    const { client } = await openPreview();
+    fireEvent.click(await preview().findByRole('button', { name: '加入隊伍，第 6 席' }));
+    await screen.findByRole('dialog', { name: '選擇角色' });
+    state.party = { ...state.party, status: 'CLOSED' };
+    await act(() =>
+      client.refetchQueries({ queryKey: ['party', 'detail', original.id], type: 'all' }),
+    );
+    expect(screen.queryByRole('dialog', { name: '選擇角色' })).toBeNull();
+    expect(editSlot).not.toHaveBeenCalled();
+    expect(join).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+  });
+
   it('自己的審核房以其他角色直接加入，不用申請也不受條件限制', async () => {
     serveMember();
     const own = { ...hoshino, player_code: null };
@@ -1365,6 +1408,144 @@ describe('快速加入', () => {
     return post;
   }
 
+  it.each(['離頁', '其他房間撤銷'])(
+    '快速加入等待核對時%s，依原操作是否還有效才送出',
+    async (event) => {
+      serveRoom();
+      const post = serveQuick();
+      post.mockImplementation(() => problem(409, 'PARTY_NO_COMPATIBLE_SLOT'));
+      const { router, client } = await openApp('/');
+      const join = await screen.findByRole('button', { name: '快速加入' });
+      act(() => {
+        FakeSocket.last.accept();
+      });
+      const gate = pendingResponse();
+      const check = vi.fn(async () => (await gate.promise).clone());
+      server.use(http.get(base + '/me', check));
+      fireEvent.click(join);
+      await waitFor(() => {
+        expect(check).toHaveBeenCalled();
+      });
+      expect(post).not.toHaveBeenCalled();
+      if (event === '離頁') {
+        serveParty(party(2));
+        await act(() =>
+          router.navigate({ to: '/parties/$partyId', params: { partyId: party(2).id } }),
+        );
+      } else
+        act(() => {
+          FakeSocket.last.emit(
+            'subscription.revoked',
+            { room: 'party:' + party(2).id },
+            'account:1',
+          );
+        });
+      gate.resolve(HttpResponse.json(guest));
+      await waitFor(() => {
+        expect(client.isMutating()).toBe(0);
+      });
+      expect(post).toHaveBeenCalledTimes(event === '離頁' ? 0 : 1);
+    },
+  );
+
+  it('快速加入斷線後再核對失敗，恢復同帳號仍保留原鍵', async () => {
+    serveRoom();
+    const post = serveQuick();
+    post.mockImplementation(() => HttpResponse.error());
+    const { client } = await openApp('/');
+    fireEvent.click(await screen.findByRole('button', { name: '快速加入' }));
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledOnce();
+      expect(client.isMutating()).toBe(0);
+    });
+    const check = vi
+      .fn<() => Response>(() => HttpResponse.json(guest))
+      .mockImplementationOnce(() => HttpResponse.error());
+    server.use(http.get(base + '/me', () => check()));
+    fireEvent.click(button('快速加入'));
+    await waitFor(() => {
+      expect(check).toHaveBeenCalled();
+      expect(client.isMutating()).toBe(0);
+    });
+    expect(post).toHaveBeenCalledOnce();
+    await act(() => client.refetchQueries({ queryKey: ['identity', 'me'] }));
+    fireEvent.click(await screen.findByRole('button', { name: '快速加入' }));
+    await waitFor(() => {
+      expect(post).toHaveBeenCalledTimes(2);
+    });
+    expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+  });
+
+  it('快速加入等待跨分頁鎖時，原帳號與角色已升級為會員也不沿用訪客操作', async () => {
+    serveRoom();
+    const post = serveQuick();
+    const { client } = await openApp('/');
+    const join = await screen.findByRole('button', { name: '快速加入' });
+    const upgraded = { ...guest, account: { ...guest.account, kind: 'MEMBER' } };
+    server.use(
+      http.get(base + '/me/characters', () => HttpResponse.json({ items: [], next_cursor: null })),
+    );
+    server.use(http.get(base + '/me', () => HttpResponse.json(upgraded)));
+    const request = navigator.locks.request.bind(navigator.locks);
+    const lock = vi
+      .spyOn(navigator.locks, 'request')
+      .mockImplementationOnce((name, options, run) => {
+        void client.invalidateQueries({ queryKey: ['identity', 'me'] });
+        return request(name, options, run);
+      });
+    fireEvent.click(join);
+    await waitFor(() => {
+      expect(lock).toHaveBeenCalledTimes(2);
+      expect(client.isMutating()).toBe(0);
+    });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('快速加入碰到其他分頁持鎖時不排隊，也不送出', async () => {
+    serveRoom();
+    const post = serveQuick();
+    await openApp('/');
+    const join = await screen.findByRole('button', { name: '快速加入' });
+    vi.spyOn(navigator.locks, 'request').mockImplementationOnce((_name, _options, run) =>
+      Promise.resolve(run(null)),
+    );
+    fireEvent.click(join);
+    await screen.findByText('其他分頁正在處理操作，請稍後再試。');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it.each(['換人', '換角', '角色消失', '核對失敗', '登出'])(
+    '快速加入送出前才發現%s，不代替目前身分入隊',
+    async (change) => {
+      serveRoom();
+      const post = serveQuick();
+      const { router, client } = await openApp('/');
+      const join = await screen.findByRole('button', { name: '快速加入' });
+      const check = vi.fn(() => {
+        if (change === '核對失敗') return HttpResponse.error();
+        if (change === '登出') return problem(401, 'ACCESS_SESSION_REQUIRED');
+        return HttpResponse.json(
+          change === '換人'
+            ? otherAccount
+            : change === '換角'
+              ? otherCharacter
+              : { ...guest, character: null },
+        );
+      });
+      server.use(http.get(base + '/me', () => check()));
+      fireEvent.click(join);
+      await waitFor(() => {
+        expect(check.mock.calls.length + post.mock.calls.length).toBeGreaterThan(0);
+        expect(client.isMutating()).toBe(0);
+      });
+      expect(post).not.toHaveBeenCalled();
+      expect(check).toHaveBeenCalled();
+      expect(router.state.location.pathname).toBe('/');
+      if (change === '換角' || change === '角色消失')
+        expect(await screen.findByText(/目前角色已變更/)).toBeTruthy();
+    },
+  );
+
   it('依套用中的條件加入，成功後進房', async () => {
     serveRoom();
     const initial = party(2, {}, [
@@ -1422,7 +1603,7 @@ describe('快速加入', () => {
     const { join } = serveParty(party(2), { characters: [hoshino] });
     join.mockImplementation(() => problem(409, 'PARTY_SLOT_CLOSED'));
     serveQuick().mockImplementation(() => problem(409, 'PARTY_NO_COMPATIBLE_SLOT'));
-    await openPreview();
+    const { client } = await openPreview();
     const seat = await preview().findByRole('button', { name: '加入隊伍，第 5 席' });
     fireEvent.click(seat);
     await preview().findByRole('alert');
@@ -1432,6 +1613,9 @@ describe('快速加入', () => {
     fireEvent.click(seat);
     await preview().findByRole('alert');
     expect(screen.queryByText('目前沒有符合條件的開放房')).toBeNull();
+    await waitFor(() => {
+      expect(client.isFetching({ queryKey: ['party', 'detail'] })).toBe(0);
+    });
   });
 
   it.each(['/', '/?type=BOSS'])('列表沒有房間時不顯示（%s）', async (url) => {
@@ -1492,6 +1676,39 @@ describe('快速加入', () => {
     expect(screen.queryByRole('region', { name: '隊伍詳情' })).toBeNull();
     expect(screen.getByText('目前沒有符合條件的開放房')).toBeTruthy();
   });
+
+  it.each(['中斷', '不完整', '空白', '缺少席位編號'])(
+    '快速加入成功本文%s，重按沿用原鍵進房',
+    async (body) => {
+      serveRoom();
+      const joined = party(2);
+      serveParty({ ...joined, viewer: { ...joined.viewer, is_member: true } });
+      const post = serveQuick();
+      post.mockImplementationOnce(() => {
+        if (body === '中斷')
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(new TypeError('連線中斷'));
+              },
+            }),
+          );
+        if (body === '缺少席位編號') return HttpResponse.json({ party_id: party(2).id });
+        return new Response(body === '不完整' ? '{' : null);
+      });
+      const { router } = await openApp('/');
+      fireEvent.click(await screen.findByRole('button', { name: '快速加入' }));
+      await waitFor(() => {
+        expect(post).toHaveBeenCalledOnce();
+        expect(button('快速加入').disabled).toBe(false);
+      });
+      fireEvent.click(button('快速加入'));
+      await arrived(router);
+      await screen.findByText('已入隊');
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+    },
+  );
 
   it('連線中斷後重按沿用同一把冪等鍵，換條件則換新', async () => {
     serveRoom();

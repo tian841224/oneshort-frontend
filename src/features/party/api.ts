@@ -1,5 +1,5 @@
 import type { components } from '../../contract/openapi.gen';
-import { api } from '../../shared/api';
+import { api, NetworkError } from '../../shared/api';
 import type { LobbyFilters } from './rules';
 
 // 房間有變動時會重讀已載入的每一頁。一頁取契約允許的上限，減少請求次數，避免用完每分鐘的讀取額度。
@@ -232,10 +232,17 @@ export const roomApi = {
 };
 
 export async function quickJoin(filters: LobbyFilters, key: string) {
-  const { data } = await api.POST('/parties/quick-join', {
-    params: { header: { 'Idempotency-Key': key } },
-    body: filters,
-  });
-  if (!data) throw new Error('快速加入缺少回應內容');
-  return data;
+  try {
+    const { data } = await api.POST('/parties/quick-join', {
+      params: { header: { 'Idempotency-Key': key } },
+      body: filters,
+    });
+    if (!data?.party_id || !data.slot_id)
+      throw new NetworkError(new Error('快速加入缺少房間或席位編號'));
+    return data;
+  } catch (error) {
+    // 成功標頭到達後才讀取本文，若本文中斷或不完整，可能已經入隊，重試要沿用原鍵。
+    if (error instanceof TypeError || error instanceof SyntaxError) throw new NetworkError(error);
+    throw error;
+  }
 }

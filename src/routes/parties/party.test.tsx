@@ -609,6 +609,172 @@ describe('沒有目前角色的密碼房', () => {
 });
 
 describe('離開', () => {
+  it('離開看房取得鎖前已重讀確認關房，作廢待送操作', async () => {
+    serveMember();
+    const { exit, state } = serveParty(as({ is_visitor: true }));
+    const { client } = await openApp(path);
+    await shown('隊伍房間');
+    const gate = pendingResponse();
+    const request = navigator.locks.request.bind(navigator.locks);
+    const lock = vi
+      .spyOn(navigator.locks, 'request')
+      .mockImplementationOnce(async (name, options, run) => {
+        await gate.promise;
+        return request(name, options, run);
+      });
+    fireEvent.click(button('離開房間'));
+    await waitFor(() => {
+      expect(lock).toHaveBeenCalledOnce();
+    });
+    state.party = { ...state.party, status: 'CLOSED', revision: 2 };
+    await act(() => client.invalidateQueries({ queryKey: ['party', 'detail', id] }));
+    await shown('隊伍已關閉');
+    gate.resolve(new HttpResponse());
+    await waitFor(() => {
+      expect(client.isMutating()).toBe(0);
+    });
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it.each(['離開房間', '關閉房間'])(
+    '%s沒收到回覆後再次核對失敗，身分恢復後沿用原鍵',
+    async (action) => {
+      const { state } = serveMember();
+      const closing = action === '關閉房間';
+      const { close, exit } = serveParty(
+        closing
+          ? {
+              ...as({ is_member: true, is_manager: true }),
+              slots: [slot(1, mine(hoshino, { role: 'LEADER' })), slot(5)],
+            }
+          : as({ is_visitor: true }),
+      );
+      const send = closing ? close : exit;
+      send.mockImplementationOnce(() => HttpResponse.error());
+      const { client } = await openApp(path);
+      await shown('隊伍房間');
+      function submit() {
+        if (!screen.queryByRole('dialog')) fireEvent.click(button(action));
+        if (closing) fireEvent.click(dialog(action).getByRole('button', { name: action }));
+      }
+      submit();
+      await waitFor(() => {
+        expect(send).toHaveBeenCalledOnce();
+        expect(client.isMutating()).toBe(0);
+      });
+      const me = vi.fn<() => Response>(() => HttpResponse.json(state.me));
+      me.mockImplementationOnce(() => HttpResponse.error());
+      server.use(http.get(base + '/me', () => me()));
+      submit();
+      await waitFor(() => {
+        expect(me).toHaveBeenCalled();
+        expect(client.isMutating()).toBe(0);
+        expect(screen.queryByRole('heading', { name: '隊伍房間' })).toBeNull();
+      });
+      expect(send).toHaveBeenCalledOnce();
+      await act(() => client.refetchQueries({ queryKey: ['identity', 'me'] }));
+      await shown('隊伍房間');
+      submit();
+      await waitFor(() => {
+        expect(send).toHaveBeenCalledTimes(2);
+      });
+      expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+    },
+  );
+
+  it.each([
+    ['離開房間', '離頁'],
+    ['離開房間', '待審撤銷'],
+    ['關閉房間', '離頁'],
+    ['離開房間', '撤銷'],
+    ['關閉房間', '撤銷'],
+    ['離開房間', '關房通知'],
+    ['關閉房間', '關房通知'],
+  ])('%s核對中遇到%s，保留事件直到送出', async (action, event) => {
+    serveMember();
+    const closing = action === '關閉房間';
+    const { exit, close, state } = serveParty(
+      closing
+        ? {
+            ...as({ is_manager: true, is_member: true }),
+            slots: [slot(1, mine(hoshino, { role: 'LEADER' })), slot(5)],
+          }
+        : as(event === '待審撤銷' ? { has_pending_application: true } : { is_visitor: true }),
+    );
+    const { client, router } = await openApp(path);
+    await shown('隊伍房間');
+    socket();
+    const me = client.getQueryData<object>(['identity', 'me']);
+    const gate = pendingResponse();
+    const check = vi.fn(async () => (await gate.promise).clone());
+    server.use(http.get(base + '/me', check));
+    fireEvent.click(button(action));
+    if (closing) fireEvent.click(dialog(action).getByRole('button', { name: action }));
+    await waitFor(() => {
+      expect(check).toHaveBeenCalled();
+    });
+    expect(exit).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    if (event === '離頁') await act(() => router.navigate({ to: '/' }));
+    else if (event === '待審撤銷')
+      emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
+    else {
+      state.party = { ...state.party, status: 'CLOSED', revision: 2 };
+      emit('party.closed', { party_id: id, revision: 2 });
+      if (event === '撤銷') emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
+      else if (closing) close.mockImplementationOnce(() => problem(404, 'PARTY_NOT_FOUND'));
+    }
+    const refreshing = client.isFetching({ queryKey: ['party', 'detail', id] });
+    gate.resolve(HttpResponse.json(me));
+    await waitFor(() => {
+      expect(client.isMutating()).toBe(0);
+    });
+    if (event === '關房通知') {
+      expect(refreshing).toBeGreaterThan(0);
+      expect(closing ? close : exit).toHaveBeenCalledOnce();
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/');
+      });
+      expect(screen.queryByRole('alert')).toBeNull();
+      return;
+    }
+    expect(exit).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    if (event === '待審撤銷') {
+      expect(router.state.location.pathname).toBe(path);
+      expect(button('離開房間')).toBeTruthy();
+    }
+  });
+
+  it.each(['離開房間', '關閉房間'])('%s送出前才發現換人，不替新帳號送出', async (action) => {
+    serveMember();
+    const closing = action === '關閉房間';
+    const { exit, close } = serveParty(
+      closing
+        ? {
+            ...as({ is_manager: true, is_member: true }),
+            slots: [slot(1, mine(hoshino, { role: 'LEADER' })), slot(5)],
+          }
+        : as({ is_visitor: true }),
+    );
+    const { client, router } = await openApp(path);
+    await shown('隊伍房間');
+    const check = vi.fn(() => HttpResponse.json(otherAccount));
+    server.use(http.get(base + '/me', () => check()));
+    fireEvent.click(button(action));
+    if (closing) fireEvent.click(dialog(action).getByRole('button', { name: action }));
+    await waitFor(() => {
+      expect(
+        check.mock.calls.length + exit.mock.calls.length + close.mock.calls.length,
+      ).toBeGreaterThan(0);
+      expect(client.isMutating()).toBe(0);
+    });
+    expect(exit).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    expect(check).toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe(path);
+  });
+
   it('看房中離開房間後回到大廳', async () => {
     serveMember();
     const { exit } = serveParty(as({ is_visitor: true }));
@@ -860,6 +1026,59 @@ describe('關閉房間', () => {
     fireEvent.click(button('關閉房間'));
     fireEvent.click(dialog('關閉房間').getByRole('button', { name: '關閉房間' }));
   }
+
+  it('其他分頁持鎖時不送出關房', async () => {
+    const { close } = await openAsLeader();
+    vi.spyOn(navigator.locks, 'request').mockImplementationOnce((_name, _options, run) =>
+      Promise.resolve(run(null)),
+    );
+    confirmClose();
+    await screen.findByText('其他分頁正在處理操作，請稍後再試。');
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it.each(['關房核對', '在隊清單'])('%s尚未完成時已釋放跨分頁鎖', async (waiting) => {
+    const { close, read, router, state } = await openAsLeader();
+    const gate = pendingResponse();
+    const pending = vi.fn(async () => (await gate.promise).clone());
+    const checking = waiting === '關房核對';
+    if (checking) {
+      close.mockImplementationOnce(() => problem(404, 'PARTY_NOT_FOUND'));
+      read.mockImplementation(pending);
+    } else
+      server.use(
+        http.get(base + '/parties', ({ request }) =>
+          new URL(request.url).searchParams.get('mine') === 'true' ? pending() : undefined,
+        ),
+      );
+    const request = navigator.locks.request.bind(navigator.locks);
+    const released = vi.fn();
+    vi.spyOn(navigator.locks, 'request').mockImplementationOnce((name, options, run) =>
+      request(name, options, run).finally(released),
+    );
+    try {
+      confirmClose();
+      await waitFor(() => {
+        expect(pending).toHaveBeenCalled();
+        expect(released).toHaveBeenCalledOnce();
+      });
+      if (checking) expect(router.state.location.pathname).toBe(path);
+      else
+        await waitFor(() => {
+          expect(router.state.location.pathname).toBe('/');
+        });
+    } finally {
+      gate.resolve(
+        HttpResponse.json(
+          checking ? { ...state.party, status: 'CLOSED' } : { items: [], next_cursor: null },
+        ),
+      );
+    }
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    expect(close).toHaveBeenCalledOnce();
+  });
 
   it.each(['同帳號', '換帳號', '離開原房'])(
     '關房成功早於身分核對，%s時才決定是否返回大廳',
@@ -1307,7 +1526,9 @@ describe('關閉房間', () => {
     const before = read.mock.calls.length;
     read.mockImplementation(() => problem(404, 'PARTY_NOT_FOUND'));
     confirmClose();
-    await dialog('關閉房間').findByRole('button', { name: '處理中…' });
+    await waitFor(() => {
+      expect(close).toHaveBeenCalledOnce();
+    });
     emit('party.closed', { party_id: id, revision: 2 });
     await advance(100);
     expect(read).toHaveBeenCalledTimes(before);

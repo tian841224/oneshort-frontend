@@ -128,7 +128,7 @@ export function MemberDialog({
         return write.withdraw(target, id);
       }
       case 'remove':
-        return write.leave(target, action.character.id);
+        return write.remove(target, action.character.id);
       case 'kick':
         return write.kick(target, action.memberId);
     }

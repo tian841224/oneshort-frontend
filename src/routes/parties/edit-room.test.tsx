@@ -526,6 +526,65 @@ describe('房主的其他角色', () => {
     expect(enter).not.toHaveBeenCalled();
   });
 
+  it.each(['管理權消失', '房間關閉'])(
+    '替分身選角時%s，收起視窗且不改送一般加入',
+    async (change) => {
+      serveMember({ items: [hoshino, aoi, amane] });
+      const { state, editSlot, join, apply } = serveParty(hosted(), { characters: [aoi, amane] });
+      const { client } = await openRoom();
+      fireEvent.click(await screen.findByRole('button', { name: '加入隊伍，第 5 席' }));
+      await screen.findByRole('dialog', { name: '選擇角色' });
+      state.party =
+        change === '房間關閉'
+          ? { ...state.party, status: 'CLOSED' }
+          : {
+              ...state.party,
+              viewer: { ...state.party.viewer, is_manager: false },
+            };
+      await act(() => client.invalidateQueries({ queryKey: ['party', 'detail', id] }));
+      expect(screen.queryByRole('dialog', { name: '選擇角色' })).toBeNull();
+      expect(editSlot).not.toHaveBeenCalled();
+      expect(join).not.toHaveBeenCalled();
+      expect(apply).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['核對中', '已送出'])('替分身選角確認後%s撤銷，只有已送出才採用回覆', async (stage) => {
+    const { state } = serveMember({ items: [hoshino, aoi, amane] });
+    const { editSlot, join, apply } = serveParty(hosted(), { characters: [aoi, amane] });
+    const { client } = await openRoom();
+    socket();
+    fireEvent.click(await screen.findByRole('button', { name: '加入隊伍，第 5 席' }));
+    const choices = dialog('選擇角色');
+    fireEvent.click(choices.getByRole('radio', { name: /雨音/ }));
+    const gate = pendingResponse();
+    const waiting = stage === '核對中';
+    if (waiting) {
+      const check = vi.fn(async () => (await gate.promise).clone());
+      server.use(http.get(base + '/me', check));
+      void client.refetchQueries({ queryKey: ['identity', 'me'] });
+      await waitFor(() => {
+        expect(check).toHaveBeenCalled();
+      });
+    } else editSlot.mockImplementationOnce(() => gate.promise);
+    press('加入隊伍', choices);
+    await waitFor(() => {
+      if (waiting) expect(client.isMutating()).toBeGreaterThan(0);
+      else expect(editSlot).toHaveBeenCalledOnce();
+    });
+    emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
+    gate.resolve(waiting ? HttpResponse.json(state.me) : problem(500, 'SYSTEM_INTERNAL_ERROR'));
+    await waitFor(() => {
+      expect(client.isMutating()).toBe(0);
+    });
+    await screen.findByRole('button', { name: '關閉房間' });
+    if (!waiting) await screen.findByText('伺服器發生錯誤，請稍後再試');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(editSlot).toHaveBeenCalledTimes(waiting ? 0 : 1);
+    expect(join).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+  });
+
   it('有多個角色時選擇要加入的角色', async () => {
     serveMember({ items: [hoshino, aoi, amane] });
     const { editSlot } = serveParty(hosted(undefined, { requires_approval: true }), {

@@ -4,15 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Manifest } from 'vite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { checkBudget, homeJavaScriptSize } from './check-size.ts';
+import { checkDeferredPackages, homeJavaScriptSize, sizeReport } from './check-size.ts';
 
-describe('首頁 JavaScript 大小上限', () => {
-  it('gzip 後剛好 200 KB 可通過', () => {
-    expect(() => checkBudget(200_000)).not.toThrow();
-  });
-
-  it('多 1 位元組即失敗，列出實際大小與上限', () => {
-    expect(() => checkBudget(200_001)).toThrow(/200001.*200000/);
+describe('首頁 JavaScript 大小報告', () => {
+  it.each([199_999, 200_000, 200_001])('gzip 後 %i 位元組都列出實際大小供開發參考', (bytes) => {
+    expect(sizeReport(bytes)).toBe(`首頁 JavaScript 經 gzip 後共 ${String(bytes)} 位元組`);
   });
 });
 
@@ -128,4 +124,42 @@ describe('首頁首次載入的 JavaScript', () => {
       expect(() => homeJavaScriptSize(dist)).toThrow('無效的 JavaScript 路徑');
     },
   );
+
+  describe('延後載入的套件', () => {
+    const purify = 'createPolicy("dompurify")';
+    const editor = 'className="ProseMirror"';
+
+    beforeEach(() => {
+      writeFileSync(join(dist, 'assets/queries.js'), purify);
+      writeFileSync(join(dist, 'assets/editor.js'), editor);
+    });
+
+    it('DOMPurify 與 Tiptap 只在首頁以外的檔案時通過', () => {
+      expect(() => {
+        checkDeferredPackages(dist);
+      }).not.toThrow();
+    });
+
+    it.each([
+      ['DOMPurify', purify, 'assets/main.js'],
+      ['DOMPurify', purify, 'assets/icon.js'],
+      ['Tiptap', editor, 'assets/home.js'],
+      ['Tiptap', editor, 'assets/shared.js'],
+    ])('%s 混進首頁時失敗，列出套件與檔案（%s，%s）', (name, code, file) => {
+      writeFileSync(join(dist, file), code);
+      expect(() => {
+        checkDeferredPackages(dist);
+      }).toThrow(`首頁的 ${file} 含有 ${name}`);
+    });
+
+    it.each([
+      ['DOMPurify', 'dompurify', 'assets/queries.js'],
+      ['Tiptap', 'ProseMirror', 'assets/editor.js'],
+    ])('找不到辨認 %s 用的字串 %s 時失敗，提示更新檢查', (name, marker, file) => {
+      writeFileSync(join(dist, file), 'renamed');
+      expect(() => {
+        checkDeferredPackages(dist);
+      }).toThrow(`找不到辨認 ${name} 用的字串「${marker}」，請更新 scripts/check-size.ts`);
+    });
+  });
 });

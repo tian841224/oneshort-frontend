@@ -119,6 +119,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [畫面狀態、無障礙與效能](conventions/ui-quality.md)：畫面的載入、空、錯誤與 404 狀態、無障礙標準、效能預算與瀏覽器支援；寫頁面、元件或收工驗收畫面前先讀（covers: src/routes/, src/features/, src/shared/ui/, e2e/）
 - [所有後端資料只在瀏覽器抓](decisions/client-side-data.md)：為什麼所有後端資料只在瀏覽器抓、不設前端伺服器或代理；修改資料取得方式前先讀（covers: src/routes/, src/shared/api/）
 - [API 型別只從後端匯出的 OpenAPI 產生](decisions/contract-from-backend-openapi.md)：為什麼 API 型別只從後端匯出的 OpenAPI 產生、如何同步與呼叫；改 API 呼叫方式或契約同步前先讀（covers: src/contract/, src/shared/api/, scripts/）
+- [首頁 JavaScript 大小只供參考，不設上限](decisions/home-javascript-size.md)：為什麼首頁 JavaScript 大小不設上限、改用哪些檢查，以及哪些情況沒有自動檢查；調整首頁大小檢查或新增首頁匯入前先讀（covers: scripts/check-size.ts, scripts/check-size.test.ts）
 - [REST 資料經 TanStack Query，WebSocket 事件只讓查詢失效](decisions/realtime-query-invalidation.md)：為什麼 REST 資料一律經 TanStack Query、WebSocket 事件只讓查詢失效，以及單一 RealtimeClient 的責任；改資料快取或即時事件處理前先讀（covers: src/shared/realtime/, src/features/）
 - [Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP](decisions/spa-vite-tanstack-router.md)：為什麼選 Vite + React + TanStack Router（純 SPA）與靜態嚴格 CSP；改建置工具、路由架構或 CSP 策略前先讀（covers: src/routes/, src/routeTree.gen.ts, vite.config.ts, vercel.json, src/features/catalog/）
 - [表單、搜尋參數、長列表與無障礙檢查的依賴選擇](decisions/supplementary-dependencies.md)：表單、網址搜尋參數、長列表與無障礙檢查的套件分工，調整這些工具前先讀（covers: src/routes/, src/features/identity/, src/features/messaging/, src/features/party/, src/features/stats/, e2e/）
@@ -131,7 +132,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [公會與入會](flows/guild.md)：公會探索、建立、入會審核、成員職務、公會公告、即時權限收回與公會圖示的流程與業務規則；改公會功能前先讀（covers: src/features/guild/）
 - [訪客、登入與 session](flows/identity-session.md)：延遲建立訪客、帳號＋PIN 與 Discord 登入、session 異動、401／403 與登出的流程與業務規則；改登入或身分流程前先讀（covers: src/features/identity/, src/shared/api/）
 - [站內通知](flows/notifications.md)：站內通知清單、已讀、清除、前往房間與未讀數的流程與業務規則；改通知中心前先讀（covers: src/features/messaging/）
-- [大廳找房與加入隊伍](flows/party-join.md)：大廳找房、篩選、預覽、跨房快速加入、密碼驗證、看房與申請加入的流程與業務規則；改大廳或加入隊伍流程前先讀（covers: src/features/party/）
+- [大廳找房與加入隊伍](flows/party-join.md)：大廳找房、篩選、預覽、跨房快速加入、密碼驗證、看房、申請加入、審核與取消申請的流程與業務規則；改大廳、加入或審核流程前先讀（covers: src/features/party/）
 - [建房與房內管理](flows/party-room.md)：建房、編輯房間、席位條件、單席招募開關、成員操作、整隊編輯衝突、閒置提醒與關團的流程與業務規則；改建房或隊伍房內操作前先讀（covers: src/features/party/）
 - [個人行事曆（`OS-35`）](flows/personal-calendar.md)：個人行事曆彙整本人已入隊的公會與一般預約隊伍的流程與業務規則；改 /calendar 或共用週曆前先讀（covers: src/features/party/）
 - [系統公告、跑馬燈、問題回報與管理後台](flows/system-announcements.md)：系統公告、最新公告彈窗、跑馬燈、問題回報與管理後台存取的流程與業務規則；改公告、回報或 /admin 前先讀（covers: src/features/moderation/）

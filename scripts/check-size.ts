@@ -7,6 +7,7 @@ import type { Manifest } from 'vite';
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
   JSDOM: { fragment(html: string): DocumentFragment };
 };
+const budget = 200_000;
 const homeRoute = 'src/routes/index.tsx?tsr-split=component';
 // 建置清單不列出檔案內含哪些套件，改以套件程式碼裡的固定字串辨認。
 const deferredPackages = [
@@ -64,6 +65,12 @@ export function sizeReport(bytes: number) {
   return `首頁 JavaScript 經 gzip 後共 ${String(bytes)} 位元組`;
 }
 
+export function checkBudget(bytes: number) {
+  if (bytes > budget) {
+    throw new Error(`${sizeReport(bytes)}，超過上限 ${String(budget)} 位元組`);
+  }
+}
+
 export function checkDeferredPackages(dist: string) {
   const home = homeScripts(dist);
   const others = readdirSync(join(dist, 'assets'))
@@ -83,6 +90,8 @@ export function checkDeferredPackages(dist: string) {
 
 if (import.meta.main) {
   const dist = join(import.meta.dirname, '../dist');
-  console.log(sizeReport(homeJavaScriptSize(dist)));
+  const bytes = homeJavaScriptSize(dist);
+  console.log(sizeReport(bytes));
+  checkBudget(bytes);
   checkDeferredPackages(dist);
 }

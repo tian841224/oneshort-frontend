@@ -46,7 +46,7 @@ none
 
 **效能預算**
 
-- 開發時用 `pnpm check` 查看首頁（大廳）首次載入的 JavaScript 經 gzip 後的大小。數字只供參考，`pnpm check` 和 CI 不設上限。若明顯增加，核對新增的匯入及延後載入的時機，並在 PR 說明前後數字與原因。Tiptap、DOMPurify、react-markdown、`/admin/*` 不進入首頁 bundle（[tech-stack](tech-stack.md)），其中 DOMPurify 與 Tiptap 由 `pnpm check` [檢查](testing.md)。
+- 首頁（大廳）首次載入的 JavaScript 經 gzip 後不超過 200 KB（200,000 位元組），`pnpm check` 與 CI 超過即失敗。若明顯增加，核對新增的匯入及延後載入的時機，並在 PR 說明前後數字與原因。Tiptap、DOMPurify、react-markdown、`/admin/*` 不進入首頁 bundle（[tech-stack](tech-stack.md)），其中 DOMPurify 與 Tiptap 由 `pnpm check` [檢查](testing.md)。
 - 以手機網路為準：Web Vitals 目標 LCP ≤ 2.5 秒、INP ≤ 200 毫秒、CLS ≤ 0.1，F6 起以 Faro 實際量測。
 - 筆數沒有上限的長列表使用虛擬捲動（[tech-stack](tech-stack.md)）。
 

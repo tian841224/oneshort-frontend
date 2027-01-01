@@ -250,6 +250,35 @@ describe('調整條件', () => {
     expect(button('儲存').disabled).toBe(true);
   });
 
+  it.each([
+    ['失去管理權', '你已不是房主，這次修改沒有送出。'],
+    ['房間關閉', '房間已關閉，這次修改沒有送出。'],
+    ['席位移除', '第 5 席已被刪除，條件沒有儲存。'],
+  ])('單席儲存前重讀確認%s，不送出修改並說明原因', async (change, text) => {
+    const { state, editSlot, read } = serveParty(hosted());
+    await openRoom();
+    await openSeat(5);
+    fill('空位備註', '缺祈禱');
+    const initial = state.party;
+    state.party = {
+      ...initial,
+      revision: initial.revision + 1,
+      ...(change === '失去管理權' && { viewer: as({ is_member: true }).viewer }),
+      ...(change === '房間關閉' && { status: 'CLOSED' as const }),
+      ...(change === '席位移除' && {
+        slots: initial.slots.filter((item) => item.id !== slotId(5)),
+      }),
+    };
+    read.mockClear();
+    save();
+    await waitFor(() => {
+      expect(read).toHaveBeenCalled();
+    });
+    await closed();
+    expect((await screen.findByRole('alert')).textContent).toBe(text);
+    expect(editSlot).not.toHaveBeenCalled();
+  });
+
   it('儲存前有人加入時不送出，說明後可以查看名單', async () => {
     const { editSlot, state } = serveParty(hosted());
     await openRoom();
@@ -923,7 +952,8 @@ describe('編輯房間', () => {
     });
     save();
     await closed();
-    expect(screen.getByRole('alert').textContent).toBe('房間已關閉。');
+    await shown('隊伍已關閉');
+    expect(screen.getByRole('alert').textContent).toBe('房間資格剛有變動。');
   });
 
   it('重送得知第一次就被拒絕時，說明原因並恢復編輯', async () => {
@@ -1166,7 +1196,7 @@ describe('編輯房間', () => {
     expect(edit.mock.calls[0]?.[1]).toBe(edit.mock.calls[1]?.[1]);
   });
 
-  it('途中失去房主身分時關閉視窗並說明，不送出', async () => {
+  it('儲存被拒且已不是房主時關閉視窗，說明後端的結果', async () => {
     const { edit, state } = serveParty(hosted());
     await openRoom();
     await openSettings();
@@ -1177,8 +1207,10 @@ describe('編輯房間', () => {
     });
     save();
     await closed();
-    expect(screen.getByRole('alert').textContent).toBe('你已不是房主，這次修改沒有送出。');
+    await shown('隊伍房間');
+    expect(screen.getByRole('alert').textContent).toBe('你沒有權限執行這個操作');
     expect(screen.queryByRole('button', { name: '編輯房間' })).toBeNull();
+    expect(edit).toHaveBeenCalledOnce();
   });
 
   it('按取消不送出，再次開啟時帶入最新的設定', async () => {

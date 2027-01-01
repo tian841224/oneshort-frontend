@@ -1,5 +1,7 @@
 import {
+  CancelledError,
   type QueryFunctionContext,
+  type QueryKey,
   useMutation,
   useQueries,
   useQuery,
@@ -8,7 +10,10 @@ import {
 import {
   ApiError,
   canRead,
+  errorMessage,
   isSessionEventPending,
+  readCurrent,
+  readCurrentItems,
   rememberLimit,
   restartQueries,
   useIntentKey,
@@ -17,56 +22,37 @@ import {
   useRetrySeconds,
   useSecretMutation,
 } from '../../shared/api';
-import { pendingIdentityRead, useMe, useReadMeState } from '../identity';
 import {
-  applyToParty,
-  closeParty,
-  confirmLiveness,
-  createParty,
-  getHistory,
-  getMyRooms,
-  getParties,
-  getParty,
-  getApplicationQueue,
-  getNotifications,
-  getPendingApplications,
-  joinParty,
-  kickMember,
-  leaveParty,
-  leaveVisit,
-  quickJoin,
-  replaceSlots,
-  reviewApplication,
-  updateParty,
-  updateSlot,
-  visitParty,
-  withdrawApplication,
-} from './api';
+  pendingIdentityRead,
+  useConfirmAccount,
+  useConfirmMember,
+  type useMe,
+  useReadMeState,
+} from '../identity';
+import {
+  acceptParty,
+  freelyVisible,
+  type JoinedRoom,
+  partyKeys,
+  removeApplication,
+  roomsVersion,
+  watchPartyEntry,
+} from './access';
+import { createParty, getMyRooms, getNotifications, getParties, quickJoin } from './api';
+import { entryCopy } from './copy';
 import { latestWarnings } from './idle';
-import type { OwnApplication, Room } from './room';
+import { readWithLimit } from './read-limit';
+import type { Party } from './room';
+import { callRoom, isManaging, type RoomArguments, type RoomOperation } from './room-calls';
 import type { LobbyFilters } from './rules';
 
 /** 進房前剛讀過的詳情，進入房間頁時不必馬上再讀一次。 */
-const JUST_READ_MS = 5000;
+export const JUST_READ_MS = 5000;
 
-export const partyKeys = {
-  all: () => ['party'] as const,
-  lists: () => ['party', 'list'] as const,
-  list: (filters: LobbyFilters) => [...partyKeys.lists(), filters] as const,
-  /** 帳號自己的房間、待審申請與參與紀錄。 */
-  mine: () => ['party', 'mine'] as const,
-  myRooms: () => [...partyKeys.mine(), 'rooms'] as const,
-  myApplications: () => [...partyKeys.mine(), 'applications'] as const,
-  myHistory: () => [...partyKeys.mine(), 'history'] as const,
-  detail: (partyId: string) => ['party', 'detail', partyId] as const,
-  /** 這間房的所有申請，包含本人送出的與 queue。 */
-  applications: (partyId: string) => ['party', 'applications', partyId] as const,
-  /** 管理者要審核的申請。 */
-  queue: (partyId: string) => [...partyKeys.applications(partyId), 'queue'] as const,
-  idleWarnings: () => ['party', 'idle-warnings'] as const,
-  writeRetryAt: () => ['party', 'write-retry-at'] as const,
-  passwordRetryAt: () => ['party', 'password-retry-at'] as const,
-};
+// 只有從站內進房、剛核對過的那次查詢可以交給房間頁。清除、更新或撤權都會換掉查詢狀態。
+export const enteringParty = new WeakSet<object>();
+
+export { partyKeys };
 
 /**
  * 距離一般操作與密碼送出可以再送出的秒數。後端對密碼錯誤另有較長的限制，因此兩者分開；
@@ -82,12 +68,12 @@ export function useParties(filters: LobbyFilters) {
   return usePages(partyKeys.list(filters), (cursor, signal) => getParties(filters, cursor, signal));
 }
 
-function isNotFound(error: unknown) {
+export function isNotFound(error: unknown) {
   return error instanceof ApiError && error.code === 'PARTY_NOT_FOUND';
 }
 
 /** 未登入時為 null，身分未知時為 undefined。 */
-function accountOf(me: ReturnType<typeof useMe>['data']) {
+export function accountOf(me: ReturnType<typeof useMe>['data']) {
   return me === null ? null : me?.account.id;
 }
 
@@ -98,8 +84,15 @@ function accountOf(me: ReturnType<typeof useMe>['data']) {
 export function useReadAs() {
   const client = useQueryClient();
   const readMe = useReadMeState();
-  return async <T>(account: string | null | undefined, read: () => Promise<T>) => {
+  const confirm = useConfirmAccount();
+  return async <T>(
+    account: string | null | undefined,
+    resource: QueryKey,
+    signal: AbortSignal,
+    read: () => Promise<T>,
+  ) => {
     async function confirmAccount() {
+      if (account) return confirm(account);
       // 分頁可能沒收到換人通知，回到前景時才和身分一起重讀。
       await pendingIdentityRead(client);
       // 收到換人通知到重設身分之間，快取仍是前一個帳號。
@@ -107,11 +100,14 @@ export function useReadAs() {
         throw new Error('讀取期間身分已變動');
     }
     await confirmAccount();
-    try {
-      return await read();
-    } finally {
-      await confirmAccount();
-    }
+    signal.throwIfAborted();
+    return readWithLimit(
+      client,
+      [...resource, account === undefined ? 'unknown' : account],
+      signal,
+      read,
+      confirmAccount,
+    );
   };
 }
 
@@ -119,33 +115,36 @@ export function useReadAs() {
  * 內容因人而異，依帳號分開保存，換人後不會看到前一個人的資格。account 未登入時為 null；
  * undefined 代表身分未知，這時讀到的內容屬於 Cookie 的帳號，身分確認後不能沿用。
  */
-function usePartyOptions() {
+export function usePartyOptions() {
   const readAs = useReadAs();
-  return (partyId: string, account: string | null | undefined) => ({
-    queryKey: [...partyKeys.detail(partyId), account === undefined ? 'unknown' : account],
-    ...(account === undefined && { gcTime: 0 }),
-    queryFn: async ({ client, queryKey, signal }: QueryFunctionContext) => {
-      try {
-        return await readAs(account, () => getParty(partyId, signal));
-      } catch (error) {
-        // 查詢出錯時會保留先前的資料。失去資格後要清掉，之後換成其他錯誤時才不會再顯示。
-        if (error instanceof ApiError && error.code === 'PARTY_PASSWORD_REQUIRED') {
-          client.getQueryCache().find({ queryKey, exact: true })?.setState({ data: undefined });
-        }
-        throw error;
-      }
-    },
-  });
-}
-
-export function useParty(partyId: string) {
-  const { data: me, isPending } = useMe();
-  const partyOptions = usePartyOptions();
-  return useQuery({
-    ...partyOptions(partyId, accountOf(me)),
-    staleTime: JUST_READ_MS,
-    enabled: (query) => !isPending && canRead(query),
-  });
+  const confirm = useConfirmMember();
+  return (partyId: string, account: string | null | undefined) => {
+    const owner = account === undefined ? 'unknown' : account;
+    return {
+      queryKey: [...partyKeys.detail(partyId), owner],
+      ...(account === undefined && { gcTime: 0 }),
+      queryFn: async ({ client, queryKey, signal }: QueryFunctionContext) => {
+        let rooms = 0;
+        const party = await readCurrent(client, queryKey, async () => {
+          rooms = roomsVersion(client, owner);
+          const room = await callRoom(client, owner, 'partyGetParty', [partyId, signal], {
+            queryKey,
+            through: (send) => readAs(account, partyKeys.detail(partyId), signal, send),
+          });
+          if (account === undefined && !freelyVisible(room))
+            throw new Error('尚未確認房間讀取身分');
+          if (room.scope === 'GUILD') {
+            if (!account) throw new Error('尚未確認會員身分');
+            await confirm(account);
+          }
+          return room;
+        });
+        signal.throwIfAborted();
+        acceptParty(client, owner, party, rooms);
+        return party;
+      },
+    };
+  };
 }
 
 /** 仍然有效的閒置提醒與它的房間，順序同 latestWarnings。未登入時 account 為 undefined，沒有提醒。 */
@@ -155,7 +154,9 @@ export function useIdleWarnings(account: string | undefined) {
   const { data: warnings = [] } = useQuery({
     queryKey: [...partyKeys.idleWarnings(), account ?? null],
     queryFn: ({ signal }) =>
-      readAs(account, async () => latestWarnings(await getNotifications(signal))),
+      readAs(account, partyKeys.idleWarnings(), signal, async () =>
+        latestWarnings(await getNotifications(signal)),
+      ),
     enabled: (query) => account !== undefined && canRead(query),
   });
   const rooms = useQueries({
@@ -174,37 +175,24 @@ export function useIdleWarnings(account: string | undefined) {
   });
 }
 
-/** 操作前重讀房間，不沿用快取。 */
+/** 操作前重讀房間，只接受這次實際完成的讀取。 */
 export function useReadParty() {
   const client = useQueryClient();
   const partyOptions = usePartyOptions();
-  return async (partyId: string, account: string) => {
-    try {
-      return await client.query(partyOptions(partyId, account));
-    } catch (error) {
-      rememberLimit(client, partyKeys.writeRetryAt(), error);
-      throw error;
+  return async (partyId: string, account: string): Promise<Party> => {
+    const options = partyOptions(partyId, account);
+    const received = () => client.getQueryState(options.queryKey)?.dataUpdateCount ?? 0;
+    for (;;) {
+      const before = received();
+      try {
+        const party = await client.query(options);
+        if (received() > before) return party;
+      } catch (error) {
+        if (!(error instanceof CancelledError)) throw error;
+      }
+      // 其他重讀取消了這一次，查詢會給回先前的內容。等取代它的那一次。
     }
   };
-}
-
-export function usePendingApplications(partyId: string, account: string | undefined) {
-  const readAs = useReadAs();
-  return useQuery({
-    queryKey: [...partyKeys.applications(partyId), account ?? null],
-    queryFn: ({ signal }) => readAs(account, () => getPendingApplications(partyId, signal)),
-    enabled: (query) => account !== undefined && canRead(query),
-  });
-}
-
-/** 只有管理者能讀取，其他人的 account 傳 undefined。 */
-export function useApplicationQueue(partyId: string, account: string | undefined) {
-  const readAs = useReadAs();
-  return useQuery({
-    queryKey: [...partyKeys.queue(partyId), account ?? null],
-    queryFn: ({ signal }) => readAs(account, () => getApplicationQueue(partyId, signal)),
-    enabled: (query) => account !== undefined && canRead(query),
-  });
 }
 
 /**
@@ -213,32 +201,21 @@ export function useApplicationQueue(partyId: string, account: string | undefined
  */
 export function useMyRooms(
   account: string | undefined,
-  { confirmed = true, select }: { confirmed?: boolean; select?: (rooms: Room[]) => Room[] } = {},
+  {
+    confirmed = true,
+    select,
+  }: { confirmed?: boolean; select?: (rooms: JoinedRoom[]) => JoinedRoom[] } = {},
 ) {
   const readAs = useReadAs();
   return useQuery({
     queryKey: [...partyKeys.myRooms(), account ?? null],
-    queryFn: ({ signal }) => readAs(account, () => getMyRooms(signal)),
+    queryFn: ({ client, queryKey, signal }) =>
+      readCurrentItems<JoinedRoom>(client, queryKey, () =>
+        readAs(account, partyKeys.myRooms(), signal, () => getMyRooms(signal)),
+      ),
     enabled: (query) => account !== undefined && confirmed && canRead(query),
     ...(select && { select }),
   });
-}
-
-/** 帳號所有角色的待審申請。未登入時 account 為 undefined，不讀取。 */
-export function useMyApplications(account: string | undefined) {
-  const readAs = useReadAs();
-  return useQuery({
-    queryKey: [...partyKeys.myApplications(), account ?? null],
-    queryFn: ({ signal }) => readAs(account, () => getPendingApplications(undefined, signal)),
-    enabled: (query) => account !== undefined && canRead(query),
-  });
-}
-
-export function useMyHistory(account: string) {
-  const readAs = useReadAs();
-  return usePages([...partyKeys.myHistory(), account], (cursor, signal) =>
-    readAs(account, () => getHistory(cursor, signal)),
-  );
 }
 
 /** 重讀大廳的列表，以及帳號自己的房間、申請與紀錄。 */
@@ -256,9 +233,25 @@ export interface Password {
   id: string;
 }
 
-interface Target {
+/**
+ * 還沒送出就停止，沒有後端的結果可以說明。message 是要顯示的原因。
+ * recoverable 代表資格沒有改變，視窗留著讓使用者查看名單或再試一次。
+ */
+export class NotSent extends Error {
+  constructor(
+    message = entryCopy.notSent,
+    readonly recoverable = false,
+  ) {
+    super(message);
+  }
+}
+
+export interface Target {
   partyId: string;
   account: string;
+  live?: () => boolean;
+  /** 即將送出時呼叫。之後不能再作廢，照後端的結果處理。 */
+  onSend?: () => void;
 }
 interface Entrant {
   characterId: string;
@@ -269,132 +262,172 @@ function entrant({ characterId, password }: Entrant) {
   return { character_id: characterId, ...(password && { password: password.value }) };
 }
 
-/**
- * 進房、入席、離隊、申請的送出與審核，以及房間設定與席位的修改。成功時等房間重讀完才結束，
- * 接著顯示的就是最新內容。
- * 失敗時立即回報，重讀在背景進行。
- */
+interface Options {
+  /** 送出密碼時，失敗次數的限制和其他操作分開。 */
+  password?: Password | undefined;
+  /** 送出前的核對，不能送出時丟出 NotSent。 */
+  check?: () => Promise<void>;
+  onSent?: () => void;
+}
+
+/** 進房、入席、離隊、申請的送出與審核，以及房間設定與席位的修改。回覆的處理見 callRoom。 */
 export function usePartyWrites() {
   const client = useQueryClient();
-  const refreshLists = useRefreshLists();
+  const confirm = useConfirmAccount();
   const keyed = useIntentKey();
-  const partyOptions = usePartyOptions();
   const mutate = useSecretMutation((send: () => Promise<unknown>) => send());
 
-  /** intent 分辨是不是同一個操作，見 useIntentKey。密碼只留在 send 裡。 */
-  async function write<Result>(
-    { partyId, account }: Target,
+  /** intent 分辨是不是同一個操作，見 useIntentKey。密碼只留在 args 裡。 */
+  async function write<Operation extends RoomOperation>(
+    { partyId, account, live, onSend }: Target,
+    operation: Operation,
     intent: (string | undefined)[],
-    send: (key: string) => Promise<Result>,
-    password?: Password,
+    args: (key: string) => RoomArguments<Operation>,
+    { password, check, ...call }: Options = {},
   ) {
-    function refresh() {
-      refreshLists();
-      return Promise.all([
-        client.invalidateQueries({
-          queryKey: partyOptions(partyId, account).queryKey,
-          refetchType: 'all',
-        }),
-        client.invalidateQueries({ queryKey: partyKeys.applications(partyId) }),
-      ]);
+    // 等待核對期間可能撤權。只保護尚未送出的操作，已送出的結果仍依原流程處理。
+    const pending = new AbortController();
+    const stop = watchPartyEntry(
+      client,
+      account,
+      partyId,
+      () => {
+        pending.abort(new NotSent());
+      },
+      isManaging(operation),
+    );
+    async function prepare() {
+      try {
+        await check?.();
+      } catch (error) {
+        if (error instanceof NotSent) throw error;
+        // 收起房間會中斷核對，這時說明失去資格，不說明讀取失敗。
+        pending.signal.throwIfAborted();
+        throw new NotSent(errorMessage(error), true);
+      }
+      await confirm(account);
+      if (live?.() === false) pending.abort(new NotSent());
+      pending.signal.throwIfAborted();
+      stop();
+      onSend?.();
     }
-    let result;
     try {
-      result = (await mutate(() => keyed([partyId, ...intent].join(), send))) as Result;
+      return (await mutate(async () => {
+        await prepare();
+        return keyed([partyId, operation, ...intent].join(), (key) =>
+          callRoom(client, account, operation, args(key), call),
+        );
+      })) as Awaited<ReturnType<typeof callRoom<Operation>>>;
     } catch (error) {
       const limit = password ? partyKeys.passwordRetryAt() : partyKeys.writeRetryAt();
       rememberLimit(client, limit, error);
-      void refresh();
       throw error;
+    } finally {
+      stop();
     }
-    await refresh();
-    return result;
   }
 
   return {
     visit: (target: Target, visitor: Entrant) =>
       write(
         target,
-        ['visit', visitor.characterId, visitor.password?.id],
-        (key) => visitParty(target.partyId, entrant(visitor), key),
-        visitor.password,
+        'partyEnterQuickParty',
+        [visitor.characterId, visitor.password?.id],
+        (key) => [target.partyId, entrant(visitor), key],
+        visitor,
       ),
+    /** 離開看房，成功後畫面會回到大廳。 */
+    exit: (target: Target) => write(target, 'partyLeaveVisit', [], (key) => [target.partyId, key]),
     join: (target: Target, slotId: string, member: Entrant) =>
       write(
         target,
-        ['join', slotId, member.characterId, member.password?.id],
-        (key) => joinParty(target.partyId, { ...entrant(member), slot_id: slotId }, key),
-        member.password,
+        'partyJoinParty',
+        [slotId, member.characterId, member.password?.id],
+        (key) => [target.partyId, { ...entrant(member), slot_id: slotId }, key],
+        member,
       ),
     apply: (target: Target, slotId: string, applicant: Entrant) =>
       write(
         target,
-        ['apply', slotId, applicant.characterId, applicant.password?.id],
-        (key) =>
-          applyToParty(target.partyId, { ...entrant(applicant), preferred_slot_id: slotId }, key),
-        applicant.password,
+        'partyApply',
+        [slotId, applicant.characterId, applicant.password?.id],
+        (key) => [target.partyId, { ...entrant(applicant), preferred_slot_id: slotId }, key],
+        applicant,
       ),
-    /** 沒有指定角色時，讓本人的所有角色離隊。last 代表離隊後帳號沒有角色在這支隊伍。 */
-    leave: (target: Target, characterId: string | undefined, last: boolean) =>
-      write(target, ['leave', characterId], async (key) => {
-        await leaveParty(target.partyId, characterId, key);
-        // 重讀可能失敗，先移除才不會留著已經離開的隊伍。
-        if (last)
-          client.setQueriesData<Room[]>({ queryKey: partyKeys.myRooms() }, (rooms) =>
-            rooms?.filter(({ id }) => id !== target.partyId),
-          );
-      }),
+    /** 沒有指定角色時，讓本人的所有角色離隊。 */
+    leave: (target: Target, characterId: string | undefined) =>
+      write(target, 'partyLeaveParty', [characterId], (key) => [target.partyId, characterId, key]),
     confirm: (target: Target) =>
-      write(target, ['confirm'], (key) => confirmLiveness(target.partyId, key)),
+      write(target, 'partyConfirmLiveness', [], (key) => [target.partyId, key]),
     kick: (target: Target, memberId: string) =>
-      write(target, ['kick', memberId], (key) => kickMember(target.partyId, memberId, key)),
+      write(target, 'partyKickMember', [memberId], (key) => [target.partyId, memberId, key]),
     withdraw: (target: Target, applicationId: string) =>
-      write(target, ['withdraw', applicationId], async (key) => {
-        await withdrawApplication(target.partyId, applicationId, key);
-        client.setQueriesData<OwnApplication[]>(
-          { queryKey: partyKeys.myApplications() },
-          (applications) => applications?.filter(({ id }) => id !== applicationId),
-        );
-      }),
-    review: (target: Target, applicationId: string, action: 'accept' | 'reject') =>
-      write(target, ['review', applicationId, action], (key) =>
-        reviewApplication(target.partyId, applicationId, action, key),
+      write(
+        target,
+        'partyCancelApplication',
+        [applicationId],
+        (key) => [target.partyId, applicationId, key],
+        {
+          onSent: () => {
+            removeApplication(client, target.account, applicationId);
+          },
+        },
       ),
+    review: (target: Target, applicationId: string, action: 'accept' | 'reject') =>
+      write(target, 'partyReviewApplication', [applicationId, action], (key) => [
+        target.partyId,
+        applicationId,
+        action,
+        key,
+      ]),
+    close: (target: Target) => write(target, 'partyCloseParty', [], (key) => [target.partyId, key]),
     /** password 是新的房間密碼，不出現在 changes。 */
     update: (
       target: Target,
-      changes: Omit<Parameters<typeof updateParty>[1], 'password'>,
+      changes: Omit<RoomArguments<'partyUpdateParty'>[1], 'password'>,
       password: Password | undefined,
     ) =>
-      write(target, ['update', JSON.stringify(changes), password?.id], (key) =>
-        updateParty(
-          target.partyId,
-          { ...changes, ...(password && { password: password.value }) },
-          key,
-        ),
-      ),
-    replaceSlots: (target: Target, body: Parameters<typeof replaceSlots>[1]) =>
-      write(target, ['replace', JSON.stringify(body)], (key) =>
-        replaceSlots(target.partyId, body, key),
-      ),
-    updateSlot: (target: Target, slotId: string, changes: Parameters<typeof updateSlot>[2]) =>
-      write(target, ['slot', slotId, JSON.stringify(changes)], (key) =>
-        updateSlot(target.partyId, slotId, changes, key),
+      write(target, 'partyUpdateParty', [JSON.stringify(changes), password?.id], (key) => [
+        target.partyId,
+        { ...changes, ...(password && { password: password.value }) },
+        key,
+      ]),
+    replaceSlots: (target: Target, body: RoomArguments<'partyReplaceParty'>[1]) =>
+      write(target, 'partyReplaceParty', [JSON.stringify(body)], (key) => [
+        target.partyId,
+        body,
+        key,
+      ]),
+    updateSlot: (
+      target: Target,
+      slotId: string,
+      changes: RoomArguments<'partyUpdateSlot'>[2],
+      check?: () => Promise<void>,
+    ) =>
+      write(
+        target,
+        'partyUpdateSlot',
+        [slotId, JSON.stringify(changes)],
+        (key) => [target.partyId, slotId, changes, key],
+        check && { check },
       ),
   };
 }
 
-/** 離開房間後畫面會回到大廳，不重讀這間房，只讓下次進入時重新讀取。 */
-export function useLeaveVisit(partyId: string) {
+export function useQuickJoin() {
   const client = useQueryClient();
   const keyed = useIntentKey();
   return useMutation({
     networkMode: 'always',
-    mutationFn: () => keyed(partyId, (key) => leaveVisit(partyId, key)),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: partyKeys.detail(partyId), refetchType: 'none' }),
+    mutationFn: ({ account, filters }: { account: string; filters: LobbyFilters }) =>
+      keyed(JSON.stringify([account, filters]), (key) => quickJoin(filters, key)),
     onError: (error) => {
       rememberLimit(client, partyKeys.writeRetryAt(), error);
+    },
+    // 由後端挑選房間，沒收到結果時也不知道是哪一間，因此所有房間都要重讀。
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: partyKeys.all() });
+      void restartQueries(client, { queryKey: partyKeys.mine() });
     },
   });
 }
@@ -421,65 +454,4 @@ export function useCreateParty() {
       refreshLists();
     }
   };
-}
-
-/**
- * 關閉後畫面會回到大廳，不重讀這間房。失敗時資格可能已經改變，重讀後顯示實際狀態。
- * 錯誤是 PARTY_NOT_FOUND 或 ACCESS_FORBIDDEN 時，房間還開著，但本人已經不是房主。
- */
-export function useCloseParty(partyId: string) {
-  const client = useQueryClient();
-  const { data: me } = useMe();
-  const readAs = useReadAs();
-  const refreshLists = useRefreshLists();
-  const keyed = useIntentKey();
-  return useMutation({
-    networkMode: 'always',
-    mutationFn: async () => {
-      try {
-        await keyed(partyId, (key) => closeParty(partyId, key));
-      } catch (error) {
-        if (!isNotFound(error)) throw error;
-        // 房間隱藏時，不是房主也是相同的錯誤。讀不到或已關閉，才和這次關閉成功相同。
-        // 結果不放進快取，畫面才不會在回到大廳之前先改變。
-        const { signal } = new AbortController();
-        const open = await readAs(accountOf(me), () => getParty(partyId, signal)).then(
-          ({ status }) => status !== 'CLOSED',
-          (reason: unknown) => {
-            if (isNotFound(reason)) return false;
-            throw reason;
-          },
-        );
-        if (open) throw error;
-      }
-    },
-    onError: (error) => {
-      rememberLimit(client, partyKeys.writeRetryAt(), error);
-    },
-    onSettled: (_, error) => {
-      refreshLists();
-      void client.invalidateQueries({
-        queryKey: partyKeys.detail(partyId),
-        refetchType: error ? 'active' : 'none',
-      });
-    },
-  });
-}
-
-export function useQuickJoin() {
-  const client = useQueryClient();
-  const keyed = useIntentKey();
-  return useMutation({
-    networkMode: 'always',
-    mutationFn: ({ account, filters }: { account: string; filters: LobbyFilters }) =>
-      keyed(JSON.stringify([account, filters]), (key) => quickJoin(filters, key)),
-    onError: (error) => {
-      rememberLimit(client, partyKeys.writeRetryAt(), error);
-    },
-    // 由後端挑選房間，沒收到結果時也不知道是哪一間，因此所有房間都要重讀。
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: partyKeys.all() });
-      void restartQueries(client, { queryKey: partyKeys.mine() });
-    },
-  });
 }

@@ -87,10 +87,16 @@ export function useMe() {
   return useQuery({ ...meOptions, enabled: canRead });
 }
 
-/** 背景讀取失敗後自動重試時仍可能保有上次的成功狀態。undefined 表示待核對，null 才表示不是會員。 */
+/** 背景讀取失敗後，自動重試時可能仍有上次的資料與成功狀態。 */
+export function confirmedMe(me: ReturnType<typeof useMe>) {
+  return me.isSuccess && !me.failureCount ? me.data : undefined;
+}
+
+/** undefined 表示待核對，null 才表示不是會員。 */
 export function memberAccount(me: ReturnType<typeof useMe>) {
-  if (!me.isSuccess || me.failureCount) return undefined;
-  return me.data?.account.kind === 'MEMBER' ? me.data.account.id : null;
+  const current = confirmedMe(me);
+  if (current === undefined) return undefined;
+  return current?.account.kind === 'MEMBER' ? current.account.id : null;
 }
 
 function getMeState(client: QueryClient) {
@@ -419,7 +425,9 @@ export type OwnCharacter = Pick<
 
 /** 只有會員有清單，訪客的角色就是目前角色。 */
 function useOwnList() {
-  const { data: me, isFetching, isSuccess } = useMe();
+  const identity = useMe();
+  const { isFetching, isSuccess } = identity;
+  const me = confirmedMe(identity);
   const member = me?.account.kind === 'MEMBER';
   const list = useQuery({
     ...characterOptions(member ? me.account.id : ''),

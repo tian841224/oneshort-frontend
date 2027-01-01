@@ -1,7 +1,15 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../../../shared/api';
 import { ERROR_MESSAGES } from '../../../shared/i18n/error-messages';
-import { type OwnCharacter, useMe, useOwnCharacters, useRequestIdentity } from '../../identity';
+import {
+  confirmedMe,
+  type OwnCharacter,
+  useMe,
+  useOwnCharacters,
+  useRequestIdentity,
+} from '../../identity';
+import { watchPartyEntry } from '../access';
 import { createCopy, entryCopy as copy, lobbyCopy } from '../copy';
 import {
   type Password,
@@ -17,11 +25,16 @@ import { fitsSlot, type LobbyFilters } from '../rules';
 /** 使用者按下一次按鈕所進行的操作，包含途中的密碼與選角視窗。 */
 interface Operation {
   account: string;
+  stop?: () => void;
+  /** 正在等待已送出的請求。撤銷通知不中斷，照後端的結果導頁或說明。 */
+  sent?: boolean;
   /** 身分變動、離開畫面或開始其他操作後就作廢，之後的結果都不採用。 */
   live: () => boolean;
   /** 等待結果。操作已作廢時丟出錯誤，不再執行後面的步驟。 */
   wait: <T>(result: Promise<T>) => Promise<T>;
 }
+
+type Writes = ReturnType<typeof usePartyWrites>;
 
 /** 沒有密碼時先試一次，後端要求密碼才開啟視窗，再帶著密碼重做。沒有完成時回傳要顯示的原因。 */
 type Action = (operation: Operation, password?: Password) => Promise<string | undefined>;
@@ -40,6 +53,23 @@ type Step =
       confirm: (character: OwnCharacter) => void;
     };
 
+/** 送出一次請求並等待結果。送出前撤銷仍會作廢。 */
+async function send<T>(
+  operation: Operation,
+  partyId: string,
+  request: (target: Parameters<Writes['visit']>[0]) => Promise<T>,
+) {
+  const { account, live, wait } = operation;
+  function onSend() {
+    operation.sent = true;
+  }
+  try {
+    return await wait(request({ partyId, account, live, onSend }));
+  } finally {
+    operation.sent = false;
+  }
+}
+
 /** account 是發起操作的帳號。 */
 type Owned<T> = T & { account: string | undefined };
 
@@ -48,7 +78,8 @@ type Owned<T> = T & { account: string | undefined };
  * onEntered 在取得看房、入隊或待審資格後呼叫。
  */
 export function usePartyEntry(onEntered: (partyId: string) => void) {
-  const { data: me } = useMe();
+  const client = useQueryClient();
+  const me = confirmedMe(useMe());
   const own = useOwnCharacters();
   const request = useRequestIdentity();
   const read = useReadParty();
@@ -62,6 +93,16 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
   const [step, setStep] = useState<Owned<Step>>();
   const running = useRef<Operation>(undefined);
 
+  function stop() {
+    running.current?.stop?.();
+    running.current = undefined;
+  }
+  function cancel() {
+    stop();
+    setBusy(undefined);
+    setStep(undefined);
+  }
+
   // 換人、登出或重新確認身分時，操作立即作廢並清除畫面，回到原帳號也要重新操作。
   // 視窗的函式可能帶著輸入過的密碼，不能只是隱藏。
   const current = me?.account.id;
@@ -70,16 +111,20 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
   if (step && step.account !== current) setStep(undefined);
   useLayoutEffect(() => {
     // 建立訪客後接續的操作，會比畫面更早取得新的帳號。
-    if (running.current?.account !== current) running.current = undefined;
+    if (running.current?.account !== current) stop();
   }, [current]);
+  useLayoutEffect(() => {
+    if (!busy && !step) running.current?.stop?.();
+  }, [busy, step]);
   useLayoutEffect(
     () => () => {
-      running.current = undefined;
+      stop();
     },
     [],
   );
 
   function begin(account: string) {
+    stop();
     const operation: Operation = {
       account,
       live: () => running.current === operation,
@@ -117,7 +162,17 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
       kind: 'password',
       expired,
       submit: async (password) => {
-        const text = await wait(action(operation, password));
+        if (!operation.live()) return;
+        let text;
+        try {
+          text = await wait(action(operation, password));
+        } catch (error) {
+          if (!operation.live()) return;
+          if (!(error instanceof ApiError) || error.code !== 'PARTY_NOT_FOUND') throw error;
+          cancel();
+          fail(account, partyId, error);
+          return;
+        }
         // 接著要選角色時，視窗已經換成選擇角色。
         setStep((open) => (open === asking ? undefined : open));
         report(account, partyId, text);
@@ -135,6 +190,15 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     const operation = begin(account);
     // 退回大廳後的操作不是從預覽開始，換預覽時不能清除原因。
     const place = blocked ? undefined : partyId;
+    // 拒絕的可能正是這次進房。撤下原操作後仍要向使用者說明原因。
+    operation.stop = watchPartyEntry(client, account, partyId, (error) => {
+      if (operation.sent) return;
+      cancel();
+      if (error) {
+        fail(account, place, error);
+        refreshLists();
+      }
+    });
     report(account, place, undefined);
     setBusy({ account, partyId });
     try {
@@ -154,26 +218,29 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
   }
 
   async function occupy(
-    { account, wait }: Operation,
+    operation: Operation,
     party: Party,
     slot: Slot,
     character: OwnCharacter,
     password?: Password,
   ) {
-    const target = { partyId: party.id, account };
     if (party.viewer.is_manager) {
-      await wait(write.updateSlot(target, slot.id, { character_id: character.id }));
+      await send(operation, party.id, (target) =>
+        write.updateSlot(target, slot.id, { character_id: character.id }),
+      );
       onEntered(party.id);
       return undefined;
     }
     // 申請一律要附上密碼。直接入席時，入隊後改過密碼的隊員也要重新附上。
     const entrant = { characterId: character.id, password };
     if (needsApplication(party)) {
-      const status = await wait(write.apply(target, slot.id, entrant));
+      const status = await send(operation, party.id, (target) =>
+        write.apply(target, slot.id, entrant),
+      );
       // 沒有成為待審，也沒有入隊，不能當成成功。
       if (status === 'CANCELLED') return ERROR_MESSAGES.PARTY_ACTIVITY_CONFLICT;
     } else {
-      await wait(write.join(target, slot.id, entrant));
+      await send(operation, party.id, (target) => write.join(target, slot.id, entrant));
     }
     onEntered(party.id);
     return undefined;
@@ -199,6 +266,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
       applying: needsApplication(party),
       characters,
       confirm: (chosen) => {
+        if (!operation.live()) return;
         setStep(undefined);
         void run(account, party.id, (next, again = password) =>
           occupy(next, party, slot, chosen, again),
@@ -226,6 +294,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
   }
 
   return {
+    account: current,
     busyId: busy?.partyId,
     failure,
     /** 操作太頻繁時，距離可以再送出的秒數。 */
@@ -234,9 +303,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     quickJoining: busy !== undefined && busy.partyId === undefined,
     /** 正在送出，或等待使用者輸入密碼、選擇角色。 */
     active: busy !== undefined || step !== undefined,
-    cancel: () => {
-      setStep(undefined);
-    },
+    cancel,
     clear: () => {
       setFailure(undefined);
     },
@@ -259,10 +326,10 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
       setFailure(undefined);
       request(
         ({ account, character }) => {
-          const visit: Action = async ({ wait }, password) => {
+          const visit: Action = async (operation, password) => {
             if (password === undefined) {
               // 沒有目前角色就無法送出進房，密碼房不先要求輸入密碼。
-              const party = await wait(
+              const party = await operation.wait(
                 read(partyId, account.id).catch((error: unknown) => {
                   const locked =
                     error instanceof ApiError && error.code === 'PARTY_PASSWORD_REQUIRED';
@@ -276,11 +343,8 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
               }
             }
             if (!character) return ERROR_MESSAGES.IDENTITY_CURRENT_CHARACTER_REQUIRED;
-            await wait(
-              write.visit(
-                { partyId, account: account.id },
-                { characterId: character.id, password },
-              ),
+            await send(operation, partyId, (target) =>
+              write.visit(target, { characterId: character.id, password }),
             );
             onEntered(partyId);
             return undefined;
@@ -320,7 +384,9 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
       void run(account, partyId, async (operation, password) => {
         const { wait } = operation;
         if (password) {
-          await wait(write.visit({ partyId, account }, { characterId: visitor.id, password }));
+          await send(operation, partyId, (target) =>
+            write.visit(target, { characterId: visitor.id, password }),
+          );
         }
         const party = await wait(read(partyId, account));
         const slot = party.slots.find(({ slot_order }) => slot_order === slotOrder);

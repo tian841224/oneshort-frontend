@@ -1,26 +1,33 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { LayoutGrid } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ApiError, errorMessage, retryDeadline, useRetrySeconds } from '../../../shared/api';
 import { commonCopy } from '../../../shared/i18n/common-copy';
-import { useRealtimeRoom } from '../../../shared/realtime';
 import { formatSchedule } from '../../../shared/time/schedule';
 import { Button } from '../../../shared/ui/button';
 import { useOnline } from '../../../shared/ui/connectivity';
 import { useJobClasses } from '../../catalog';
-import { useKnowsOwnCharacters, useMe, useOwnCharacters } from '../../identity';
+import {
+  confirmedMe,
+  useKnowsOwnCharacters,
+  useMe,
+  useOwnCharacters,
+  useReadMeState,
+} from '../../identity';
+import { canManageParty, partyKeys } from '../access';
 import { entryCopy, lobbyCopy, roomCopy } from '../copy';
+import { PartySubscription } from '../events';
 import { closeReasonCopy, editCopy, explain, pageCopy as copy, statusCopy } from '../page-copy';
-import { usePartyEvents } from '../events';
+import { usePartyEvents } from '../page-events';
+import { type Operation, useOperation } from '../hooks/use-operation';
 import { type PartyEntry, usePartyEntry } from '../hooks/use-party-entry';
-import type { PartyNotification } from '../outcome';
 import {
   useApplicationQueue,
   useCloseParty,
-  useLeaveVisit,
   useParty,
-  usePartyWrites,
   usePendingApplications,
-} from '../queries';
+} from '../page-queries';
+import { usePartyWrites } from '../queries';
 import {
   type BlockedRoom,
   departure,
@@ -40,6 +47,26 @@ import type { Editing } from './room-editor';
 import { RoomThumbnail } from './room-thumbnail';
 import { SlotList } from './slot-list';
 import { MethodTag, tagStyle } from './tags';
+
+/** 房間頁上開著的視窗。由頁面保存，房間收起時一起關閉。 */
+type Dialog =
+  | { kind: 'close' | 'review' }
+  | { kind: 'edit'; editing: Editing }
+  | { kind: 'member'; action: MemberAction };
+
+/** 房間收起、關閉或失去管理權後，視窗是否還能開著。 */
+function isAllowed(dialog: Dialog, party: Party) {
+  switch (dialog.kind) {
+    case 'review':
+      return canManageParty(party) && party.requires_approval;
+    case 'member':
+      return dialog.action.kind === 'leave' || dialog.action.kind === 'withdraw'
+        ? party.status !== 'CLOSED'
+        : canManageParty(party);
+    default:
+      return canManageParty(party);
+  }
+}
 
 /** 進房、入席後留在同一頁，由重讀的房間內容更新畫面。 */
 function stay() {
@@ -65,8 +92,42 @@ export function RoomPage({
   /** 看不到這間房，要退回大廳。 */
   onBlocked: (reason: BlockedRoom['reason']) => void;
 }) {
+  const client = useQueryClient();
   const party = useParty(partyId);
-  const { data: me } = useMe();
+  const identity = useMe();
+  const me = confirmedMe(identity);
+  const account = me?.account.id;
+  const readMe = useReadMeState();
+  const operation = useOperation<Dialog>(
+    me === null ? null : account,
+    () => client.getQueryData([...partyKeys.detail(partyId), account]) !== undefined,
+  );
+  const { dialog, leaving } = operation;
+  const [Editor, setEditor] = useState<typeof RoomEditor>();
+  const data = me === undefined ? undefined : party.data;
+  if (dialog && !(data && isAllowed(dialog, data))) {
+    const unsent = !operation.unsettled;
+    // 重新確認身分時也會收起，這時操作直接作廢，不說明。
+    operation.hide(
+      dialog.kind !== 'edit' || !Editor || !me
+        ? undefined
+        : data
+          ? editCopy.stopped(data.status === 'CLOSED', unsent)
+          : editCopy.interrupted(unsent),
+    );
+  } else if (operation.pending && !operation.hidden && !party.data) operation.hide();
+  // 撤銷通知或身分核對可能比離開看房、關房的結果早到，確認仍是同一個帳號才回到大廳。
+  const went = useRef(false);
+  const go = useEffectEvent(() => {
+    const current = readMe();
+    if (went.current || leaving !== 'done' || !current.ready) return;
+    if (current.data?.account.id !== operation.account) return;
+    went.current = true;
+    onBack();
+  });
+  useEffect(() => {
+    go();
+  }, [leaving, me, identity.fetchStatus]);
   const entry = usePartyEntry(stay);
   const online = useOnline();
   const seconds = useRetrySeconds(retryDeadline(party.error, party.errorUpdatedAt));
@@ -108,8 +169,11 @@ export function RoomPage({
     else onBlocked(seen ? 'expired' : 'locked');
   });
   useEffect(() => {
-    if (blocked) leave();
-  }, [blocked]);
+    // 離開看房或關房已送出時，由操作的結果決定去向。
+    if (blocked && !leaving) leave();
+  }, [blocked, leaving]);
+  // 等待期間收到的個人通知比操作的結果明確，例如已被踢出，優先顯示。
+  const failure = entry.failure?.text ?? (dialog || !me ? undefined : operation.text);
 
   const back = (
     <Button variant="secondary" onClick={onBack}>
@@ -126,6 +190,8 @@ export function RoomPage({
   );
 
   function content() {
+    // 離開看房或關房送出後由操作的結果決定去向，等待期間不先變成已關閉的房間。
+    if (leaving && (blocked || party.data?.status === 'CLOSED')) return <RoomSkeleton />;
     if (blocked) return null;
     if (party.data) {
       return (
@@ -133,7 +199,11 @@ export function RoomPage({
         <Room
           key={me?.account.id}
           party={party.data}
+          operation={operation}
+          Editor={Editor}
+          onEditor={setEditor}
           entry={entry}
+          failure={failure}
           onBack={onBack}
           onHistory={onHistory}
           onLeaving={() => {
@@ -157,7 +227,16 @@ export function RoomPage({
       <Notice
         title={roomCopy.detail}
         icon={LayoutGrid}
-        text={<p role="alert">{party.error ? errorMessage(party.error) : lobbyCopy.unavailable}</p>}
+        text={
+          <>
+            {failure && (
+              <p role="alert" className="mb-2 text-danger">
+                {failure}
+              </p>
+            )}
+            <p role="alert">{party.error ? errorMessage(party.error) : lobbyCopy.unavailable}</p>
+          </>
+        }
       >
         {back}
         {reload}
@@ -167,6 +246,9 @@ export function RoomPage({
 
   return (
     <>
+      {party.dataUpdatedAt > 0 && !leaving && (
+        <PartyEvents partyId={partyId} account={me?.account.id} party={party.data} entry={entry} />
+      )}
       {content()}
       <EntryDialogs entry={entry} />
     </>
@@ -198,37 +280,55 @@ function standing({ status, viewer }: Party, full: boolean) {
   return Object.hasOwn(statusCopy, status) ? statusCopy[status] : status;
 }
 
-function Subscription({ room, onJoined }: { room: string; onJoined: () => void }) {
-  useRealtimeRoom(room, onJoined);
-  return null;
-}
-
 /** 房間的即時更新。離開房間期間卸載，不因資格消失而重讀即將離開的畫面。 */
 function PartyEvents({
+  account,
+  partyId,
   party,
-  onNotified,
+  entry,
 }: {
-  party: Party;
-  onNotified: (notification: PartyNotification) => void;
+  account: string | undefined;
+  partyId: string;
+  party: Party | undefined;
+  entry: PartyEntry;
 }) {
-  const { subscription, refresh } = usePartyEvents(party, onNotified);
+  const own = useOwnCharacters();
+  const { subscription, refresh } = usePartyEvents(partyId, party, (notification) => {
+    if (!account) return;
+    const text = explain(notification, own ?? []);
+    if (text) entry.report(partyId, text);
+  });
   return (
     subscription && (
-      <Subscription key={subscription} room={'party:' + party.id} onJoined={() => void refresh()} />
+      <PartySubscription
+        key={subscription}
+        account={account}
+        partyId={partyId}
+        onJoined={() => void refresh()}
+      />
     )
   );
 }
 
 function Room({
   party,
+  operation,
+  Editor,
+  onEditor,
   entry,
+  failure,
   onBack,
   onHistory,
   onLeaving,
   children,
 }: {
   party: Party;
+  operation: ReturnType<typeof useOperation<Dialog>>;
+  /** 編輯視窗，第一次開啟時才下載。 */
+  Editor: typeof RoomEditor | undefined;
+  onEditor: (editor: () => typeof RoomEditor) => void;
   entry: PartyEntry;
+  failure: string | undefined;
   onBack: () => void;
   onHistory: () => void;
   /** 本人確認離隊，送出前呼叫。 */
@@ -237,19 +337,13 @@ function Room({
 }) {
   const { viewer } = party;
   const online = useOnline();
-  const { data: me } = useMe();
+  const me = confirmedMe(useMe());
   const own = useOwnCharacters();
   const known = useKnowsOwnCharacters();
   const { data: jobs } = useJobClasses();
-  const exit = useLeaveVisit(party.id);
-  const close = useCloseParty(party.id);
-  const { update, updateSlot } = usePartyWrites();
-  const [closing, setClosing] = useState(false);
-  /** 正在切換招募或隱藏。 */
-  const [working, setWorking] = useState(false);
-  const [editing, setEditing] = useState<Editing>();
-  const [Editor, setEditor] = useState<typeof RoomEditor>();
-  const [action, setAction] = useState<MemberAction>();
+  const { update, updateSlot, exit } = usePartyWrites();
+  const close = useCloseParty();
+  const { dialog, run } = operation;
   // 入隊後其他角色仍可申請，這時 has_pending_application 固定為 false。
   const applied = viewer.has_pending_application || (viewer.is_member && party.requires_approval);
   const applications = usePendingApplications(party.id, applied ? me?.account.id : undefined);
@@ -290,77 +384,61 @@ function Room({
     slot_count: party.slots.length,
   });
   const state = standing(party, method === 'full');
-  const busy = entry.active || exit.isPending || working;
+  const busy = entry.active || operation.pending === true;
   const ended = party.status === 'CLOSED';
-  const managing = viewer.is_manager && !ended;
+  const managing = canManageParty(party);
   const reviewable = managing && party.requires_approval;
   const queue = useApplicationQueue(party.id, reviewable ? me?.account.id : undefined);
-  const [reviewing, setReviewing] = useState(false);
-  // 失去管理資格就關閉視窗，恢復資格後也不自動開啟。
-  if (reviewing && !reviewable) setReviewing(false);
   const canExit = inside && !viewer.is_member && visitable;
 
   // 換頁或按下的按鈕消失後，焦點移到標題，鍵盤與螢幕閱讀器才知道目前的畫面。
   const heading = useRef<HTMLHeadingElement>(null);
   const title = ended ? copy.ended : inside ? copy.title : roomCopy.detail;
   useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
+    // 房間重新顯示時可能正在輸入聊天訊息，不移走焦點。
+    if (!document.activeElement?.matches('input, textarea'))
+      heading.current?.focus({ preventScroll: true });
   }, [title]);
   useEffect(() => {
     if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
-  }, [state, seated.length, action, closing, reviewing, editing]);
+  }, [state, seated.length, dialog]);
 
-  /** 開始其他操作。編輯視窗還在下載時不再開啟，避免兩個視窗疊在一起。 */
+  /** 同一個畫面只說明最近一次操作的結果。 */
+  function open(next: Dialog) {
+    entry.clear();
+    operation.open(next);
+  }
+  /** 開始不需要視窗的操作。編輯視窗還在下載時不再開啟，避免疊在一起。 */
   function start() {
     entry.clear();
-    setEditing(undefined);
-  }
-
-  function open(next: MemberAction) {
-    start();
-    setAction(next);
+    operation.close();
   }
 
   /** 按下後立即送出，不另外開啟視窗。 */
-  async function toggle(send: (target: Parameters<typeof update>[0]) => Promise<unknown>) {
+  function toggle(send: (target: Parameters<typeof update>[0]) => Promise<unknown>) {
     if (!me) return;
     start();
-    setWorking(true);
-    try {
-      await send({ partyId: party.id, account: me.account.id });
-    } catch (error) {
-      entry.fail(party.id, error);
-    }
-    setWorking(false);
+    const target = { partyId: party.id, account: me.account.id };
+    void run({ send: () => send(target), done: () => editCopy.saved });
   }
 
   /**
    * 下載期間不停用按鈕，視窗關閉後焦點才能回到按鈕。
    * 開著的分頁在網站更新後會找不到舊的檔案，下載失敗時留在房間頁說明。
    */
-  async function edit(next: Editing) {
-    entry.clear();
-    setEditing(next);
+  async function edit(editing: Editing) {
+    const next: Dialog = { kind: 'edit', editing };
+    open(next);
     try {
       const { default: editor } = await import('./room-editor');
-      setEditor(() => editor);
+      onEditor(() => editor);
     } catch {
-      setEditing(undefined);
-      entry.report(party.id, editCopy.unavailable);
+      operation.dismiss(next, editCopy.unavailable);
     }
   }
 
   return (
     <div className="flex min-h-full flex-col">
-      {[exit, close].every(({ isPending, isSuccess }) => !isPending && !isSuccess) && (
-        <PartyEvents
-          party={party}
-          onNotified={(notification) => {
-            const text = explain(notification, own ?? []);
-            if (text) entry.report(party.id, text);
-          }}
-        />
-      )}
       <div className="flex h-8.5 items-center gap-2.5">
         <h2 ref={heading} tabIndex={-1} className={headingStyle + ' mr-auto outline-none'}>
           {title}
@@ -374,13 +452,10 @@ function Room({
               (ended ? onHistory : onBack)();
               return;
             }
-            entry.clear();
-            exit.mutate(undefined, {
-              onSuccess: onBack,
-              onError: (error) => {
-                entry.fail(party.id, error);
-              },
-            });
+            if (!me) return;
+            start();
+            const target = { partyId: party.id, account: me.account.id };
+            void run({ send: () => exit(target), leaves: true });
           }}
         >
           {canExit ? copy.exit : ended ? copy.history : roomCopy.back}
@@ -444,9 +519,9 @@ function Room({
         </h3>
         <ReviewEntry
           queue={queue}
+          disabled={busy}
           onOpen={() => {
-            setEditing(undefined);
-            setReviewing(true);
+            open({ kind: 'review' });
           }}
         />
       </div>
@@ -456,9 +531,9 @@ function Room({
           <p className="mb-2 text-md text-danger">{closeReasonCopy[party.close_reason]}</p>
         )}
       {/* 還沒進房時，底部的「進入房間」按鈕已經顯示倒數。 */}
-      {(entry.failure !== undefined || (inside && entry.seconds > 0)) && (
+      {(failure !== undefined || (inside && entry.seconds > 0)) && (
         <div className="mb-2 flex flex-wrap gap-x-3 text-md text-danger">
-          {entry.failure && <p role="alert">{entry.failure.text}</p>}
+          {failure !== undefined && <p role="alert">{failure}</p>}
           {inside && entry.seconds > 0 && <p>{commonCopy.retryIn(entry.seconds)}</p>}
         </div>
       )}
@@ -474,20 +549,23 @@ function Room({
         canToggle={managing && leader}
         disabled={!online || busy || entry.seconds > 0}
         onJoin={(slot, characters) => {
-          setEditing(undefined);
+          start();
           entry.joinSlot(party, slot, characters);
         }}
-        onAction={open}
+        onAction={(action) => {
+          open({ kind: 'member', action });
+        }}
         onEdit={(slot) => void edit({ name: 'slot', slot })}
-        onToggle={({ id, is_open }) =>
-          void toggle((target) => updateSlot(target, id, { is_open: !is_open }))
-        }
+        onToggle={({ id, is_open }) => {
+          toggle((target) => updateSlot(target, id, { is_open: !is_open }));
+        }}
       />
       {visitable && !inside && (
         <Bottom>
           <Button
             disabled={!online || busy || entry.seconds > 0}
             onClick={() => {
+              start();
               entry.enter(party.id);
             }}
           >
@@ -507,7 +585,10 @@ function Room({
               className="enabled:text-title"
               disabled={!online || busy || entry.seconds > 0}
               onClick={() => {
-                open({ kind: 'leave', characters: leavers, complete: known });
+                open({
+                  kind: 'member',
+                  action: { kind: 'leave', characters: leavers },
+                });
               }}
             >
               {copy.leave}
@@ -519,8 +600,7 @@ function Room({
               className="enabled:text-title"
               disabled={!online || busy || entry.seconds > 0}
               onClick={() => {
-                start();
-                setClosing(true);
+                open({ kind: 'close' });
               }}
             >
               {copy.close}
@@ -531,11 +611,11 @@ function Room({
               variant="secondary"
               className="enabled:text-title"
               disabled={!online || busy || entry.seconds > 0}
-              onClick={() =>
-                void toggle((target) =>
+              onClick={() => {
+                toggle((target) =>
                   update(target, { hidden: party.status !== 'HIDDEN' }, undefined),
-                )
-              }
+                );
+              }}
             >
               {party.status === 'HIDDEN' ? copy.publish : copy.hide}
             </Button>
@@ -550,60 +630,64 @@ function Room({
           )}
         </Bottom>
       )}
-      {closing && !ended && (
-        <CloseDialog
-          close={close}
-          onClosed={onBack}
-          onLost={(reason) => {
-            setClosing(false);
-            entry.report(party.id, reason);
-          }}
-          onCancel={() => {
-            setClosing(false);
-          }}
-        />
-      )}
-      {editing && Editor && me && (
-        <Editor
-          editing={editing}
+      {dialog && me && (
+        <RoomDialog
+          dialog={dialog}
           party={party}
           account={me.account.id}
-          applications={queue.data?.length ?? 0}
-          onClose={() => {
-            setEditing(undefined);
-          }}
-          onLost={(reason) => {
-            setEditing(undefined);
-            entry.report(party.id, reason);
-          }}
-        />
-      )}
-      {reviewing && me && (
-        <ReviewDialog
-          party={party}
-          account={me.account.id}
+          operation={operation}
+          Editor={Editor}
           jobs={jobs}
           queue={queue}
-          onClose={() => {
-            setReviewing(false);
-          }}
-        />
-      )}
-      {action && !ended && me && (
-        <MemberDialog
-          action={action}
-          partyId={party.id}
-          account={me.account.id}
+          onClosing={() => close({ partyId: party.id, account: me.account.id })}
           onLeaving={onLeaving}
-          onClose={(reason) => {
-            setAction(undefined);
-            // 視窗開著時收到的通知更明確，例如申請被婉拒，不用一般說明蓋掉。
-            if (reason && !entry.failure) entry.report(party.id, reason);
-          }}
         />
       )}
     </div>
   );
+}
+
+function RoomDialog({
+  dialog,
+  Editor,
+  jobs,
+  queue,
+  onClosing,
+  onLeaving,
+  ...props
+}: {
+  dialog: Dialog;
+  party: Party;
+  account: string;
+  operation: Operation;
+  Editor: typeof RoomEditor | undefined;
+  jobs: ReturnType<typeof useJobClasses>['data'];
+  queue: ReturnType<typeof useApplicationQueue>;
+  onClosing: () => Promise<void>;
+  onLeaving: () => void;
+}) {
+  switch (dialog.kind) {
+    case 'close':
+      return <CloseDialog operation={props.operation} send={onClosing} />;
+    case 'review':
+      return <ReviewDialog {...props} jobs={jobs} queue={queue} />;
+    case 'edit':
+      return (
+        Editor && (
+          <Editor {...props} editing={dialog.editing} applications={queue.data?.length ?? 0} />
+        )
+      );
+    case 'member':
+      return (
+        <MemberDialog
+          action={dialog.action}
+          partyId={props.party.id}
+          account={props.account}
+          operation={props.operation}
+          onLeaving={onLeaving}
+        />
+      );
+  }
 }
 
 function Bottom({ children }: { children: ReactNode }) {

@@ -9,7 +9,7 @@ import {
   type Channel,
   chatRequest,
   lastMessage,
-  lostGuildAccess,
+  lostChatAccess,
   type OutgoingMessage,
   useSendMessage,
 } from '../queries';
@@ -93,7 +93,8 @@ export function useOutbox(
   function deliver(message: Pending) {
     const { id, body, tag } = message;
     const stop = sendMessage(message, (error) => {
-      if (channel.guild && lostGuildAccess(error)) {
+      // 隊聊發言被拒可能只是目前角色不在隊，其他角色仍有讀取資格。
+      if (channel.guild && lostChatAccess(error)) {
         for (const item of active.values()) item.stop();
         active.clear();
         setPending([]);

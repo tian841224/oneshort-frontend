@@ -15,6 +15,7 @@ export {
   type ApiClient,
 } from './client';
 export { ApiError, isRetryable, NetworkError, type ErrorCode, type ProblemField } from './errors';
+export { outdateReads, readCurrent, readCurrentItems } from './current-read';
 export { keepsIdempotencyKey, useIdempotencyKey, useIntentKey } from './idempotency';
 export { errorMessage } from './messages';
 export { usePages } from './pages';

@@ -35,16 +35,6 @@ export async function getLobbyMessages(signal: AbortSignal) {
   return data.items;
 }
 
-/** 本人這次入隊後的訊息，範圍同大廳。沒有資格時回 404。 */
-export async function getPartyMessages(partyId: string, signal: AbortSignal) {
-  const { data } = await api.GET('/parties/{partyId}/messages', {
-    signal,
-    params: { path: { partyId } },
-  });
-  if (!data) throw new Error('隊伍聊天紀錄缺少回應內容');
-  return data.items;
-}
-
 /** 從最近七天的最新一百則往前分頁，每頁由舊到新。 */
 export async function getGuildMessages(
   guildId: string,

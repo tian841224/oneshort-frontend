@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { ApiError, errorMessage } from '../../../shared/api';
+import { useReadMeState } from '../../identity';
 import { entryCopy as copy } from '../copy';
-import { useReadParty } from '../queries';
+import { enteringParty, partyKeys, useReadParty } from '../queries';
 import { lobbyFilters } from '../rules';
 
 const roomPath = (partyId: string) => '/parties/' + partyId;
@@ -9,9 +11,23 @@ const roomPath = (partyId: string) => '/parties/' + partyId;
 /** 前往房間頁，已經在這間房時不動作。從大廳或參與紀錄進入時記下來源，回去時才能恢復。 */
 export function useEnterParty() {
   const router = useRouter();
+  const client = useQueryClient();
+  const readMe = useReadMeState();
   return (partyId: string) => {
     const { pathname, search, state } = router.state.location;
     if (pathname === roomPath(partyId)) return;
+    const me = readMe();
+    const detail =
+      me.ready &&
+      me.data &&
+      client.getQueryState([...partyKeys.detail(partyId), me.data.account.id]);
+    if (
+      detail &&
+      detail.status === 'success' &&
+      !detail.isInvalidated &&
+      detail.fetchStatus === 'idle'
+    )
+      enteringParty.add(detail);
     void router.navigate({
       to: '/parties/$partyId',
       params: { partyId },

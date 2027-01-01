@@ -72,6 +72,231 @@ function press(name: string) {
 }
 
 describe('跳出閒置確認', () => {
+  it('同帳號重登後先等新的空提醒清單，不依前次通知要求房間詳情', async () => {
+    serveMember();
+    const { read } = serveParty(
+      idle({
+        scope: 'GUILD',
+        guild_id: '01a23ecd-4444-7000-8000-000000000001',
+        title: '舊會閒置房',
+      }),
+    );
+    serveNotices(idleNotice(id, 'WARNED'));
+    const { client } = await openApp();
+    await asked();
+    server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
+    act(notifySessionChanged);
+    await closed();
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    const notices = pendingResponse();
+    const check = vi.fn(() => notices.promise);
+    serveMember();
+    server.use(http.get(base + '/me/notifications', check));
+    read.mockClear();
+    try {
+      act(notifySessionChanged);
+      await waitFor(() => {
+        expect(check).toHaveBeenCalled();
+      });
+      expect(screen.queryByText('舊會閒置房')).toBeNull();
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      notices.resolve(HttpResponse.json({ items: [], next_cursor: null }));
+    }
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(read).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
+  });
+
+  it('大廳正讀取閒置詳情時被降職，進房不會沿用先前的管理者回覆', async () => {
+    const { state } = serveMember();
+    const guild = '01a23ecd-4444-7000-8000-000000000001';
+    const room = idle({
+      scope: 'GUILD',
+      guild_id: guild,
+      title: '撤權後仍在隊',
+      requires_approval: true,
+    });
+    const { read } = serveParty(room);
+    const gate = pendingResponse();
+    read.mockImplementationOnce(() => gate.promise);
+    serveNotices(idleNotice(id, 'WARNED'));
+    const { router, client } = await openApp();
+    try {
+      await waitFor(() => {
+        expect(read).toHaveBeenCalledOnce();
+      });
+      socket();
+      emit(
+        'guild.member_role_changed',
+        { guild_id: guild, account_id: state.me.account.id, role: 'MEMBER' },
+        'guild:' + guild,
+      );
+      await act(() => router.navigate({ to: '/parties/$partyId', params: { partyId: id } }));
+    } finally {
+      gate.resolve(HttpResponse.json({ ...room, viewer: { ...room.viewer, is_manager: true } }));
+    }
+    await asked();
+    expect(read.mock.calls.length).toBeGreaterThan(1);
+    press('稍後');
+    await shown('隊伍房間');
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(screen.queryByRole('button', { name: '編輯房間' })).toBeNull();
+  });
+
+  it('背景核對身分失敗後收起舊閒置提醒，重新確認帳號才顯示', async () => {
+    serveMember();
+    serveParty(idle({ title: '本人的閒置房' }));
+    serveNotices(idleNotice(id, 'WARNED'));
+    const { client } = await openApp();
+    await asked();
+    const queryKey = ['identity', 'me'];
+    server.use(http.get(base + '/me', () => problem(400, 'REQUEST_VALIDATION_FAILED')));
+    await act(() => client.invalidateQueries({ queryKey }));
+    expect(client.getQueryData(queryKey)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText('本人的閒置房')).toBeNull();
+      expect(screen.queryByRole('button', { name: '我還在' })).toBeNull();
+    });
+    serveMember();
+    await act(() => client.invalidateQueries({ queryKey }));
+    await asked();
+  });
+
+  it('閒置中的公會房暫時讀取失敗時仍能確認在線', async () => {
+    serveMember();
+    const { read } = serveParty(idle({ scope: 'GUILD', title: '本會的閒置房' }));
+    serveNotices(idleNotice(id, 'WARNED'));
+    const { client } = await openApp();
+    await asked();
+    read.mockImplementation(() => limited('REQUEST_RATE_LIMITED', 30));
+    await act(() => client.invalidateQueries({ queryKey: ['party', 'detail', id] }));
+    expect(dialog(TITLE).getByText('本會的閒置房')).toBeTruthy();
+    expect(dialog(TITLE).getByRole<HTMLButtonElement>('button', { name: '我還在' }).disabled).toBe(
+      false,
+    );
+  });
+
+  it('同帳號重登時先隱藏上次的公會閒置提醒，重讀詳情被拒絕也不恢復', async () => {
+    serveMember();
+    const title = '原公會閒置隊伍';
+    const { read } = serveParty(
+      idle({ scope: 'GUILD', guild_id: '01a23ecd-4444-7000-8000-000000000001', title }),
+    );
+    serveNotices(idleNotice(id, 'WARNED'));
+    const { client } = await openApp();
+    await asked();
+    expect(screen.getByText(title)).toBeTruthy();
+    server.use(http.get(base + '/me', () => problem(401, 'ACCESS_SESSION_REQUIRED')));
+    act(notifySessionChanged);
+    await closed();
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    const gate = pendingResponse();
+    const recheck = vi.fn(() => gate.promise);
+    read.mockImplementation(recheck);
+    serveMember();
+    try {
+      act(notifySessionChanged);
+      await waitFor(() => {
+        expect(recheck).toHaveBeenCalled();
+      });
+      expect(screen.queryByText(title)).toBeNull();
+    } finally {
+      gate.resolve(problem(404, 'PARTY_NOT_FOUND'));
+    }
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(screen.queryByText(title)).toBeNull();
+    expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
+  });
+
+  it.each(['指定', '前綴', '單房撤銷推播', '單房訂閱遭拒後收起閒置提醒'])(
+    '在大廳收到公會%s撤權時立即收起閒置房名，重讀失敗也不能恢復',
+    async (event) => {
+      const guild = '01a23ecd-4444-7000-8000-000000000001';
+      const { state } = serveMember();
+      const { read } = serveParty(idle({ scope: 'GUILD', guild_id: guild, title: '公會閒置隊伍' }));
+      serveNotices(idleNotice(id, 'WARNED'));
+      const { client } = await openApp();
+      await asked();
+      socket();
+      expect(screen.getByText('公會閒置隊伍')).toBeTruthy();
+      const gate = pendingResponse();
+      const before = read.mock.calls.length;
+      read.mockImplementation(() => gate.promise);
+      if (event === '單房撤銷推播')
+        emit('subscription.revoked', { room: 'party:' + id }, 'account:1');
+      else if (event.startsWith('單房')) {
+        const subscription = FakeSocket.last.sent.find(
+          (frame) => frame.op === 'subscribe' && frame.room === 'party:' + id,
+        );
+        expect(subscription).toBeDefined();
+        act(() => {
+          FakeSocket.last.receive({
+            op: 'error',
+            ref: subscription?.ref,
+            code: 'ACCESS_FORBIDDEN',
+            message: '',
+          });
+        });
+      } else
+        emit(
+          'subscription.revoked',
+          event === '前綴' ? { room_prefixes: ['guild'] } : { rooms: ['guild:' + guild] },
+          'account:1',
+        );
+      await closed();
+      await waitFor(() => {
+        expect(read.mock.calls.length).toBeGreaterThan(before);
+      });
+      gate.resolve(problem(400, 'REQUEST_VALIDATION_FAILED'));
+      await waitFor(() => {
+        expect(client.getQueryState(['party', 'detail', id, state.me.account.id])?.status).toBe(
+          'error',
+        );
+      });
+      expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
+      expect(screen.queryByText('公會閒置隊伍')).toBeNull();
+    },
+  );
+
+  it('首批通知尚未回覆就收到閒置推播時，捨棄舊請求並補讀', async () => {
+    serveMember();
+    serveParty(idle());
+    const notices = serveNotices();
+    const gate = pendingResponse();
+    let waiting = false;
+    server.use(
+      http.get(
+        base + '/me/notifications',
+        () => {
+          waiting = true;
+          return gate.promise;
+        },
+        { once: true },
+      ),
+    );
+    await openApp();
+    await waitFor(() => {
+      expect(waiting).toBe(true);
+    });
+    socket();
+    const notice = idleNotice(id, 'WARNED');
+    notices.state.items = [notice];
+    notify(notice);
+    gate.resolve(HttpResponse.json({ items: [], next_cursor: null }));
+    expect(await asked()).toBeTruthy();
+  });
+
   it('在大廳也會跳出，按我還在後送出一次並關閉', async () => {
     serveMember();
     const { confirm, read } = serveParty(idle());

@@ -18,6 +18,8 @@ import {
 import { FakeSocket } from '../mocks/fake-socket';
 import {
   base,
+  limited,
+  member,
   otherAccount,
   pendingResponse,
   problem,
@@ -27,6 +29,7 @@ import {
 import { said } from '../features/messaging/fixtures';
 import type { ChatMessage } from '../features/messaging/rules';
 import { jobs, party, room, seated, serveParty, slot } from '../features/party/fixtures';
+import { restartQueries } from '../shared/api';
 import { emitSessionEvent } from '../shared/api/session-events';
 import './-community';
 
@@ -139,6 +142,267 @@ function servePage(viewer: Partial<Party['viewer']>, seat = slot(5), last = slot
 const seat = slot(5, { member: seated(roles.hoshino) });
 
 describe('聊天室清單', () => {
+  it.each([
+    ['原公會房在前', 404],
+    ['其他房在前', 404],
+    ['原公會房在前', 429],
+    ['其他房在前', 429],
+  ] as const)(
+    '失權後首份在隊清單晚到，%s、隊聊預備回 %i 也不短暫顯示原公會房',
+    async (order, status) => {
+      const guild = '01a23ecd-d6b0-7a12-8256-2496582960b1';
+      const old = room(4, '原公會房', { scope: 'GUILD', guild_id: guild });
+      const first = pendingResponse();
+      const detail = pendingResponse();
+      const history = pendingResponse();
+      const mine = vi.fn(() => HttpResponse.json({ items: [dragon], next_cursor: null }));
+      const chat = vi.fn(() => history.promise);
+      const memberships = vi.fn(() => limited());
+      server.use(
+        http.get(base + '/guilds', () => HttpResponse.json({ items: [], next_cursor: null })),
+        http.get(base + '/me/guilds', () => memberships()),
+        http.get(base + '/guilds/' + guild, () => detail.promise),
+        http.get(base + '/parties', ({ request }) => {
+          if (!new URL(request.url).searchParams.has('mine')) return undefined;
+          const current = mine();
+          return mine.mock.calls.length === 1 ? first.promise : current;
+        }),
+        http.get(base + '/parties/' + old.id + '/messages', () => chat()),
+        http.get(base + '/parties/' + dragon.id + '/messages', () =>
+          HttpResponse.json({ items: [], next_cursor: null }),
+        ),
+      );
+      const { client } = await open('/guilds/' + guild);
+      await waitFor(() => {
+        expect(mine).toHaveBeenCalledOnce();
+        expect(memberships).toHaveBeenCalledOnce();
+      });
+      detail.resolve(problem(404, 'GUILD_NOT_FOUND'));
+      await waitFor(() => {
+        expect(client.getQueriesData({ queryKey: ['guild', 'detail', guild] })).toHaveLength(1);
+        expect(client.isFetching({ queryKey: ['guild', 'detail', guild] })).toBe(0);
+      });
+      const items = order === '原公會房在前' ? [old, dragon] : [dragon, old];
+      first.resolve(HttpResponse.json({ items, next_cursor: null }));
+      await waitFor(() => {
+        expect(entries()).toContain(dragon.title);
+      });
+      const beforeHistory = entries();
+      history.resolve(status === 429 ? limited() : problem(404, 'PARTY_NOT_FOUND'));
+      await advance(300);
+      expect(beforeHistory).not.toContain(old.title);
+      expect(entries()).not.toContain(old.title);
+      expect(entries()).toContain(dragon.title);
+      expect(chat).not.toHaveBeenCalled();
+      expect(mine).toHaveBeenCalledTimes(2);
+      expect(memberships).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['找不到', '已關閉'])('關房後核對%s且在隊清單被限流，只撤下該房隊聊', async (result) => {
+    const hidden = room(2, '舊隱藏房名', { status: 'HIDDEN' });
+    const page = servePage(
+      { is_member: true, is_manager: true },
+      slot(5, { member: seated(roles.hoshino, { role: 'LEADER' }) }),
+    );
+    page.state.party = {
+      ...page.state.party,
+      title: hidden.title,
+      status: 'HIDDEN',
+      hidden_reason: 'MANUAL',
+    };
+    serveParties([hidden, dragon], { [hidden.id]: [said(1, '關房前載入的訊息')] });
+    const { router } = await open('/parties/' + hidden.id);
+    await waitFor(() => {
+      expect(entries()).toContain(hidden.title);
+      expect(entries()).toContain(dragon.title);
+    });
+    choose(hidden.title);
+    await waitFor(() => {
+      expect(log().textContent).toContain('關房前載入的訊息');
+    });
+    const reread = vi.fn(() => limited());
+    const check = vi.fn(() =>
+      result === '找不到'
+        ? problem(404, 'PARTY_NOT_FOUND')
+        : HttpResponse.json({ ...page.state.party, status: 'CLOSED' }),
+    );
+    page.close.mockImplementationOnce(() => {
+      server.use(
+        http.get(base + '/parties', ({ request }) =>
+          new URL(request.url).searchParams.has('mine') ? reread() : undefined,
+        ),
+      );
+      page.read.mockImplementation(check);
+      return problem(404, 'PARTY_NOT_FOUND');
+    });
+    fireEvent.click(button('關閉房間'));
+    fireEvent.click(dialog('關閉房間').getByRole('button', { name: '關閉房間' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+      expect(reread).toHaveBeenCalled();
+    });
+    await advance(300);
+    expect(entries()).toContain(dragon.title);
+    expect(entries()).not.toContain(hidden.title);
+    expect(screen.queryByText('關房前載入的訊息')).toBeNull();
+    expect(check).toHaveBeenCalledOnce();
+    expect(reread).toHaveBeenCalledOnce();
+  });
+
+  it('撤銷公會資格不會移除公開和別會的隊聊或丟掉草稿', async () => {
+    const guild = '01a23ecd-4444-7000-8000-000000000001';
+    const other = room(3, '別會龍王團', { scope: 'GUILD', guild_id: dragon.id });
+    const team = room(4, '已退公會的隊伍', { scope: 'GUILD', guild_id: guild });
+    serveParties([raid, other, team]);
+    await open();
+    await waitFor(() => {
+      expect(entries()).toContain(team.title);
+    });
+    choose(raid.title);
+    await waitFor(() => {
+      expect(button('送出').disabled).toBe(false);
+    });
+    type('公開房的草稿');
+    choose(other.title);
+    await waitFor(() => {
+      expect(button('送出').disabled).toBe(false);
+    });
+    type('另一公會的草稿');
+    const gate = pendingResponse();
+    server.use(
+      http.get(base + '/parties', ({ request }) =>
+        new URL(request.url).searchParams.has('mine') ? gate.promise : undefined,
+      ),
+    );
+    revoke({ rooms: ['guild:' + guild] });
+    await waitFor(() => {
+      expect(entries() ?? []).not.toContain(team.title);
+    });
+    expect(input().value).toBe('另一公會的草稿');
+    choose(raid.title);
+    expect(input().value).toBe('公開房的草稿');
+    gate.resolve(problem(400, 'REQUEST_VALIDATION_FAILED'));
+  });
+
+  it('撤銷公會資格時即使在隊清單重讀失敗也收起該會的房間', async () => {
+    const guild = '01a23ecd-d6b0-7a12-8256-2496582960b1';
+    const team = room(2, '會內炎魔房', { scope: 'GUILD', guild_id: guild });
+    serveParties([team]);
+    await open();
+    await waitFor(() => {
+      expect(entries()).toContain(team.title);
+    });
+    const read = vi.fn();
+    server.use(
+      http.get(base + '/parties', ({ request }) => {
+        if (!new URL(request.url).searchParams.has('mine')) return undefined;
+        read();
+        return problem(403, 'ACCESS_FORBIDDEN');
+      }),
+    );
+    revoke({ rooms: ['guild:' + guild] });
+    await waitFor(() => {
+      expect(read).toHaveBeenCalled();
+    });
+    expect(entries() ?? []).not.toContain(team.title);
+    expect(screen.queryByText(team.title)).toBeNull();
+  });
+
+  it('背景核對身分失敗時隱藏隊聊，身分恢復才可查看', async () => {
+    serveParties([raid]);
+    const { client } = await open();
+    await waitFor(() => {
+      expect(entries()).toContain(raid.title);
+    });
+    const queryKey = ['identity', 'me'];
+    server.use(http.get(base + '/me', () => problem(400, 'REQUEST_VALIDATION_FAILED')));
+    await act(() => client.invalidateQueries({ queryKey }));
+    expect(client.getQueryData(queryKey)).toBeTruthy();
+    await waitFor(() => {
+      expect(entries() ?? []).not.toContain(raid.title);
+    });
+    await listed('大廳聊天');
+    serveMember();
+    await act(() => client.invalidateQueries({ queryKey }));
+    await waitFor(() => {
+      expect(entries()).toContain(raid.title);
+    });
+  });
+
+  it('背景身分重驗失敗時丟棄延遲的隊聊歷史和推播，同帳號恢復後重讀', async () => {
+    serveParties([raid], { [raid.id]: [said(1, '先前已確認的訊息')] });
+    const { client } = await open();
+    await listed('大廳聊天', raid.title);
+    choose(raid.title);
+    await screen.findByText('先前已確認的訊息');
+    const gate = pendingResponse();
+    const fresh = pendingResponse();
+    const read = vi
+      .fn(async () => (await fresh.promise).clone())
+      .mockImplementationOnce(() => gate.promise);
+    server.use(http.get(base + '/parties/' + raid.id + '/messages', () => read()));
+    const pending = client.invalidateQueries({ queryKey: ['messaging', 'chat', place(raid)] });
+    await waitFor(() => {
+      expect(read).toHaveBeenCalledOnce();
+    });
+    const queryKey = ['identity', 'me'];
+    server.use(http.get(base + '/me', () => problem(400, 'REQUEST_VALIDATION_FAILED')));
+    await act(() => client.invalidateQueries({ queryKey }));
+    await listed('大廳聊天');
+    receive(said(3, '未核對的推播'), place(raid));
+    gate.resolve(HttpResponse.json({ items: [said(2, '未核對的歷史')], next_cursor: null }));
+    await act(() => pending);
+    serveMember();
+    await act(() => client.invalidateQueries({ queryKey }));
+    try {
+      await waitFor(() => {
+        expect(title()).toBe(raid.title);
+        expect(read).toHaveBeenCalledTimes(2);
+      });
+      expect(log().textContent).not.toContain('未核對');
+    } finally {
+      fresh.resolve(HttpResponse.json({ items: [said(4, '恢復後的新訊息')], next_cursor: null }));
+    }
+    await screen.findByText('恢復後的新訊息');
+    receive(said(5, '恢復後的推播'), place(raid));
+    await screen.findByText('恢復後的推播');
+    expect(log().textContent).not.toContain('未核對');
+  });
+
+  it('身分重驗期間收到會籍撤銷，恢復原帳號後保留公開隊聊，撤下原會籍隊聊', async () => {
+    const guild = '01a23ecd-d6b0-7a12-8256-2496582960b1';
+    const team = room(4, '已撤銷的會內房', { scope: 'GUILD', guild_id: guild });
+    serveParties([team, raid]);
+    await open();
+    await waitFor(() => {
+      expect(entries()).toContain(team.title);
+    });
+    const { promise, resolve } = pendingResponse();
+    const same: unknown = await (await fetch(base + '/me')).json();
+    server.use(
+      http.get(base + '/me', () => promise),
+      http.get(base + '/parties', ({ request }) =>
+        new URL(request.url).searchParams.has('mine')
+          ? problem(403, 'ACCESS_FORBIDDEN')
+          : undefined,
+      ),
+    );
+    act(() => {
+      emitSessionEvent('changed');
+    });
+    await listed('大廳聊天');
+    act(() => {
+      FakeSocket.last.accept();
+    });
+    revoke({ rooms: ['guild:' + guild] });
+    resolve(HttpResponse.json(same as object));
+    await waitFor(() => {
+      expect(entries()).toContain(raid.title);
+    });
+    expect(entries()).not.toContain(team.title);
+  });
+
   it('沒有加入隊伍時，桌機的清單只有大廳聊天，手機不顯示清單', async () => {
     const { readMine } = serveParties([]);
     await open();
@@ -287,18 +551,24 @@ describe('聊天室清單', () => {
     });
   }
 
-  it('離隊後重讀失敗時仍移除該隊，還有其他角色在隊時保留', async () => {
+  it('離隊後重讀失敗時先移除該隊，讀到還有其他角色在隊才重新出現', async () => {
     serveParties([raid, dragon]);
     servePage({ is_member: true }, seat, slot(6, { member: seated(roles.aoi) }));
     await open('/parties/' + raid.id);
     await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程');
     const failed = failMine();
     await leave();
-    expect(failed).toHaveBeenCalled();
-    expect(entries()).toEqual(['大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程']);
-    await leave();
     await listed('大廳聊天', '龍王首推，會帶流程');
+    expect(failed).toHaveBeenCalled();
     expect(title()).toBe('大廳聊天');
+    serveParties([raid, dragon]);
+    act(() => {
+      FakeSocket.last.emit('system.resync');
+    });
+    // 重新同步後，最多隨機延後 5 秒才重讀。
+    await advance(5000);
+    await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程');
+    expect(title()).toBe('炎魔兩場・入口集合');
   });
 
   it('所有角色一次離隊後，重讀失敗時仍移除該隊', async () => {
@@ -310,18 +580,6 @@ describe('聊天室清單', () => {
     await leave(true);
     await listed('大廳聊天', '龍王首推，會帶流程');
     expect(failed).toHaveBeenCalled();
-  });
-
-  it('讀不到自己的角色清單時，不知道是否還有角色在隊，離隊後保留該隊', async () => {
-    server.use(http.get(base + '/me/characters', () => problem(400, 'REQUEST_VALIDATION_FAILED')));
-    serveParties([raid]);
-    servePage({ is_member: true }, seat, slot(6, { member: seated(roles.aoi) }));
-    await open('/parties/' + raid.id);
-    await listed('大廳聊天', '炎魔兩場・入口集合');
-    const failed = failMine();
-    await leave();
-    expect(failed).toHaveBeenCalled();
-    expect(entries()).toEqual(['大廳聊天', '炎魔兩場・入口集合']);
   });
 
   it('申請被核准後，不論在哪一頁都出現該隊', async () => {
@@ -457,6 +715,27 @@ describe('未讀數', () => {
     );
     choose(/龍王首推/);
     await listed('大廳聊天', '炎魔兩場・入口集合', '龍王首推，會帶流程');
+  });
+
+  it.each(['重新連線', '重新同步'])('%s後仍在隊，重新訂閱並收到新訊息', async (event) => {
+    serveParties([raid], { [raid.id]: [said(1, '一')] });
+    await open();
+    await listed('大廳聊天', raid.title);
+    await advance(3000);
+    const name = place(raid);
+    expect(FakeSocket.last.partyRooms).toContain(name);
+    FakeSocket.last.sent.length = 0;
+    if (event === '重新連線') await reconnect();
+    else
+      act(() => {
+        FakeSocket.last.emit('system.resync', {});
+      });
+    await advance(6000);
+    expect(FakeSocket.last.partyRooms.filter((id) => id === name)).toEqual([name]);
+    receive(said(2, '重新連線後的新訊息'), name);
+    await listed('大廳聊天', raid.title + '，1 則未讀');
+    choose(/炎魔兩場/);
+    await screen.findByText('重新連線後的新訊息');
   });
 
   it('斷線期間的訊息在重連補讀後計入', async () => {
@@ -632,6 +911,66 @@ describe('送出隊伍訊息', () => {
 });
 
 describe('失去資格', () => {
+  it.each(['撤銷推播', '訂閱被拒'])(
+    '隊聊歷史限流後收到%s，重新核對在隊也要等原期限',
+    async (cause) => {
+      serveParties([raid, dragon], { [dragon.id]: [said(3, '另一隊的訊息')] });
+      const history = vi.fn(() =>
+        HttpResponse.json({ items: [said(2, '重試成功')], next_cursor: null }),
+      );
+      const first = vi.fn(() => limited());
+      server.use(
+        http.get(base + '/parties/' + raid.id + '/messages', () =>
+          first.mock.calls.length ? history() : first(),
+        ),
+      );
+      await open();
+      await listed('大廳聊天', raid.title, dragon.title);
+      choose(raid.title);
+      await screen.findByRole('button', { name: /秒後可重試/ });
+      await advance(3000);
+      const gate = pendingResponse();
+      const reread = vi.fn(async () => (await gate.promise).clone());
+      server.use(
+        http.get(base + '/parties', ({ request }) =>
+          new URL(request.url).searchParams.has('mine') ? reread() : undefined,
+        ),
+      );
+      if (cause === '撤銷推播') revoke({ room: place(raid) });
+      else {
+        const subscription = FakeSocket.last.sent.find(
+          (frame) => frame.op === 'subscribe' && frame.room === place(raid),
+        );
+        expect(subscription).toBeDefined();
+        act(() => {
+          FakeSocket.last.receive({
+            op: 'error',
+            ref: subscription?.ref,
+            code: 'ACCESS_FORBIDDEN',
+            message: '',
+          });
+        });
+      }
+      try {
+        await listed('大廳聊天', dragon.title);
+        choose(dragon.title);
+        expect(await screen.findByText('另一隊的訊息')).toBeTruthy();
+        await waitFor(() => {
+          expect(reread).toHaveBeenCalled();
+        });
+      } finally {
+        gate.resolve(HttpResponse.json({ items: [raid, dragon], next_cursor: null }));
+      }
+      await listed('大廳聊天', raid.title, dragon.title);
+      choose(raid.title);
+      await advance(300);
+      expect(history).not.toHaveBeenCalled();
+      await advance(30_000);
+      await screen.findByText('重試成功');
+      expect(history).toHaveBeenCalledOnce();
+    },
+  );
+
   it.each([
     ['room', { room: place(raid) }],
     ['rooms', { rooms: ['party:' + raid.id, place(raid)] }],
@@ -659,6 +998,37 @@ describe('失去資格', () => {
     expect(screen.queryByText('我到了')).toBeNull();
     await reconnect();
     expect(FakeSocket.last.partyRooms).not.toContain(place(raid));
+  });
+
+  it.each(['訂閱', '歷史'])('隊聊%s被拒時只撤下該房，重讀失敗仍保留其他隊聊', async (stage) => {
+    serveParties([raid, dragon], { [raid.id]: [said(1, '我到了')] });
+    await open();
+    await listed('大廳聊天', raid.title, dragon.title);
+    choose(/炎魔兩場/);
+    await screen.findByText('我到了');
+    await advance(3000);
+    const read = vi.fn(() => problem(400, 'REQUEST_VALIDATION_FAILED'));
+    server.use(
+      http.get(base + '/parties', () => read()),
+      http.get(base + '/parties/' + raid.id + '/messages', () => problem(403, 'ACCESS_FORBIDDEN')),
+    );
+    const subscription = FakeSocket.last.sent.find(
+      (frame) => frame.op === 'subscribe' && frame.room === place(raid),
+    );
+    expect(subscription).toBeDefined();
+    act(() => {
+      FakeSocket.last.receive(
+        stage === '訂閱'
+          ? { op: 'error', ref: subscription?.ref, code: 'ACCESS_FORBIDDEN', message: '' }
+          : { op: 'ack', ref: subscription?.ref },
+      );
+    });
+    await listed('大廳聊天', dragon.title);
+    await waitFor(() => {
+      expect(read).toHaveBeenCalled();
+    });
+    expect(title()).toBe('大廳聊天');
+    expect(screen.queryByText('我到了')).toBeNull();
   });
 
   it('撤銷前就開始的讀取稍後才回來時，已移除的隊伍不會重新出現', async () => {
@@ -875,4 +1245,272 @@ describe('失去資格', () => {
     });
     await listed('大廳聊天');
   });
+});
+
+describe('較早送出的讀取晚到', () => {
+  const guildId = '01a23ecd-d6b0-7a12-8256-2496582960b1';
+  const page = (items: unknown[]) => HttpResponse.json({ items, next_cursor: null });
+  const leader = slot(5, { member: seated(roles.hoshino, { role: 'LEADER' }) });
+
+  /** 之後重讀在隊的房間都被限流。 */
+  function limitMine() {
+    const mine = vi.fn(() => limited());
+    server.use(
+      http.get(base + '/parties', ({ request }) =>
+        new URL(request.url).searchParams.has('mine') ? mine() : undefined,
+      ),
+    );
+    return mine;
+  }
+  function closeRoom() {
+    fireEvent.click(button('關閉房間'));
+    fireEvent.click(dialog('關閉房間').getByRole('button', { name: '關閉房間' }));
+  }
+
+  it('首次公會清單已排除公會，較早送出的房間詳情晚到也不顯示', async () => {
+    const roster = pendingResponse();
+    const old = pendingResponse();
+    const served = servePage({ is_member: true }, seat);
+    served.state.party = {
+      ...served.state.party,
+      scope: 'GUILD',
+      guild_id: guildId,
+      note: '會內集合地點',
+    };
+    served.read
+      .mockImplementationOnce(() => old.promise)
+      .mockImplementation(() => problem(404, 'PARTY_NOT_FOUND'));
+    serveParties([dragon]);
+    const memberships = vi.fn(() => roster.promise);
+    server.use(http.get(base + '/me/guilds', () => memberships()));
+    const { client } = await open('/parties/' + raid.id);
+    await waitFor(() => {
+      expect(served.read).toHaveBeenCalledOnce();
+      expect(memberships).toHaveBeenCalled();
+    });
+    roster.resolve(page([]));
+    await waitFor(() => {
+      expect(client.isFetching({ queryKey: ['guild', 'mine'] })).toBe(0);
+    });
+    const shown = vi.fn();
+    const view = new MutationObserver(() => {
+      if (screen.queryByText('會內集合地點')) shown();
+    });
+    view.observe(document.body, { childList: true, subtree: true });
+    old.resolve(HttpResponse.json(served.state.party));
+    await waitFor(() => {
+      expect(served.read).toHaveBeenCalledTimes(2);
+      expect(client.isFetching({ queryKey: ['party', 'detail', raid.id] })).toBe(0);
+    });
+    await advance(300);
+    view.disconnect();
+    expect(shown).not.toHaveBeenCalled();
+    expect(entries()).toContain(dragon.title);
+    expect(served.read).toHaveBeenCalledTimes(2);
+    expect(memberships).toHaveBeenCalledOnce();
+  });
+
+  it('詳情先反映新職務，稍晚才收到降職推播且重讀受限時，隊員仍可看房並離開隊伍', async () => {
+    const served = servePage({ is_member: true }, seat);
+    served.state.party = {
+      ...served.state.party,
+      scope: 'GUILD',
+      guild_id: guildId,
+      note: '隊員仍可看的備註',
+    };
+    serveParties([]);
+    const membership = {
+      id: guildId,
+      name: '甲會',
+      join_mode: 'APPROVAL',
+      my_role: 'OFFICER',
+      joined_at: '2026-12-18T08:00:00Z',
+    };
+    const detail = pendingResponse();
+    served.read.mockImplementationOnce(() => detail.promise);
+    server.use(
+      http.get(base + '/me/guilds', () => page([membership])),
+      http.get(base + '/guilds/' + guildId + '/messages', () => page([])),
+    );
+    const { client } = await open('/parties/' + raid.id);
+    await waitFor(() => {
+      expect(client.getQueryData(['guild', 'mine', member.account.id])).toEqual([membership]);
+      expect(served.read).toHaveBeenCalled();
+    });
+    membership.my_role = 'MEMBER';
+    detail.resolve(HttpResponse.json(served.state.party));
+    await screen.findByText('隊員仍可看的備註');
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+    });
+    served.read.mockClear();
+    served.read.mockImplementation(() => limited());
+    act(() => {
+      FakeSocket.last.emit(
+        'guild.member_role_changed',
+        { guild_id: guildId, account_id: member.account.id, role: 'MEMBER' },
+        'guild:' + guildId,
+      );
+    });
+    await act(() => client.invalidateQueries({ queryKey: ['party', 'detail', raid.id] }));
+    await waitFor(() => {
+      expect(served.read).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: '編輯房間' })).toBeNull();
+    });
+    await advance(300);
+    expect(screen.getByText('隊員仍可看的備註')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '離開隊伍' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '編輯房間' })).toBeNull();
+  });
+
+  it('關房後核對仍開放但已不在隊，在隊清單受限也撤下該房隊聊，保留其他隊伍', async () => {
+    const served = servePage({ is_member: true, is_manager: true }, leader);
+    serveParties([raid, dragon], { [raid.id]: [said(1, '離隊前的對話')] });
+    const { client } = await open('/parties/' + raid.id);
+    await listed('大廳聊天', raid.title, dragon.title);
+    choose(raid.title);
+    await screen.findByText('離隊前的對話');
+    const next = party(2, { title: raid.title, note: '最新的公開備註' }, [slot(5), slot(6)]);
+    const check = vi.fn(() => HttpResponse.json(next));
+    let mine = vi.fn();
+    served.close.mockImplementationOnce(() => {
+      mine = limitMine();
+      served.read.mockImplementationOnce(check).mockImplementation(() => limited());
+      return problem(404, 'PARTY_NOT_FOUND');
+    });
+    closeRoom();
+    await waitFor(() => {
+      expect(check).toHaveBeenCalledOnce();
+      expect(mine).toHaveBeenCalled();
+      expect(client.isMutating()).toBe(0);
+    });
+    await advance(300);
+    expect(entries()).toEqual(['大廳聊天', dragon.title]);
+    expect(screen.queryByText('離隊前的對話')).toBeNull();
+    expect(screen.getByText('最新的公開備註')).toBeTruthy();
+  });
+
+  it.each(['房間重讀', '關房核對'])(
+    '%s改為要求密碼且在隊清單受限時，撤下該房隊聊，保留其他隊伍',
+    async (event) => {
+      const served = servePage({ is_member: true, is_manager: true }, leader);
+      serveParties([raid, dragon], { [raid.id]: [said(1, '離隊前的對話')] });
+      const { client } = await open('/parties/' + raid.id);
+      await listed('大廳聊天', raid.title, dragon.title);
+      choose(raid.title);
+      await screen.findByText('離隊前的對話');
+      const mine = limitMine();
+      const check = vi.fn(() => problem(403, 'PARTY_PASSWORD_REQUIRED'));
+      served.read.mockImplementation(check);
+      if (event === '關房核對') {
+        served.close.mockImplementationOnce(() => problem(404, 'PARTY_NOT_FOUND'));
+        closeRoom();
+      } else {
+        await act(() => client.invalidateQueries({ queryKey: ['party', 'detail', raid.id] }));
+      }
+      await waitFor(() => {
+        expect(check).toHaveBeenCalled();
+        expect(mine).toHaveBeenCalled();
+        expect(client.isMutating()).toBe(0);
+      });
+      await advance(300);
+      expect(entries()).toEqual(['大廳聊天', dragon.title]);
+      expect(screen.queryByText('離隊前的對話')).toBeNull();
+    },
+  );
+
+  it('隊聊撤銷後在隊清單受限，期滿自動補讀一次，確認仍在隊就恢復', async () => {
+    const { state } = serveParties([raid, dragon]);
+    await open();
+    await listed('大廳聊天', raid.title, dragon.title);
+    await advance(3000);
+    const mine = vi
+      .fn<() => Response>(() => page(state.parties))
+      .mockImplementationOnce(() => limited());
+    server.use(
+      http.get(base + '/parties', ({ request }) =>
+        new URL(request.url).searchParams.has('mine') ? mine() : undefined,
+      ),
+    );
+    revoke({ room: place(raid) });
+    await listed('大廳聊天', dragon.title);
+    await advance(29_000);
+    expect(mine).toHaveBeenCalledOnce();
+    expect(entries()).toEqual(['大廳聊天', dragon.title]);
+    await advance(2000);
+    await listed('大廳聊天', raid.title, dragon.title);
+    expect(mine).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['找不到', '已關閉'])(
+    '關房後的重讀被較新的一次取代，晚到的「%s」不覆蓋管理資格，也不說明已不是房主',
+    async (result) => {
+      const served = servePage({ is_member: true, is_manager: true }, leader);
+      serveParties([raid]);
+      const { client, router } = await open('/parties/' + raid.id);
+      await screen.findByRole('button', { name: '關閉房間' });
+      const gate = pendingResponse();
+      const check = vi.fn(() => gate.promise);
+      served.close.mockImplementationOnce(() => problem(404, 'PARTY_NOT_FOUND'));
+      served.read
+        .mockImplementationOnce(check)
+        .mockImplementationOnce(() =>
+          HttpResponse.json({ ...served.state.party, note: '更新後仍有管理權' }),
+        )
+        .mockImplementation(() => limited());
+      closeRoom();
+      await waitFor(() => {
+        expect(check).toHaveBeenCalled();
+      });
+      await act(() => restartQueries(client, { queryKey: ['party', 'detail', raid.id] }));
+      await screen.findByText('更新後仍有管理權');
+      gate.resolve(
+        result === '找不到'
+          ? problem(404, 'PARTY_NOT_FOUND')
+          : HttpResponse.json({ ...served.state.party, status: 'CLOSED' }),
+      );
+      await waitFor(() => {
+        expect(client.isMutating()).toBe(0);
+      });
+      await advance(300);
+      expect(router.state.location.pathname).toBe('/parties/' + raid.id);
+      expect(screen.queryByText(/你已不是房主/)).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByText('更新後仍有管理權')).toBeTruthy();
+      expect(screen.getByRole('button', { name: '編輯房間' })).toBeTruthy();
+      expect(entries()).toContain(raid.title);
+    },
+  );
+
+  it.each(['重新連線', '倒數屆滿'])(
+    '甲房有待確認的訊息時撤權，%s後不重送，乙房照常送出一次',
+    async (mode) => {
+      const { state } = serveParties([raid, dragon]);
+      await open();
+      await listed('大廳聊天', raid.title, dragon.title);
+      choose(raid.title);
+      await waitFor(() => {
+        expect(button('送出').disabled).toBe(false);
+      });
+      send('甲房還沒確認的訊息');
+      if (mode === '倒數屆滿') reply(LIMITED);
+      const before = FakeSocket.last;
+      expect(before.chats).toHaveLength(1);
+      state.parties = [dragon];
+      revoke({ room: place(raid) });
+      await listed('大廳聊天', dragon.title);
+      if (mode === '重新連線') await reconnect();
+      await advance(6000);
+      const chats = () => [...new Set([before, FakeSocket.last])].flatMap((socket) => socket.chats);
+      expect(chats()).toMatchObject([{ room: place(raid), body: '甲房還沒確認的訊息' }]);
+      expect(entries()).toEqual(['大廳聊天', dragon.title]);
+      choose(dragon.title);
+      await waitFor(() => {
+        expect(button('送出').disabled).toBe(false);
+      });
+      send('乙房的訊息');
+      await advance(100);
+      expect(chats().slice(1)).toMatchObject([{ room: place(dragon), body: '乙房的訊息' }]);
+    },
+  );
 });

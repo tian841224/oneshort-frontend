@@ -41,6 +41,8 @@ none
   - `identity` 提供目前帳號與角色的查詢，以及開啟登入對話框的介面。
   - `messaging` 提供大廳與隊伍聊天的元件，由 `src/routes/-community.tsx` 組合 `party` 提供的在隊房間。私訊切換介面於 F5.2 加入，供 `party`、`guild`、`stats` 組合使用。
   - `party` 提供等級的格式檢查，由 `stats` 的線上成員搜尋引用。
+  - `guild` 得知會籍或職務改變時，呼叫 `party` 的 `revokeGuildParties` 撤下該會的房間，並以 `useGuildRevoked` 共用撤銷的判斷。
+  - `messaging` 使用 `party` 的 `PartySubscription` 訂閱隊聊，並以 `readPartyMessages` 讀取隊聊歷史，資格與讀取期限由 `party` 處理。`party` 不引用 `guild` 與 `messaging`。
   - `party` 的個人行事曆與 `guild` 的公會行事曆共用無業務依賴的週曆元件（`src/shared/ui/`）。
 
 ## Invariants and gotchas

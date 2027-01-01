@@ -1,10 +1,12 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { ApiError, errorMessage, keepsIdempotencyKey } from '../../../shared/api';
+import { ApiError, errorMessage } from '../../../shared/api';
 import { Button } from '../../../shared/ui/button';
 import { FormDialog } from '../../../shared/ui/form-dialog';
 import { reveal } from '../../../shared/ui/reveal';
+import { canManageParty } from '../access';
 import { entryCopy, roomCopy } from '../copy';
+import type { Operation } from '../hooks/use-operation';
 import { editCopy as copy, seatCopy } from '../page-copy';
 import {
   type Basics,
@@ -20,7 +22,7 @@ import {
   updateRequest,
   type VacancyEdits,
 } from '../draft';
-import { usePartyLimits, usePartyWrites, useReadParty } from '../queries';
+import { NotSent, usePartyLimits, usePartyWrites, useReadParty } from '../queries';
 import { MAX_SLOTS, type Party, type Slot } from '../room';
 import { BasicsFields, markInvalid } from './basics-fields';
 import { ConditionDialog } from './condition-dialog';
@@ -34,9 +36,7 @@ interface EditorProps {
   account: string;
   /** 待審申請的筆數。 */
   applications: number;
-  onClose: () => void;
-  /** 途中不能再管理房間，沒有送出就要關閉視窗。 */
-  onLost: (reason: string) => void;
+  operation: Operation;
 }
 
 /** 房主修改房間的視窗。多數人只加入隊伍，開啟時才下載。 */
@@ -51,72 +51,36 @@ export default function RoomEditor({ editing, ...props }: { editing: Editing } &
   }
 }
 
-interface Attempt {
-  send: () => Promise<unknown>;
-  /** 回傳 undefined 代表原因已經標示在欄位。 */
-  explain?: (error: unknown) => string | undefined;
-  /** 送出前確認能不能儲存。 */
-  check?: () => Promise<boolean>;
-}
-
 /** 儲存後關閉視窗，失敗時留在視窗說明原因。 */
-function useSave({ party, onClose, onLost }: EditorProps) {
+function useSave({ run, pending = false, text, unsettled }: Operation) {
   const { seconds } = usePartyLimits();
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string>();
-  /**
-   * 沒收到結果的儲存，後端可能已經存好。這時內容固定，也不套用重讀的房間，只能重送或取消。
-   * 途中改了內容就會變成另一次修改，開啟時的內容也不能再用來判斷改過什麼。
-   */
-  const [unsettled, setUnsettled] = useState<Attempt>();
-
-  const closed = party.status === 'CLOSED';
-  const lost = closed || !party.viewer.is_manager;
-  const stop = useEffectEvent(() => {
-    onLost(copy.stopped(closed, !unsettled));
-  });
-  useEffect(() => {
-    // 送出期間還不知道結果，不能說沒有送出。
-    if (lost && !pending) stop();
-  }, [lost, pending]);
-
-  async function save(attempt: Attempt) {
-    const { send, explain = errorMessage, check } = attempt;
-    setPending(true);
-    setFailure(undefined);
-    let sent = unsettled !== undefined;
-    try {
-      if (sent || !check || (await check())) {
-        sent = true;
-        await send();
-        onClose();
-        return;
-      }
-    } catch (error) {
-      setFailure(explain(error));
-      if (sent && !isRefused(error)) {
-        setUnsettled(keepsIdempotencyKey(error) ? attempt : undefined);
-      }
-    }
-    setPending(false);
+  function save({
+    send,
+    explain = errorMessage,
+  }: {
+    send: (resending: boolean) => Promise<unknown>;
+    explain?: (error: unknown) => string | undefined;
+  }) {
+    void run({ send, explain, done: () => copy.saved, refused: isRefused });
   }
-
   return {
     seconds,
     pending,
-    failure: unsettled ? copy.unsettled : failure,
-    /** 內容不能修改。 */
+    // 途中改了內容就會變成另一次修改，開啟時的內容也不能再用來判斷改過什麼。
+    failure: unsettled ? copy.unsettled : text,
+    /** 內容不能修改，也不套用重讀的房間。 */
     locked: pending || unsettled !== undefined,
-    save: (attempt: Attempt) => void save(attempt),
+    save,
     /** 沒收到結果時，以同一把冪等鍵重送原本的內容，不再檢查欄位。 */
-    resend: unsettled && (() => void save(unsettled)),
+    resend: unsettled && (() => void run(unsettled)),
   };
 }
 
 function SettingsDialog(props: EditorProps) {
-  const { party, account, applications, onClose } = props;
+  const { party, account, applications, operation } = props;
+  const onClose = operation.close;
   const { update } = usePartyWrites();
-  const { seconds, pending, failure, locked, save, resend } = useSave(props);
+  const { seconds, pending, failure, locked, save, resend } = useSave(operation);
   // 只比對開啟時的內容，途中由其他管理者改過的設定不會被蓋掉。
   const [saved] = useState(() => basicsOf(party));
   const [targetName] = useState(party.target.name);
@@ -171,25 +135,31 @@ function SettingsDialog(props: EditorProps) {
 }
 
 function SlotDialog({ slot: opened, ...props }: { slot: Slot } & EditorProps) {
-  const { party, account, onClose } = props;
+  const { party, account, operation } = props;
   const read = useReadParty();
   const { updateSlot } = usePartyWrites();
-  const { seconds, pending, failure, locked, save, resend } = useSave(props);
+  const { seconds, pending, failure, locked, save, resend } = useSave(operation);
   const { slot_order, member } = party.slots.find(({ id }) => id === opened.id) ?? opened;
+
+  /** 後端允許修改有人的席位，要先確認仍是空位。 */
+  async function check() {
+    const current = await read(party.id, account);
+    if (!canManageParty(current))
+      throw new NotSent(copy.stopped(current.status === 'CLOSED', true));
+    const slot = current.slots.find(({ id }) => id === opened.id);
+    if (!slot) throw new NotSent(copy.slotGone(slot_order));
+    if (slot.member) throw new NotSent(copy.slotTaken(slot_order), true);
+  }
 
   function submit(condition: Condition) {
     save({
-      send: () =>
+      send: (resending) =>
         updateSlot(
           { partyId: party.id, account },
           opened.id,
           conditionRequest(party.kind, condition),
+          resending ? undefined : check,
         ),
-      // 後端允許修改有人的席位，要先確認仍是空位。
-      check: async () => {
-        const { slots } = await read(party.id, account);
-        return !slots.some((slot) => slot.id === opened.id && slot.member);
-      },
     });
   }
 
@@ -206,7 +176,7 @@ function SlotDialog({ slot: opened, ...props }: { slot: Slot } & EditorProps) {
       locked={locked}
       seconds={seconds}
       onSave={resend ?? submit}
-      onCancel={onClose}
+      onCancel={operation.close}
     />
   );
 }
@@ -214,9 +184,10 @@ function SlotDialog({ slot: opened, ...props }: { slot: Slot } & EditorProps) {
 type SeatRef = Pick<ReturnType<typeof editedSeats>[number], 'id' | 'order'>;
 
 function VacanciesDialog(props: EditorProps) {
-  const { party, account, onClose } = props;
+  const { party, account, operation } = props;
+  const onClose = operation.close;
   const { replaceSlots } = usePartyWrites();
-  const { seconds, pending, failure, locked, save, resend } = useSave(props);
+  const { seconds, pending, failure, locked, save, resend } = useSave(operation);
   /** 修改所根據的名單。送出時由後端比對，期間變動過就不會儲存。 */
   const [base, setBase] = useState(party);
   const [edits, setEdits] = useState(noEdits);

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { memberAccount, useMe, useOwnCharacters } from '../features/identity';
+import { confirmedMe, memberAccount, useMe, useOwnCharacters } from '../features/identity';
 import type { PanelProps } from '../shared/ui/app-shell';
 import { Button } from '../shared/ui/button';
 
@@ -10,7 +10,7 @@ import { Button } from '../shared/ui/button';
 export function CommunityPanel(props: PanelProps) {
   // 在這裡讀取身分並傳入。等內容下載後才讀取，會多送一次 /me 請求。
   const identity = useMe();
-  const me = identity.data;
+  const me = confirmedMe(identity);
   const memberConfirmed = !!memberAccount(identity);
   const own = useOwnCharacters();
   const {

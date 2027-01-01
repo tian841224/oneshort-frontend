@@ -66,6 +66,7 @@ export const entryCopy = {
   slotTaken: '這個空位剛有變動，請重新選擇。',
   noFit: '沒有符合此條件的角色',
   everyone: '全部角色',
+  notSent: '房間資格剛有變動，這次操作沒有送出。',
 };
 
 /** 閒置確認。 */

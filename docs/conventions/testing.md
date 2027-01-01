@@ -111,7 +111,7 @@ doc_type: module
 
 - 無障礙：端對端測試走過的每個主要頁面都跑 axe，serious、critical 違規為 0。
 - 版面：三種裝置專案都要通過；畫面變更的 PR 附手機與桌機截圖（PR 範本「驗證」區段）。
-- `scripts/check-size.ts` 核對建置後的 `index.html` 和 Vite 建置清單，計入直接載入的腳本（含 `theme-init.js`）、入口、首頁路由及遞迴靜態匯入。同檔只計一次，逐檔 gzip 後加總。輸出[首頁大小](ui-quality.md)供開發時參考，大小不影響檢查結果。必要檔案缺失或來源無法核對時仍會失敗。一般 `pnpm build` 不額外輸出清單。
+- `scripts/check-size.ts` 核對建置後的 `index.html` 和 Vite 建置清單，計入直接載入的腳本（含 `theme-init.js`）、入口、首頁路由及遞迴靜態匯入。同檔只計一次，逐檔 gzip 後加總。輸出[首頁大小](ui-quality.md)，gzip 後超過 200,000 位元組即失敗（剛好 200,000 通過，多 1 位元組失敗）。必要檔案缺失或來源無法核對時同樣失敗。一般 `pnpm build` 不額外輸出清單。
 - 首頁字型與效能：`pnpm test:e2e --grep '@performance'` 在首次進入首頁、尚未互動時確認 [Noto Sans TC](../decisions/web-font-noto-sans-tc.md) 字重 400 和 700 已載入，檢查導覽開始至字型就緒後的 LCP（≤ 2,500 毫秒）與 CLS（≤ 0.1）。Chromium 必須取得兩項指標。WebKit 依支援的指標檢查，缺少的指標記為 `null`。本機測試不代表正式環境的手機網路量測。
 - 安全標頭與 CSP：`scripts/vercel-headers.test.ts` 檢查 `vercel.json` 對所有路徑的 `X-Content-Type-Options`、`Referrer-Policy`、依 Host 區分的完整 CSP，以及只適用非正式 Host 的 `X-Robots-Tag`。端對端預覽的 CSP 只把正式環境的 `connect-src` 與 `img-src` 後端來源換成本機後端（HTTPS／WSS 或 HTTP／WS）。測試比對兩種模式，正式 `vercel.json` 不得加入 localhost。頁面發生 `securitypolicyviolation` 即失敗。F0.5 部署後另外核對 Demo 的實際回應標頭。
 

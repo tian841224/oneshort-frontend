@@ -4,11 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Manifest } from 'vite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { homeJavaScriptSize, sizeReport } from './check-size.ts';
+import { checkBudget, homeJavaScriptSize, sizeReport } from './check-size.ts';
 
-describe('首頁 JavaScript 大小報告', () => {
-  it.each([199_999, 200_000, 200_001])('gzip 後 %i 位元組都列出實際大小供開發參考', (bytes) => {
-    expect(sizeReport(bytes)).toBe(`首頁 JavaScript 經 gzip 後共 ${String(bytes)} 位元組`);
+describe('首頁 JavaScript 大小預算', () => {
+  it.each([199_999, 200_000])('gzip 後 %i 位元組通過並列出實際大小', (bytes) => {
+    expect(checkBudget(bytes)).toBe(`首頁 JavaScript 經 gzip 後共 ${String(bytes)} 位元組`);
+  });
+
+  it('gzip 後多 1 位元組即失敗並列出實際大小與上限', () => {
+    expect(() => checkBudget(200_001)).toThrow(`${sizeReport(200_001)}，超過上限 200000 位元組`);
   });
 });
 

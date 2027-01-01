@@ -55,6 +55,15 @@ export function sizeReport(bytes: number) {
   return `首頁 JavaScript 經 gzip 後共 ${String(bytes)} 位元組`;
 }
 
+export const budgetBytes = 200_000;
+
+export function checkBudget(bytes: number) {
+  if (bytes > budgetBytes) {
+    throw new Error(`${sizeReport(bytes)}，超過上限 ${String(budgetBytes)} 位元組`);
+  }
+  return sizeReport(bytes);
+}
+
 if (import.meta.main) {
-  console.log(sizeReport(homeJavaScriptSize(join(import.meta.dirname, '../dist'))));
+  console.log(checkBudget(homeJavaScriptSize(join(import.meta.dirname, '../dist'))));
 }

@@ -1,0 +1,7 @@
+# 自有的 AI PR 共用流程跟隨版本 tag；其他引用一律固定完整 commit SHA。
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        tian841224/ai-pr-workflow/*: ref-pin
+        '*': hash-pin

@@ -180,7 +180,7 @@ doc_type: module
 
 `develop` 應要求 `check`、`e2e`、`gitleaks`、`Workflow lint`、`Dependency review`、`pnpm audit`、`Analyze (actions)`、`Analyze (javascript-typescript)`、`CodeQL` 全部通過。變更規則時保留其他既有保護，核對實際檢查名稱與最新提交結果後才啟用自動修正。
 
-另有 AI PR 審查：`.github/workflows/ai-pr.yml` 呼叫共用流程 `tian841224/ai-pr-workflow`（固定完整 SHA），負責 Claude PR 審查、自動修正、逐項開 Issue、自動合併與分支清理。它**不是**必過檢查，不列入分支保護；審查 verdict 為 pass 時才啟用 auto-merge，且自動合併前會先等 `develop` 的必要檢查全部通過；它不取代本機 `/security-review`。自動修正由 `oneshort-autofix[bot]` 推送，例外規則見 `AGENTS.md` §6、§7。
+另有 AI PR 審查：`.github/workflows/ai-pr.yml` 呼叫共用流程 `tian841224/ai-pr-workflow`（引用版本 tag `@v1`，例外理由見 [security](security.md)），負責 Claude PR 審查、自動修正、逐項開 Issue、自動合併與分支清理。它**不是**必過檢查，不列入分支保護；審查 verdict 為 pass 時才啟用 auto-merge，且自動合併前會先等 `develop` 的必要檢查全部通過；它不取代本機 `/security-review`。自動修正由 `oneshort-autofix[bot]` 推送，例外規則見 `AGENTS.md` §6、§7。
 
 AI PR 分階段啟用（以 repo 的 Actions 變數控制，不改 workflow）：
 

@@ -212,6 +212,7 @@ export function party(
 /**
  * 一間房的詳情、加入與審核端點。預設依送出的內容更新房間，個別測試以 mockImplementationOnce 改成失敗。
  * characters 是本人的角色，入席後顯示在席位上。queue 是隊長看到的待審申請，接受後一律坐到第一個空位。
+ * 公會房不能看房，密碼另外驗證。
  */
 export function serveParty(
   initial: Party,
@@ -247,18 +248,27 @@ export function serveParty(
         : item,
     );
   }
-  const known = () => Object.values(state.party.viewer).some(Boolean);
+  let verified = false;
+  const known = () => verified || Object.values(state.party.viewer).some(Boolean);
   const read = vi.fn<() => Reply>(() =>
     password !== undefined && !known()
       ? problem(403, 'PARTY_PASSWORD_REQUIRED')
       : HttpResponse.json(state.party),
   );
   const visit = vi.fn<(body: Schemas['PartyVisitRequest'], key: string | null) => Reply>((body) => {
+    if (state.party.scope === 'GUILD') return problem(409, 'PARTY_JOIN_METHOD_INVALID');
     if (password !== undefined && body.password === undefined)
       return problem(403, 'PARTY_PASSWORD_REQUIRED');
     if (password !== body.password) return problem(403, 'PARTY_PASSWORD_INCORRECT');
     return update({ is_visitor: true });
   });
+  const verify = vi.fn<(body: Schemas['PartyVerifyPasswordRequest'], key: string | null) => Reply>(
+    (body) => {
+      if (password !== body.password) return problem(403, 'PARTY_PASSWORD_INCORRECT');
+      verified = true;
+      return done();
+    },
+  );
   const exit = vi.fn<(key: string | null) => Reply>(() => update({}));
   const join = vi.fn<(body: Schemas['PartyJoinRequest'], key: string | null) => Reply>((body) =>
     update(
@@ -280,7 +290,8 @@ export function serveParty(
     const stays = slots.some((item) =>
       characters.some(({ id }) => id === item.member?.character?.id),
     );
-    return update(stays ? { is_member: true } : { is_visitor: true }, slots);
+    if (stays) return update({ is_member: true }, slots);
+    return update(state.party.scope === 'GUILD' ? {} : { is_visitor: true }, slots);
   });
   const apply = vi.fn<(body: Schemas['PartyApplyRequest'], key: string | null) => Reply>((body) => {
     const sent = {
@@ -394,6 +405,9 @@ export function serveParty(
     http.put(url + '/visitors/me', async ({ request }) =>
       visit((await request.json()) as never, key(request)),
     ),
+    http.post(url + '/password-checks', async ({ request }) =>
+      verify((await request.json()) as never, key(request)),
+    ),
     http.delete(url + '/visitors/me', ({ request }) => exit(key(request))),
     http.post(url + '/members', async ({ request }) =>
       join((await request.json()) as never, key(request)),
@@ -428,6 +442,7 @@ export function serveParty(
     state,
     read,
     visit,
+    verify,
     exit,
     join,
     leave,

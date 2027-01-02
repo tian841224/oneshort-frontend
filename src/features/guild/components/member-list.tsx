@@ -2,17 +2,22 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { usePages } from '../../../shared/api';
 import { ReadError } from '../../../shared/ui/read-error';
-import type { GuildMember, PendingRequest } from '../api';
+import type { GuildMember, GuildParty, PendingRequest } from '../api';
 import { guildCopy } from '../copy';
 import { sectionStyle, Unread } from './guild-card';
 
-export function MemberList<T extends GuildMember | PendingRequest>({
+type Item = GuildMember | PendingRequest | GuildParty;
+
+/** 公會的成員、入會申請或隊伍，捲動到最後時讀取下一頁。action 顯示在標題右側。 */
+export function MemberList<T extends Item>({
   title,
+  action,
   empty,
   query,
   children,
 }: {
   title: string;
+  action?: ReactNode;
   empty: string;
   query: Pick<
     ReturnType<typeof usePages<T>>,
@@ -43,7 +48,10 @@ export function MemberList<T extends GuildMember | PendingRequest>({
     !query.isFetchedAfterMount || !query.data || (query.isError && !query.nextPageFailed);
   return (
     <section>
-      <h3 className={sectionStyle + ' mb-3'}>{title}</h3>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h3 className={sectionStyle}>{title}</h3>
+        {action}
+      </div>
       {unread ? (
         query.isError ? (
           <ReadError query={query} onRetry={query.refetch} />
@@ -82,11 +90,11 @@ export function MemberList<T extends GuildMember | PendingRequest>({
   );
 }
 
-function keyOf(item: GuildMember | PendingRequest) {
+function keyOf(item: Item) {
   return 'id' in item ? item.id : item.account_id;
 }
 
-function Rows<T extends GuildMember | PendingRequest>({
+function Rows<T extends Item>({
   title,
   items,
   hasMore,

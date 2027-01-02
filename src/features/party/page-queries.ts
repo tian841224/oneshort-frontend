@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { canRead, readCurrent, readCurrentItems, usePages } from '../../shared/api';
+import { refetchType } from '../../shared/realtime';
 import { confirmedMe, useMe } from '../identity';
 import { canManageParty, denied, freelyVisible, partyKeys } from './access';
 import { getHistory, getPendingApplications } from './api';
@@ -35,6 +36,17 @@ export function useParty(partyId: string) {
     staleTime: (query) => (entering || freelyVisible(query.state.data) ? JUST_READ_MS : 0),
     enabled: (query) => !me.isPending && canRead(query),
   });
+  // 聊天室多半已經訂閱公會，再訂閱不會通知成功。開始接收變動前的改變，靠第一次讀到公會房後補讀。
+  const caughtUp = useRef(false);
+  const catchUp = useEffectEvent(() => {
+    if (caughtUp.current) return;
+    caughtUp.current = true;
+    void client.invalidateQueries({ queryKey: options.queryKey, refetchType: refetchType() });
+  });
+  const guild = room.data?.scope === 'GUILD';
+  useEffect(() => {
+    if (guild) catchUp();
+  }, [guild]);
   // 受保護的內容只採用這次進房後的核對結果。背景重讀暫時失敗仍可查看。
   const [verified, setVerified] = useState<{ account: string | null; id: string }>();
   if (verified && (verified.account !== account || verified.id !== partyId || !room.data))

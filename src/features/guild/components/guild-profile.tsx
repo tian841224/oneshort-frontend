@@ -51,6 +51,7 @@ export function GuildProfile({
         >
           {links.intro}
           {links.announcements}
+          {links.parties}
           {links.members}
           {guild.my_role === 'LEADER' && links.settings}
         </nav>

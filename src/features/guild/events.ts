@@ -1,18 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type ErrorCode, restartQueries } from '../../shared/api';
+import { restartQueries } from '../../shared/api';
 import { refetchType, useRealtimeEvent, useRealtimeRoom } from '../../shared/realtime';
-import { revokeGuildParties } from '../party';
-import { demote, guildKeys, memberRoleQueries, recheckGuildAccess } from './queries';
-
-const accessErrors = new Set<ErrorCode>([
-  'ACCESS_FORBIDDEN',
-  'ACCESS_MEMBER_REQUIRED',
-  'ACCESS_SESSION_REQUIRED',
-  'GUILD_FORBIDDEN',
-  'GUILD_NOT_FOUND',
-  'GUILD_MEMBER_NOT_FOUND',
-  'IDENTITY_ACCOUNT_BANNED',
-]);
+import { partyKeys, revokeGuildParties } from '../party';
+import { accessErrors, demote, guildKeys, memberRoleQueries, recheckGuildAccess } from './queries';
 
 export function useJoinResult(accountId: string | null | undefined) {
   const client = useQueryClient();
@@ -61,6 +51,7 @@ export function GuildEvents({
       guildKeys.members(guildId),
       guildKeys.requests(guildId),
       guildKeys.announcements(guildId),
+      partyKeys.guild(guildId),
     ])
       void restartQueries(client, { queryKey, refetchType: refetchType() });
     if (includeMemberships)

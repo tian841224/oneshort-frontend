@@ -38,6 +38,7 @@ import { usePartyWrites } from '../queries';
 import {
   type BlockedRoom,
   departure,
+  isPartyLeader,
   joinMethod,
   MAX_SLOTS,
   type Party,
@@ -147,11 +148,11 @@ export function RoomPage({
   const [returned] = useState(received);
   /** 最近一次讀到房間時仍在隊的帳號，不含不會被移出的管理者。自己離隊時清除。 */
   const member = useRef<string>(undefined);
-  /** 本人確認離隊後，還沒重新讀到房間。 */
-  const left = useRef(false);
+  /** 本人確認離隊的房間範圍。重新讀到房間後清除。 */
+  const left = useRef<Party['scope']>(undefined);
   const remember = useEffectEvent(() => {
     if (!party.data) return;
-    left.current = false;
+    left.current = undefined;
     const { viewer, status } = party.data;
     const removable = viewer.is_member && !viewer.is_manager && status !== 'CLOSED';
     member.current = removable ? me?.account.id : undefined;
@@ -171,8 +172,8 @@ export function RoomPage({
     const seen = party.dataUpdatedAt > 0;
     // 隊員不需密碼，隱藏的房間也看得到，看不到通常是已經被移出。
     if (me && member.current === me.account.id) onBlocked('removed');
-    // 離開隱藏的房間後就看不到，不必說明原因。
-    else if (code === 'PARTY_NOT_FOUND' && left.current) onBack();
+    // 離開隱藏的房間後就看不到，不必說明原因。公會房沒有看房身分，離開密碼房後也一樣。
+    else if (left.current && (code === 'PARTY_NOT_FOUND' || left.current === 'GUILD')) onBack();
     else if (code === 'PARTY_NOT_FOUND') onBlocked('closed');
     // 只有剛直接開啟網址才主動要求登入。看房途中失去資格、登出或取消登入時都不要求。
     else if (!me && (seen || signedIn || returned)) onBlocked('private');
@@ -204,6 +205,7 @@ export function RoomPage({
     if (leaving && (blocked || party.data?.status === 'CLOSED')) return <RoomSkeleton />;
     if (blocked) return null;
     if (party.data) {
+      const { scope } = party.data;
       return (
         // 換帳號時重新掛載，離隊視窗等狀態不沿用。
         <Room
@@ -220,7 +222,7 @@ export function RoomPage({
           onHistory={onHistory}
           onLeaving={() => {
             member.current = undefined;
-            left.current = true;
+            left.current = scope;
           }}
         >
           {party.isError && (
@@ -305,20 +307,17 @@ function PartyEvents({
   entry: PartyEntry;
 }) {
   const own = useOwnCharacters();
-  const { subscription, refresh } = usePartyEvents(partyId, party, (notification) => {
+  const { guild, subscription, refresh } = usePartyEvents(partyId, party, (notification) => {
     if (!account) return;
     const text = explain(notification, own ?? []);
     if (text) entry.report(partyId, text);
   });
+  const target = { account, partyId, onJoined: () => void refresh() };
   return (
-    subscription && (
-      <PartySubscription
-        key={subscription}
-        account={account}
-        partyId={partyId}
-        onJoined={() => void refresh()}
-      />
-    )
+    <>
+      {guild && <PartySubscription key={guild} guild={guild} {...target} />}
+      {subscription && <PartySubscription key={subscription} {...target} />}
+    </>
   );
 }
 
@@ -363,10 +362,11 @@ function Room({
   const applied = viewer.has_pending_application || (viewer.is_member && party.requires_approval);
   const applications = usePendingApplications(party.id, applied ? me?.account.id : undefined);
 
-  const visitable =
-    party.scope === 'PUBLIC' && (party.status === 'RECRUITING' || party.status === 'ACTIVE');
+  const opened = party.status === 'RECRUITING' || party.status === 'ACTIVE';
   const inside = viewer.is_member || viewer.is_visitor || viewer.has_pending_application;
-  const joinable = visitable && (!applied || applications.isFetched);
+  // 公會房沒有看房身分，成員直接從空位加入。
+  const visitable = opened && party.scope === 'PUBLIC' && !inside;
+  const joinable = opened && (!applied || applications.isFetched);
   const pending = applications.data ?? [];
   const spare =
     joinable && own
@@ -379,9 +379,7 @@ function Room({
     own?.some(({ id }) => id === member?.character?.id) && member ? [member] : [],
   );
   const leavers = own && leavableCharacters(own, party.slots);
-  // 公會房間的管理者不一定是隊長。
-  const leader =
-    viewer.is_manager && (party.scope === 'PUBLIC' || seated.some(({ role }) => role === 'LEADER'));
+  const leader = isPartyLeader(party, own);
   // 隊長只能關閉房間，其他角色從各自的席位移除。
   // 角色清單讀取失敗時先當成隊長，避免讓分身一起離隊。
   const leading = leader || (viewer.is_manager && !known);
@@ -405,6 +403,8 @@ function Room({
   const reviewable = managing && party.requires_approval;
   const queue = useApplicationQueue(party.id, reviewable ? me?.account.id : undefined);
   const canExit = canLeaveVisit(party);
+  // 還沒進房時，底部的「進入房間」按鈕已經顯示倒數。
+  const waiting = entry.seconds > 0 && !visitable;
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -556,11 +556,10 @@ function Room({
         Object.hasOwn(closeReasonCopy, party.close_reason) && (
           <p className="mb-2 text-md text-danger">{closeReasonCopy[party.close_reason]}</p>
         )}
-      {/* 還沒進房時，底部的「進入房間」按鈕已經顯示倒數。 */}
-      {(failure !== undefined || (inside && entry.seconds > 0)) && (
+      {(failure !== undefined || waiting) && (
         <div className="mb-2 flex flex-wrap gap-x-3 text-md text-danger">
           {failure !== undefined && <p role="alert">{failure}</p>}
-          {inside && entry.seconds > 0 && <p>{commonCopy.retryIn(entry.seconds)}</p>}
+          {waiting && <p>{commonCopy.retryIn(entry.seconds)}</p>}
         </div>
       )}
       <SlotList
@@ -586,7 +585,7 @@ function Room({
           toggle((target) => updateSlot(target, id, { is_open: !is_open }));
         }}
       />
-      {visitable && !inside && (
+      {visitable && (
         <Bottom>
           <Button
             disabled={!online || busy || entry.seconds > 0}

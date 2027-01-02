@@ -49,13 +49,14 @@ export function markInvalid({ getValues, setError }: UseFormReturn<Basics>, erro
 /**
  * 建房第一步與編輯房間的欄位。訪客只能立即出發，不提供預約時間。
  * 編輯時以 saved 傳入目前的設定，targetName 是目前的挑戰目標。隊伍類型與席位數不能修改，
- * 即時隊伍也不能改成預約，都不顯示。
+ * 即時隊伍也不能改成預約，都不顯示。公會隊伍只有一般隊伍，guild 時不提供隊伍類型。
  */
 export function BasicsFields({
   form: { control, register, setValue, formState },
   saved,
   targetName,
   guest = false,
+  guild = false,
   disabled,
   onPasswordChange,
 }: {
@@ -63,6 +64,7 @@ export function BasicsFields({
   saved?: Basics;
   targetName?: string;
   guest?: boolean;
+  guild?: boolean;
   disabled: boolean;
   onPasswordChange: () => void;
 }) {
@@ -84,7 +86,7 @@ export function BasicsFields({
 
   return (
     <fieldset disabled={disabled} className="grid min-w-0 gap-3.5">
-      {!saved && (
+      {!saved && !guild && (
         <Toggle
           label={copy.kinds}
           options={kindCopy}

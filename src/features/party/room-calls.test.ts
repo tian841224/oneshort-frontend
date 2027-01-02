@@ -34,7 +34,7 @@ const contract: Operation[] = Object.entries(paths)
   .sort((a, b) => a.path.split('{').length - b.path.split('{').length);
 
 /** 契約提供、前端還沒使用的 API。開始使用時移到 roomApi。 */
-const unused = ['partyVerifyPassword', 'partyAddSlot', 'partyDeleteSlot'];
+const unused = ['partyAddSlot', 'partyDeleteSlot'];
 
 const account = 'account';
 const before = party(1, { scope: 'GUILD', guild_id: 'guild', channel: '16' });
@@ -63,6 +63,7 @@ const calls: { [Name in RoomOperation]: RoomArguments<Name> } = {
   partyLeaveParty: [id, undefined, key],
   partyKickMember: [id, 'member', key],
   partyEnterQuickParty: [id, entrant, key],
+  partyVerifyPassword: [id, { password: 'maple' }, key],
   partyLeaveVisit: [id, key],
   partyConfirmLiveness: [id, key],
   messagingListPartyMessages: [id, signal],
@@ -76,6 +77,7 @@ function viewerOf(name: RoomOperation): Viewer {
     case 'partyApply':
     case 'partyJoinParty':
     case 'partyEnterQuickParty':
+    case 'partyVerifyPassword':
     case 'partyLeaveVisit':
       return { is_visitor: true };
     case 'partyCancelApplication':
@@ -199,6 +201,7 @@ const refusals: Record<RoomOperation, Record<'ACCESS_FORBIDDEN' | 'PARTY_NOT_FOU
   partyLeaveParty: { ACCESS_FORBIDDEN: hidden, PARTY_NOT_FOUND: whole },
   partyKickMember: { ACCESS_FORBIDDEN: hidden, PARTY_NOT_FOUND: whole },
   partyEnterQuickParty: { ACCESS_FORBIDDEN: hidden, PARTY_NOT_FOUND: whole },
+  partyVerifyPassword: { ACCESS_FORBIDDEN: hidden, PARTY_NOT_FOUND: whole },
   partyLeaveVisit: { ACCESS_FORBIDDEN: hidden, PARTY_NOT_FOUND: whole },
   partyConfirmLiveness: { ACCESS_FORBIDDEN: kept, PARTY_NOT_FOUND: whole },
   messagingListPartyMessages: { ACCESS_FORBIDDEN: chat, PARTY_NOT_FOUND: chat },
@@ -333,6 +336,7 @@ describe('不代表失去資格的回覆', () => {
       [name, 403, 'PARTY_UNLINKED_NOT_ALLOWED'],
       [name, 403, 'PARTY_PASSWORD_INCORRECT'],
     ]),
+    ['partyVerifyPassword', 403, 'PARTY_PASSWORD_INCORRECT'],
     ...names.flatMap((name): [RoomOperation, number, ErrorCode][] => [
       [name, 409, 'PARTY_REVISION_CONFLICT'],
       [name, 500, 'SYSTEM_INTERNAL_ERROR'],

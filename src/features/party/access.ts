@@ -8,6 +8,9 @@ export const partyKeys = {
   all: () => ['party'] as const,
   lists: () => ['party', 'list'] as const,
   list: (filters: LobbyFilters) => [...partyKeys.lists(), filters] as const,
+  /** 各公會的隊伍清單，只有成員讀得到。 */
+  guilds: () => [...partyKeys.lists(), 'guild'] as const,
+  guild: (guildId: string) => [...partyKeys.guilds(), guildId] as const,
   mine: () => ['party', 'mine'] as const,
   myRooms: () => [...partyKeys.mine(), 'rooms'] as const,
   myApplications: () => [...partyKeys.mine(), 'applications'] as const,
@@ -100,7 +103,7 @@ function knownGuild(client: QueryClient, account: string, id: string) {
   ]);
   const applied = applications?.find((item) => item.party.id === id);
   if (applied) return guildOf(applied.party);
-  // 大廳清單只用於保留當下的進房操作。閒置或房間頁首次讀取尚未回覆時一律核對。
+  // 大廳與公會的清單只用於保留當下的進房操作。閒置或房間頁首次讀取尚未回覆時一律核對。
   if (
     ![...(entries.get(client) ?? [])].some((entry) => entry.account === account && entry.id === id)
   )
@@ -389,6 +392,11 @@ export function revokeGuildParties(
 ) {
   const scope = roomsOfGuild(client, account, lost, cause === 'membership');
   const changed = loseRooms(client, account, 'room', scope, { history: false });
+  const lists = client.getQueryCache().findAll({ queryKey: partyKeys.guilds() });
+  clear(
+    client,
+    lists.filter(({ queryKey: key }) => key.at(-1) === account && lost(String(key[3]))),
+  );
   if (cause !== 'list' || changed) clear(client, dropHistory(client, account));
 }
 

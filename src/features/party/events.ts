@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createElement, useLayoutEffect, useReducer, useState } from 'react';
-import { restartQueries } from '../../shared/api';
+import { canRead, restartQueries } from '../../shared/api';
 import {
   isRevoked,
   refetchType,
@@ -28,12 +28,14 @@ interface SubscriptionProps {
   partyId: string;
   /** 訂閱這間房的隊聊，而不是房間的變動。 */
   chat?: boolean;
+  /** 改為訂閱公會，接收會內房間的變動。 */
+  guild?: string;
   onJoined: () => void;
 }
 
-function Subscription({ account, partyId, chat = false, onJoined }: SubscriptionProps) {
+function Subscription({ account, partyId, chat = false, guild, onJoined }: SubscriptionProps) {
   const client = useQueryClient();
-  const room = 'party:' + partyId + (chat ? ':chat' : '');
+  const room = guild ? 'guild:' + guild : 'party:' + partyId + (chat ? ':chat' : '');
   useRealtimeRoom(room, onJoined, (code) => {
     if (
       ![
@@ -46,10 +48,12 @@ function Subscription({ account, partyId, chat = false, onJoined }: Subscription
         'PARTY_NOT_FOUND',
         'PARTY_PASSWORD_REQUIRED',
         'IDENTITY_ACCOUNT_BANNED',
-      ].includes(code)
+      ].includes(code) ||
+      !account
     )
       return;
-    if (account)
+    if (guild) revokeGuildParties(client, account, (id) => id === guild);
+    else
       loseRooms(
         client,
         account,
@@ -146,8 +150,14 @@ export function useIdleEvents(current: string | null | undefined) {
     },
   );
   useRealtimeEvent('guild.member_role_changed', ({ data }) => {
-    if (account && data.account_id === account && data.role !== 'MEMBER')
-      regainGuildRole(client, account, data.guild_id);
+    if (!account || data.account_id !== account || data.role === 'MEMBER') return;
+    regainGuildRole(client, account, data.guild_id);
+    // 公會幹部可以管理別人帶的房間，開著的房間重讀後才知道。
+    void client.invalidateQueries({
+      queryKey: partyKeys.details(),
+      refetchType: refetchType(),
+      predicate: canRead,
+    });
   });
   useRealtimeReset(() => {
     if (account) regainGuildRole(client, account);

@@ -32,6 +32,7 @@ import {
   useRetrySeconds,
   useSecretMutation,
   ApiError,
+  type ErrorCode,
 } from '../../shared/api';
 import {
   isRevoked,
@@ -41,7 +42,13 @@ import {
   useThrottledReread,
 } from '../../shared/realtime';
 import { useConfirmAccount, useConfirmMember, useMemberWrite } from '../identity';
-import { loseGuildRole, regainGuildRole, revokeGuildParties, useGuildRevoked } from '../party';
+import {
+  loseGuildRole,
+  partyKeys,
+  regainGuildRole,
+  revokeGuildParties,
+  useGuildRevoked,
+} from '../party';
 import { guildChanged } from './copy';
 import { orderedMembers } from './rules';
 import {
@@ -52,6 +59,7 @@ import {
   disbandGuild,
   getAnnouncements,
   getGuild,
+  getGuildParties,
   getGuilds,
   getJoinRequests,
   getMembers,
@@ -85,6 +93,17 @@ export const guildKeys = {
   retry: () => ['guild', 'write-retry-at'] as const,
 };
 
+/** 後端以這些原因拒絕時，無法確認本人還有沒有會籍或職務。 */
+export const accessErrors = new Set<ErrorCode | null>([
+  'ACCESS_FORBIDDEN',
+  'ACCESS_MEMBER_REQUIRED',
+  'ACCESS_SESSION_REQUIRED',
+  'GUILD_FORBIDDEN',
+  'GUILD_NOT_FOUND',
+  'GUILD_MEMBER_NOT_FOUND',
+  'IDENTITY_ACCOUNT_BANNED',
+]);
+
 /** 升降其他成員只改變主要成員與名單，不影響本人的會籍、待審申請與公告。 */
 export function memberRoleQueries(guildId: string) {
   return [guildKeys.detail(guildId), guildKeys.members(guildId)];
@@ -102,6 +121,7 @@ export function recheckGuildAccess(client: QueryClient, guildId: string, deniedA
     guildKeys.requests(guildId),
     guildKeys.members(guildId),
     guildKeys.announcements(guildId),
+    partyKeys.guild(guildId),
     detail,
   ]) {
     void client.cancelQueries({ queryKey });
@@ -841,6 +861,43 @@ export function useGuildMembers(guild: GuildDetail, accountId: string | null) {
 
 export function useJoinRequests(guildId: string, accountId: string | null) {
   return useMemberPages(guildKeys.requests(guildId), guildId, accountId, getJoinRequests);
+}
+
+/** 公會的隊伍。還不能確認身分或會籍時 accountId 為 null，不讀取。重新入會後不沿用原本的內容。 */
+export function useGuildParties(guildId: string, accountId: string | null, joinedAt: string) {
+  const key = [...partyKeys.guild(guildId), joinedAt];
+  const reread = useThrottledReread(key);
+  useRealtimeEvent('parties.changed', ({ room }) => {
+    if (room === 'guild:' + guildId) reread();
+  });
+  // 卡片上有房主的角色名稱。
+  useRealtimeEvent('character.updated', reread);
+  return useMemberPages(key, guildId, accountId, getGuildParties);
+}
+
+/** 送出前重新核對帳號與會籍，再以 send 建立公會隊伍。沒有送出時說明原因。 */
+export function useCreateGuildParty(guildId: string, accountId: string) {
+  const client = useQueryClient();
+  const write = useMemberWrite();
+  const confirmed = useGuildWriteAccess(guildId, accountId);
+  return async (send: () => Promise<string>) => {
+    let { version } = membershipCheck(client, accountId);
+    try {
+      return await write(accountId, () => {
+        if (!confirmed()) throw new ApiError({ status: 0, detail: guildChanged });
+        ({ version } = membershipCheck(client, accountId));
+        return send();
+      });
+    } catch (error) {
+      // 不是成員時，後端和找不到隊伍回覆相同的錯誤。分身已刪除等其他原因留在視窗說明。
+      if (
+        error instanceof ApiError &&
+        (accessErrors.has(error.code) || error.code === 'PARTY_NOT_FOUND')
+      )
+        rejectGuildRead(client, guildId, accountId, error, version);
+      throw error;
+    }
+  };
 }
 
 export function useReadGuildIcon() {

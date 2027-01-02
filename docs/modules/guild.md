@@ -18,8 +18,9 @@ doc_type: module
 | 類型 | 項目 | 備註 |
 |---|---|---|
 | 公會列表 | `/guilds` | 公開探索，會員可建立公會、查看已加入清單。透過自動訂閱的 `account:{id}` 接收入會審核結果。 |
-| 公會首頁 | `/guilds/$guildId` | 確認會籍後決定初始內容。未加入者看公開介紹、主要成員與入會操作，審核結果經 `account:{id}` 通知。已加入者預設顯示「公告」，可切換「介紹」「成員」，會長另有「設定」。 |
+| 公會首頁 | `/guilds/$guildId` | 確認會籍後決定初始內容。未加入者看公開介紹、主要成員與入會操作，審核結果經 `account:{id}` 通知。已加入者預設顯示「公告」，可切換「介紹」「隊伍」「成員」，會長另有「設定」。 |
 | 公會公告 | `/guilds/$guildId/announcements` | 直接進入「公告」分頁，與首頁共用完整清單。預設展開第一則，管理操作依職務和作者身分顯示。 |
+| 公會隊伍 | `/guilds/$guildId?view=parties`、`GET /parties?guild_id={guildId}` | 限該公會成員。本模組讀取清單並核對會籍，卡片、建隊與進房由[隊伍模組](party.md)的 `GuildRooms` 提供。 |
 | 公會成員 | `/guilds/$guildId/members` | 限該公會成員查看名單、加入時間及離會，訂閱 `guild:{id}`。會長與幹部另訂閱 `guild:{id}:officers`，可審核入會並依職務移除成員。調整職務與轉讓限會長。 |
 | 公會與成員 | `GET`／`POST /guilds`、`GET`／`PATCH`／`DELETE /guilds/{guildId}`、`GET /me/guilds`、`GET /guilds/{guildId}/members`、`PATCH`／`DELETE /guilds/{guildId}/members/{accountId}`、`DELETE /guilds/{guildId}/members/me`、`POST /guilds/{guildId}/leadership-transfers` | — |
 | 入會與公告 | `GET`／`POST /guilds/{guildId}/join-requests`、`PATCH /guilds/{guildId}/join-requests/{requestId}`、`GET`／`POST /guilds/{guildId}/announcements`、`PATCH`／`DELETE /guilds/{guildId}/announcements/{announcementId}` | — |
@@ -30,11 +31,13 @@ doc_type: module
 
 - 讀取：元件 > `queries.ts` > `api.ts` > `src/shared/api`
 - 建立公會的對話框與「設定」分頁共用表單，選圖和解散確認各自使用對話框。送出前由公會查詢層透過 `shared/api` 讀取選定的同源圖檔，轉為 Base64 後放進 `POST /guilds` 或 `PATCH /guilds/{guildId}`。
-- 公會各分頁共用會徽列與文字導覽。`?view=intro` 顯示介紹，`?view=settings` 只對會長開放，其他搜尋值回到預設內容。直接開啟公告或成員網址仍須確認會籍。公會分頁不掛載聊天面板，也不改變目前的對話或草稿。
+- 公會各分頁共用會徽列與文字導覽。`?view=intro` 顯示介紹，`?view=parties` 只對成員開放，`?view=settings` 只對會長開放，其他搜尋值回到預設內容。直接開啟公告或成員網址仍須確認會籍。公會分頁不掛載聊天面板，也不改變目前的對話或草稿。
 - 會籍與職務：進入頁面或身分恢復後，等待本次查詢完成才顯示。讀取會籍後及寫入前使用身分模組的共用查詢核對會員，沿用其失敗狀態與限流倒數。公會頁和聊天室透過 `useGuildReset` 在切回前景、收到身分通知及重新連線時暫停使用舊授權。保留上次入會時間供比對，確認會籍已消失或入會時間改變就卸載舊表單。
 - 列表、首頁、成員頁和社群面板透過 `memberAccount` 區分待核對、非會員與已確認的會員。身分重讀失敗後自動重試時，即使查詢仍保有前一次的成功資料，也先隱藏受限內容，等身分與會籍重新核對。
 - `useMyGuilds` 處理 `guild.updated` 和本人的入會審核結果。公會頁和聊天室使用同一份已加入清單，不另外排程延遲重讀。詳情先確認非成員時，等待同時查詢的清單核對完畢。若清單也確認未入會，後續載入聊天室時的背景更新不會中斷入會申請。
 - 公告以 `useGuildAnnouncements` 查詢，`guild.announcement.created`、`updated`、`deleted` 觸發重讀。首次修改、置頂或刪除前重讀職務和公告，鎖定會員寫入後再次確認身分與選取的公告，避免提交過期內容。幹部可刪除同公會的任一公告，編輯標題與內文仍限自己的公告。
+- 公會隊伍：`useGuildParties` 和成員名單一樣經 `useMemberPages` 讀取，`guild:{id}` 的 `parties.changed` 與 `character.updated` 觸發重讀。分頁以 `useGuildFormOwner` 的 `key` 掛載，會籍或職務改變時連同建隊視窗一起卸載。重新核對期間只收起、不卸載，才能保留內容與冪等鍵。
+- 建立公會隊伍經 `useCreateGuildParty` 送出，核對方式和其他公會寫入相同（`useMemberWrite`、`useGuildWriteAccess`）。回覆說明無法確認會籍，或回 `PARTY_NOT_FOUND` 時，由 `rejectGuildRead` 收起並重新核對。
 - 離開公會頁面時清除詳情與職務。社群面板透過 `useChatGuilds` 共用已加入清單，重新連線後先停止訂閱並隱藏受限內容，等會籍與職務核對完成。公會詳情或成員專屬查詢已確認離會，或讀寫回覆 `GUILD_NOT_FOUND` 時，立即移除該公會的對話與草稿。反過來，已加入清單先確認離會、職務異動或重新入會時，也先撤下公會頁原有的受限內容和訂閱，再核對詳情。只有待審清單回覆 `GUILD_FORBIDDEN` 時，保留成員聊天。讀取遇到 429 時另按帳號和資源保留倒數，切換頁面或重讀身分不會提前解除限流。
 - 權限收回：`guild.member_role_changed`／`guild.member_left`／`guild.disbanded`／`subscription.revoked` > 公會與成員查詢失效 > 幹部畫面依新資料收起
 
@@ -47,7 +50,7 @@ doc_type: module
 - 重驗時即使公會訂閱已卸載，`useGuildFormOwner` 仍接收本人的職務變更與幹部房撤銷。失去管理權時清除舊操作，保留同一次會籍的聊天。`useGuildWriteAccess` 在身分核對後確認公會詳情和已加入清單已讀取成功且有效，兩者都沒有進行中的重讀，職務和入會時間仍符合原操作。
 - `membershipCheck` 讓公會頁、表單和聊天共用每輪核對結果。`membershipReads` 以查詢物件為鍵，記住本輪的取消訊號、開始時的更新次數和前後兩版識別。收到新結果且本輪未取消才採用新版。取消時還原的快取不會恢復發送。查詢重建後即使更新次數與舊查詢相同，兩份清單也能分辨。
 - 表單記住開放編輯時的清單版本。後續清單否定原職務，或詳情先確認降職時，立即卸載舊表單。待審資料、幹部房或寫入明確拒絕授權時，`['guild', 'denied', guildId, accountId]` 記錄拒絕次數，讓原操作失效。離頁即釋放，這個值不能授予任何權限。原本在設定頁的會長仍能重試讀取，不必保留舊表單。
-- 查詢鍵 `['guild', 'list', params]`、`['guild', 'mine', accountId]`、`['guild', 'detail', guildId, accountId]`、`['guild', 'members', guildId, accountId]`、`['guild', 'requests', guildId, accountId]`、`['guild', 'announcements', guildId, accountId]`、`['guild', 'match', guildId, ...]`。
+- 查詢鍵 `['guild', 'list', params]`、`['guild', 'mine', accountId]`、`['guild', 'detail', guildId, accountId]`、`['guild', 'members', guildId, accountId]`、`['guild', 'requests', guildId, accountId]`、`['guild', 'announcements', guildId, accountId]`、`['guild', 'match', guildId, ...]`。公會隊伍使用隊伍模組的 `partyKeys.guild(guildId)`，後面加上入會時間與帳號。
 - 成員與待審清單使用游標分頁和虛擬列表。只有管理者掛載待審查詢及幹部房間。本人收到職務異動、離會或房間撤銷時，先清掉詳情中的舊職務，再重新讀取。成員與待審查詢離頁即釋放，限流倒數獨立保存。
 - 送出入會、成員與公告操作前，以 `useMemberWrite` 核對身分，確認頁面與對象仍有效後才取得冪等鍵。入會密碼只留在表單，不寫入查詢鍵、網址或儲存空間。
 - 生成配對後讓 `party` 匯出的查詢鍵失效（公會隊伍、個人行事曆）。

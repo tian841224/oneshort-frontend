@@ -16,6 +16,7 @@ export type CreateGuild = Schemas['GuildCreateGuildRequest'];
 export type UpdateGuild = Schemas['GuildUpdateGuildRequest'];
 export type GuildMember = Schemas['GuildMemberResponse'];
 export type PendingRequest = Schemas['GuildPendingRequestItem'];
+export type GuildParty = Schemas['PartySummaryResponse'];
 export type Announcement = Schemas['GuildAnnouncementResponse'];
 export type AnnouncementChange =
   | { operation: 'create'; body: Schemas['GuildCreateAnnouncementRequest'] }
@@ -71,6 +72,20 @@ export async function getMyGuilds(signal: AbortSignal) {
 export async function getGuild(guildId: string, signal: AbortSignal) {
   const { data } = await api.GET('/guilds/{guildId}', { signal, params: { path: { guildId } } });
   if (!data) throw new Error('公會首頁缺少回應內容');
+  return data;
+}
+
+/** 本會招募中與進行中的隊伍，新建立的在前。一頁取契約允許的上限，減少有變動時的請求次數。 */
+export async function getGuildParties(
+  guildId: string,
+  cursor: string | undefined,
+  signal: AbortSignal,
+) {
+  const { data } = await api.GET('/parties', {
+    signal,
+    params: { query: { guild_id: guildId, limit: 100, ...(cursor && { cursor }) } },
+  });
+  if (!data) throw new Error('公會隊伍缺少回應內容');
   return data;
 }
 

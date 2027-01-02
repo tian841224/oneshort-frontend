@@ -73,7 +73,7 @@ none
 - CodeQL：語言 `actions` 與 `javascript-typescript`，查詢集 `security-extended`；PR、push 到 `develop`、`master` 與每週排程時執行。
 - gitleaks（PR 只掃本次變更的 commit；誤判的白名單放 `.gitleaks.toml`，每筆寫理由，並限定規則、檔案路徑與整行內容，不整檔或整條規則放行）、dependency review（PR 時擋下新增的高風險依賴）、`pnpm audit`（高風險以上失敗）。
 - actionlint 與 zizmor（`min-severity: high`）檢查 workflow。
-- CI 本身的規則：第三方 action 固定到完整 commit SHA（註解標版本），唯一例外是自有的 AI PR 共用流程 `tian841224/ai-pr-workflow`：引用版本 tag `@v1`，發布新版不需改本 repo，代價是能移動該 tag 的人不經本 repo 的 PR 就能改變取得 `ANTHROPIC_API_KEY` 與 GitHub App 私鑰的程式（放行設定在 `.github/zizmor.yml`）；掃描工具以固定版本或驗證 checksum 的方式執行；例外是 `pnpm audit`：pnpm 是套件管理工具，依 [tech-stack](tech-stack.md) 使用最新版、不固定版本，Node 以 `actions/setup-node` 安裝 `lts/*`；每個 workflow 明寫 `permissions`，預設 `contents: read`；checkout 使用 `persist-credentials: false`。
+- CI 本身的規則：第三方 action 固定到完整 commit SHA（註解標版本），唯一例外是自有的 AI PR 共用流程 `tian841224/ai-pr-workflow`：引用版本 tag `@v1`，發布新版不需改本 repo，代價是能移動該 tag 的人不經本 repo 的 PR 就能改變取得 `ANTHROPIC_API_KEY` 與 GitHub App 私鑰的程式；repo 擁有者於 2027-01-02 確認接受這個例外，當日核對共用流程 repo 的協作者只有擁有者帳號有寫入權限，也沒有可寫入的 deploy key（放行設定在 `.github/zizmor.yml`）；掃描工具以固定版本或驗證 checksum 的方式執行；例外是 `pnpm audit`：pnpm 是套件管理工具，依 [tech-stack](tech-stack.md) 使用最新版、不固定版本，Node 以 `actions/setup-node` 安裝 `lts/*`；每個 workflow 明寫 `permissions`，預設 `contents: read`；checkout 使用 `persist-credentials: false`。
 - 分支保護（`develop`、`master`、`demo`，GitHub 後台由 repo 擁有者設定）：合併前必須經 PR、不允許直接 push；必過檢查全部通過且分支保持最新；對話全部解決；管理員也不得繞過；開啟 secret scanning、push protection、Dependabot alerts、private vulnerability reporting；預設 `GITHUB_TOKEN` 權限唯讀。
 - 開 PR 前依 `AGENTS.md` §7 執行 `/security-review`。
 

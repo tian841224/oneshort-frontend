@@ -1043,6 +1043,8 @@ it.each([
   ['登出後', '429'],
 ])('%s讀取身分遇到%s，重試期間換會員，恢復時只重連一次並接收降職事件', async (stage, failure) => {
   const initial = stage === '首次';
+  // 重連後會隨機延後 0 至 5 秒重讀全部資料。延後很短時，重讀身分的請求會用掉下一例只回一次的失敗回應。
+  vi.spyOn(Math, 'random').mockReturnValue(0.99);
   const limited = failure === '429' || failure === '503 倒數';
   const update = serve(first);
   function failOnce() {

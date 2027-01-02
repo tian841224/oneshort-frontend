@@ -92,14 +92,14 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 |---|---|---|---|
 | `/` | 組隊大廳（所有房間）：房間列表、篩選彈窗、跨房快速加入、建房視窗、在線人數、跑馬燈、最新公告彈窗；桌機右欄即時預覽與大廳聊天 | public | `lobby`、`broadcast`、`parties:public` |
 | `/calendar` | 個人行事曆：彙整已入隊的各公會與一般預約隊伍（共用週曆元件） | session | — |
-| `/parties/$partyId` | 隊伍房間：詳情與 viewer 遮罩、看房／進房、單席招募開關、調整條件彈窗、申請與審核、成員操作（私訊／踢出／移除分身）、隱藏、關團；入隊後右欄切換到本房的隊伍聊天 | public／session | `party:{id}` |
+| `/parties/$partyId` | 隊伍房間：詳情與 viewer 遮罩、看房／進房、單席招募開關、調整條件彈窗、申請與審核、成員操作（私訊／踢出／移除分身）、隱藏、關團；入隊後右欄切換到本房的隊伍聊天 | public／session | `party:{id}`（隊員、管理者與看房者）、公開隊伍 `parties:public`、公會隊伍 `guild:{id}` |
 | `/me` | 帳號設定與安全：PIN、Discord 綁定與解除（角色管理與主題設定另可於原畫面彈窗開啟） | session／member | `account:{id}`（自動） |
 | `/me/applications` | 我的申請（卡片內直接取消），和 `/me/parties` 是同一個畫面的不同分頁 | session | `parties:public`、隱藏中的在隊房間 `party:{id}` |
 | `/me/parties` | 我的隊伍，`?view=history` 為參與紀錄 | session | 同上 |
 | `/online` | 線上成員搜尋與發起私訊入口（桌機點私訊直接切右欄，手機切至私訊檢視） | public／session | `broadcast` |
 | `/messages` | 私訊清單與對話檢視（供手機版與深連結使用；桌機主操作於右欄直接切換） | session | `direct:{roomId}` |
 | `/guilds` | 探索公會、已加入的公會、建立公會視窗 | public（已加入清單與建立限會員） | `account:{id}`（自動接收入會審核結果） |
-| `/guilds/$guildId` | 公會首頁。已加入者預設顯示公告，`?view=intro` 顯示介紹與主要成員，`?view=settings` 顯示設定與解散。未加入者看公開介紹與入會操作 | public（入會限會員，設定與解散限會長） | `account:{id}`（自動接收入會審核結果）、`guild:{id}`（該公會成員） |
+| `/guilds/$guildId` | 公會首頁。已加入者預設顯示公告，`?view=intro` 顯示介紹與主要成員，`?view=parties` 顯示公會隊伍（限該公會成員），`?view=settings` 顯示設定與解散。未加入者看公開介紹與入會操作 | public（入會限會員，設定與解散限會長） | `account:{id}`（自動接收入會審核結果）、`guild:{id}`（該公會成員） |
 | `/guilds/$guildId/announcements` | 直接開啟公告分頁。依職務與作者顯示建立、編輯、置頂與刪除操作 | member（限該公會成員） | `guild:{id}` |
 | `/guilds/$guildId/members` | 成員名單與加入時間、離會。會長與幹部可審核入會、依職務移除成員，會長可調整職務與轉讓會長 | member（限該公會成員） | `guild:{id}`，會長與幹部另訂閱 `guild:{id}:officers` |
 | `/announcements`、`/bug-reports` | 系統公告、問題回報 | public | `broadcast` |
@@ -129,7 +129,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 - [大廳、隊伍與公會聊天](flows/chat.md)：大廳、隊伍與公會聊天的發送、去重、歷史補齊、看房隊聊權限、在隊跨頁訂閱與右欄狀態保留的流程與業務規則；改聊天功能前先讀（covers: src/features/messaging/, src/shared/realtime/）
 - [私訊與線上成員](flows/direct-messages.md)：一對一私訊的發起、右欄切換、離開狀態，以及線上成員搜尋與私訊入口的流程與業務規則；改私訊或線上成員功能前先讀（covers: src/features/messaging/, src/features/stats/）
 - [公會 BOSS 配對與公會行事曆](flows/guild-matching.md)：公會 BOSS 設定、成員配對偏好、幹部試算與確認生成，以及公會行事曆的流程與業務規則；改公會配對或行事曆前先讀（covers: src/features/guild/）
-- [公會與入會](flows/guild.md)：公會探索、建立、入會審核、成員職務、公會公告、即時權限收回與公會圖示的流程與業務規則；改公會功能前先讀（covers: src/features/guild/）
+- [公會與入會](flows/guild.md)：公會探索、建立、入會審核、成員職務、公會公告、公會隊伍、即時權限收回與公會圖示的流程與業務規則；改公會功能前先讀（covers: src/features/guild/）
 - [訪客、登入與 session](flows/identity-session.md)：延遲建立訪客、帳號＋PIN 與 Discord 登入、session 異動、401／403 與登出的流程與業務規則；改登入或身分流程前先讀（covers: src/features/identity/, src/shared/api/）
 - [站內通知](flows/notifications.md)：站內通知清單、已讀、清除、前往房間與未讀數的流程與業務規則；改通知中心前先讀（covers: src/features/messaging/）
 - [大廳找房與加入隊伍](flows/party-join.md)：大廳找房、篩選、預覽、跨房快速加入、密碼驗證、看房、申請加入、審核與取消申請的流程與業務規則；改大廳、加入或審核流程前先讀（covers: src/features/party/）

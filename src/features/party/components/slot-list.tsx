@@ -5,7 +5,13 @@ import { catalogName } from '../../catalog';
 import type { OwnCharacter } from '../../identity';
 import { entryCopy, joinCopy, roomCopy } from '../copy';
 import { editCopy, memberCopy, pageCopy as copy, seatCopy } from '../page-copy';
-import { needsApplication, type OwnApplication, type Party, type Slot } from '../room';
+import {
+  isPartyLeader,
+  needsApplication,
+  type OwnApplication,
+  type Party,
+  type Slot,
+} from '../room';
 import { fitsSlot } from '../rules';
 import { conditionText, isLimited, type Jobs } from '../vacancy';
 import { JoinButton } from './join-button';
@@ -186,11 +192,11 @@ function Occupant({
 
 function Vacancy(props: { slot: Slot } & SlotListProps) {
   const { slot, party, jobs, own, spare, applications, disabled, onJoin, onAction } = props;
-  const { is_manager, is_member } = party.viewer;
+  const leader = isPartyLeader(party, own);
   const [first, ...rest] = applications.filter(
     ({ preferred_slot_id }) => preferred_slot_id === slot.id,
   );
-  const fitting = spare?.filter((character) => is_manager || fitsSlot(character, slot)) ?? [];
+  const fitting = spare?.filter((character) => leader || fitsSlot(character, slot)) ?? [];
   let note: ReactNode;
   let action: ReactNode;
   if (first) {
@@ -216,12 +222,12 @@ function Vacancy(props: { slot: Slot } & SlotListProps) {
     );
   } else if (fitting.length) {
     // 房主的角色不受條件限制。沒有條件的席位誰都能加入，入隊前不必再列出角色。
-    if (!is_manager && (isLimited(slot) || is_member)) {
+    if (!leader && (isLimited(slot) || party.viewer.is_member)) {
       note = <span className="text-recruiting">{copy.fits(fitting.map(({ name }) => name))}</span>;
     }
     action = (
       <JoinButton
-        applying={needsApplication(party)}
+        applying={needsApplication(party, own)}
         slotOrder={slot.slot_order}
         disabled={disabled}
         onClick={() => {

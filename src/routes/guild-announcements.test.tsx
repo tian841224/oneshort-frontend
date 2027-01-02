@@ -120,6 +120,7 @@ it.each([320, 390, 1440])(
     expect(tabs.getAllByRole('link').map((link) => link.textContent)).toEqual([
       '介紹',
       '公告',
+      '隊伍',
       '成員',
     ]);
     expect(tabs.getByRole('link', { current: 'page' }).textContent).toBe('公告');
@@ -168,6 +169,7 @@ it('會長在獨立分頁改設定，取消後回公告，直接開設定網址�
   expect(links.getAllByRole('link').map((link) => link.textContent)).toEqual([
     '介紹',
     '公告',
+    '隊伍',
     '成員',
     '設定',
   ]);

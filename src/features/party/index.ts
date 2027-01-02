@@ -1,5 +1,6 @@
-export { loseGuildRole, regainGuildRole, revokeGuildParties } from './access';
+export { loseGuildRole, partyKeys, regainGuildRole, revokeGuildParties } from './access';
 export { PartySubscription, useGuildRevoked } from './events';
+export { GuildRooms } from './components/guild-rooms';
 export { IdlePrompt } from './components/idle-prompt';
 export { Lobby } from './components/lobby';
 export { MyParties } from './components/my-parties';

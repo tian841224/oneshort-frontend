@@ -279,6 +279,8 @@ export function usePartyWrites() {
   const confirm = useConfirmAccount();
   const verified = useAccountWrite();
   const keyed = useIntentKey();
+  // 驗證公會房的密碼前都會先試一次進房，共用同一份紀錄時重送會換成新的鍵。
+  const keyedCheck = useIntentKey();
   const mutate = useSecretMutation((send: () => Promise<unknown>) => send());
 
   /** intent 分辨是不是同一個操作，見 useIntentKey。密碼只留在 args 裡。 */
@@ -316,7 +318,8 @@ export function usePartyWrites() {
       pending.signal.throwIfAborted();
       stop();
       onSend?.();
-      return keyed([account, partyId, operation, ...intent].join(), (key) =>
+      const once = operation === 'partyVerifyPassword' ? keyedCheck : keyed;
+      return once([account, partyId, operation, ...intent].join(), (key) =>
         callRoom(client, account, operation, args(key), call),
       );
     }
@@ -345,6 +348,14 @@ export function usePartyWrites() {
         [visitor.characterId, visitor.password?.id],
         (key) => [target.partyId, entrant(visitor), key],
         visitor,
+      ),
+    verify: (target: Target, password: Password) =>
+      write(
+        target,
+        'partyVerifyPassword',
+        [password.id],
+        (key) => [target.partyId, { password: password.value }, key],
+        { password },
       ),
     /** 離開看房，成功後畫面會回到大廳。 */
     exit: (target: Target) => write(target, 'partyLeaveVisit', [], (key) => [target.partyId, key]),

@@ -82,6 +82,13 @@ export const formCopy = {
   back: '上一步',
 };
 
+/** 在公會頁建立的隊伍。 */
+export const guildPartyCopy = {
+  create: '建立隊伍',
+  title: '建立公會隊伍',
+  visibility: (guild: string) => `只有「${guild}」的成員看得到這支隊伍。`,
+};
+
 export const seatCopy = {
   title: '設定空位',
   limit: '隊伍人數上限',

@@ -159,6 +159,15 @@ async function visitParty(partyId: string, body: Schemas['PartyVisitRequest'], k
   await api.PUT('/parties/{partyId}/visitors/me', { params: writeTo(partyId, key), body });
 }
 
+/** 公會房沒有看房身分，密碼另外驗證。通過後 24 小時內可以查看與直接入席。 */
+async function verifyPassword(
+  partyId: string,
+  body: Schemas['PartyVerifyPasswordRequest'],
+  key: string,
+) {
+  await api.POST('/parties/{partyId}/password-checks', { params: writeTo(partyId, key), body });
+}
+
 async function leaveVisit(partyId: string, key: string) {
   await api.DELETE('/parties/{partyId}/visitors/me', { params: writeTo(partyId, key) });
 }
@@ -243,6 +252,7 @@ export const roomApi = {
   partyLeaveParty: leaveParty,
   partyKickMember: kickMember,
   partyEnterQuickParty: visitParty,
+  partyVerifyPassword: verifyPassword,
   partyLeaveVisit: leaveVisit,
   partyConfirmLiveness: confirmLiveness,
   messagingListPartyMessages: getMessages,

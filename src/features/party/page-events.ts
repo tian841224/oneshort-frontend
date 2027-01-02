@@ -60,8 +60,8 @@ export function useMyHistoryEvents(history: Participation[] | undefined) {
 }
 
 /**
- * 房間頁的即時更新。房間本身的事件只有成員、管理者與看房者收得到，
- * 其他人靠公開房間的變動，審核結果則靠個人通知。onNotified 在收到這間房的個人通知時呼叫。
+ * 房間頁的即時更新。房間本身的事件只有成員、管理者與看房者收得到，其他人靠公開房間或
+ * 公會的變動，審核結果則靠個人通知。onNotified 在收到這間房的個人通知時呼叫。
  */
 export function usePartyEvents(
   id: string,
@@ -76,8 +76,9 @@ export function usePartyEvents(
     const queryKey = partyKeys.applications(id);
     void restartQueries(client, { queryKey, refetchType: refetchType() });
   });
+  const guild = party?.scope === 'GUILD' ? (party.guild_id ?? undefined) : undefined;
   // 重新核對單房期間，保留公開清單訂閱，不重建已撤銷的單房訂閱。
-  useRealtimeRoom(PUBLIC_ROOM, () => {
+  useRealtimeRoom(guild ? undefined : PUBLIC_ROOM, () => {
     if (party) void refresh();
   });
   // 申請的變動不影響房間內容，只重讀管理者的待審申請。申請人可以一直申請再取消，因此合併重讀，
@@ -101,6 +102,8 @@ export function usePartyEvents(
   });
   const viewer = party?.viewer;
   return {
+    /** 公會房所屬的公會，還沒入隊的成員靠它得知變動。 */
+    guild,
     /** 可以訂閱時才有值。值改變時要重新訂閱。 */
     subscription:
       viewer?.is_member || viewer?.is_manager

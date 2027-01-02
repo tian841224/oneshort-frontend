@@ -45,11 +45,25 @@ export function departure({ scheduled_at }: Pick<Room, 'scheduled_at'>, immediat
 }
 
 /**
- * 房主讓自己的其他角色加入時不用申請，也不受空位的條件限制。
- * 只有公開房間可以加入，管理者就是房主。公會房間的管理者可能是幹部，不適用。
+ * 本人是不是這間房的房主。公開房間的管理者就是房主，公會房間的管理者可能只是公會幹部，
+ * 要從席位比對。房主讓自己的其他角色加入時不用申請，也不受空位的條件限制。
  */
-export function needsApplication({ requires_approval, viewer }: Party) {
-  return requires_approval && !viewer.is_manager;
+export function isPartyLeader(
+  { scope, slots, viewer }: Party,
+  characters: OwnCharacter[] | undefined = [],
+) {
+  return (
+    viewer.is_manager &&
+    (scope === 'PUBLIC' ||
+      slots.some(
+        ({ member }) =>
+          member?.role === 'LEADER' && characters.some(({ id }) => id === member.character?.id),
+      ))
+  );
+}
+
+export function needsApplication(party: Party, characters: OwnCharacter[] | undefined) {
+  return party.requires_approval && !isPartyLeader(party, characters);
 }
 
 /** 啟用中而且不在這支隊伍的角色。 */

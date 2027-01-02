@@ -58,13 +58,19 @@ export const emptySeat: Seat = {
   character_id: null,
 };
 
-/** 建立房間的內容，密碼由送出的函式另外加入。seats 的第一席固定是房主，條件不送出。 */
-export function createRequest(basics: Basics, leaderId: string, seats: Seat[]) {
-  const quick = basics.kind === 'QUICK';
+/**
+ * 建立房間的內容，密碼由送出的函式另外加入。seats 的第一席固定是房主，條件不送出。
+ * 有 guildId 時建立公會隊伍，後端只支援一般隊伍。
+ */
+export function createRequest(basics: Basics, leaderId: string, seats: Seat[], guildId?: string) {
+  const kind = guildId === undefined ? basics.kind : 'STANDARD';
+  const quick = kind === 'QUICK';
   const scheduled = !quick && basics.timing === 'SCHEDULED';
   return {
-    kind: basics.kind,
-    scope: 'PUBLIC',
+    kind,
+    ...(guildId === undefined
+      ? { scope: 'PUBLIC' as const }
+      : { scope: 'GUILD' as const, guild_id: guildId }),
     type: basics.type,
     leader_character_id: leaderId,
     title: basics.title.trim(),

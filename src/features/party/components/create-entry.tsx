@@ -4,16 +4,27 @@ import { useMe } from '../../identity';
 import { createCopy, entryCopy } from '../copy';
 import type { useCreateRoom } from '../hooks/use-create-room';
 import type { PartyEntry } from '../hooks/use-party-entry';
+import type { GuildTarget } from './create-room';
 
 type Creation = ReturnType<typeof useCreateRoom>;
 
 /** 未登入時先開啟登入。無法開啟的原因由 entry.failure 顯示。 */
-export function CreateButton({ entry, creation }: { entry: PartyEntry; creation: Creation }) {
+export function CreateButton({
+  entry,
+  creation,
+  label = createCopy.create,
+  disabled = false,
+}: {
+  entry: PartyEntry;
+  creation: Creation;
+  label?: string;
+  disabled?: boolean;
+}) {
   const online = useOnline();
   return (
     <Button
       className="max-lg:px-3"
-      disabled={!online || entry.active || entry.seconds > 0}
+      disabled={disabled || !online || entry.active || entry.seconds > 0}
       onClick={() => {
         entry.create(creation.open);
       }}
@@ -24,18 +35,25 @@ export function CreateButton({ entry, creation }: { entry: PartyEntry; creation:
       ) : (
         <span>
           <span aria-hidden="true">＋ </span>
-          {createCopy.create}
+          {label}
         </span>
       )}
     </Button>
   );
 }
 
+/** 參數見 CreateRoom。 */
 export function CreateDialog({
   creation: { creating, Form, close },
+  guild,
+  hidden = false,
+  disabled = false,
   onCreated,
 }: {
   creation: Creation;
+  guild?: GuildTarget;
+  hidden?: boolean;
+  disabled?: boolean;
   onCreated: (partyId: string) => void;
 }) {
   const { data: me } = useMe();
@@ -47,7 +65,10 @@ export function CreateDialog({
         key={me.account.id}
         leader={me.character}
         guest={me.account.kind === 'GUEST'}
+        guild={guild}
         open={creating}
+        hidden={hidden}
+        disabled={disabled}
         onCreated={onCreated}
         onClose={close}
       />

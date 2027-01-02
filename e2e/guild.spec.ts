@@ -10,7 +10,7 @@ import { localConnection } from '../scripts/local-https';
 import type { components } from '../src/contract/openapi.gen';
 import { rename, signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
-import { closeRooms, openRoom } from './rooms';
+import { closeRooms, opened, openRoom } from './rooms';
 
 test.use({ trace: 'off' });
 test.beforeEach(watchPolicy);
@@ -195,7 +195,7 @@ test('@guild @realtime 會長建立與修改公會，在其他裝置改名後即
   await expect(page).toHaveURL(/\/guilds\/[\da-f-]+$/);
   await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
   const nav = main.getByRole('navigation', { name: '公會功能' });
-  await expect(nav.getByRole('link')).toHaveText(['介紹', '公告', '成員', '設定']);
+  await expect(nav.getByRole('link')).toHaveText(['介紹', '公告', '隊伍', '成員', '設定']);
   await expect(nav.getByRole('link', { name: '公會公告' })).toHaveAttribute('aria-current', 'page');
   await expect(main.getByRole('heading', { name: '公會介紹' })).toHaveCount(0);
   await nav.getByRole('link', { name: '公會介紹' }).click();
@@ -338,6 +338,205 @@ async function openMembers(page: Page, home: string) {
   await expect(page).toHaveURL(home + '/members');
   await expect(member(page, '星野凜').getByText('會長', { exact: true })).toBeVisible();
 }
+
+test('@guild @guild-party @realtime 成員建立公會隊伍，只有本會看得到並能從清單入隊', async ({
+  browser,
+  page,
+}) => {
+  test.slow();
+  const name = '暮星' + crypto.randomUUID().slice(0, 8);
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (viewer, home) => {
+    const title = '炎魔' + crypto.randomUUID().slice(0, 8);
+    const parties = backend + '/api/v3/parties';
+    const teams = (current: Page) => current.getByRole('link', { name: '公會隊伍' });
+    await expect(teams(viewer)).toHaveCount(0);
+    await viewer.getByRole('button', { name: '直接加入' }).click();
+    await teams(viewer).click();
+    await teams(page).click();
+    await expect(page.getByText('目前沒有公會隊伍。')).toBeVisible();
+    await viewer.getByRole('button', { name: '建立隊伍' }).click();
+    const form = viewer.getByRole('dialog', { name: '建立公會隊伍' });
+    await expect(form).toContainText(`只有「${name}」的成員看得到這支隊伍。`);
+    await expect(form.getByText('快速隊伍')).toHaveCount(0);
+    await form.getByLabel('房間名稱').fill(title);
+    await form.getByLabel('挑戰目標').selectOption('殘暴炎魔');
+    await verifyPage(viewer);
+    await form.getByRole('button', { name: '下一步' }).click();
+    const seats = viewer.getByRole('dialog', { name: '設定空位' });
+    await seats.getByRole('button', { name: '建立房間' }).click();
+    await expect(viewer.getByRole('main').getByRole('heading', { name: title })).toBeVisible();
+    const path = new URL(viewer.url()).pathname;
+    const id = path.slice('/parties/'.length);
+    opened.push([viewer.request, id]);
+    try {
+      const data = await viewer.request.get(parties + '/' + id);
+      expect(await data.json()).toMatchObject({
+        scope: 'GUILD',
+        guild_id: home.slice('/guilds/'.length),
+        kind: 'STANDARD',
+      });
+      const card = page.getByRole('main').getByRole('button', { name: new RegExp(title) });
+      await expect(card).toBeVisible(afterEvent);
+      await verifyPage(page);
+      const anonymous = await browser.newContext();
+      try {
+        const rejected = await anonymous.request.get(parties + '/' + id);
+        expect(rejected.status()).toBe(404);
+        expect(await rejected.text()).not.toContain(title);
+        const lobby = await anonymous.request.get(parties);
+        expect(lobby.status()).toBe(200);
+        expect(await lobby.text()).not.toContain(title);
+      } finally {
+        await anonymous.close();
+      }
+      await card.click();
+      await expect(page).toHaveURL(path);
+      await expect(page.getByRole('button', { name: '進入房間' })).toHaveCount(0);
+      await page.getByRole('button', { name: '加入隊伍，第 2 席' }).click();
+      await expect(page.getByText('已入隊', { exact: true })).toBeVisible();
+      await verifyPage(page);
+    } finally {
+      await closeRooms();
+    }
+  });
+});
+
+test('@guild @guild-party 公會的密碼房只向現任成員要求密碼，通過後不用再輸入就能入隊', async ({
+  browser,
+  page,
+}) => {
+  test.slow();
+  const name = '曉霧' + crypto.randomUUID().slice(0, 8);
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (viewer, home) => {
+    const title = '公會炎魔' + crypto.randomUUID().slice(0, 6);
+    const id = await openRoom(page, title, {
+      title,
+      scope: 'GUILD',
+      guild_id: home.slice('/guilds/'.length),
+      requires_password: true,
+      password: 'maple',
+      slots: [{}, { is_open: true }],
+    });
+    const path = '/parties/' + id;
+    const prompt = viewer.getByRole('dialog', { name: '請輸入房間密碼' });
+    try {
+      // 實際重新載入文件，才能在 WebKit 核對回應的 CSP 標頭。
+      await viewer.route(frontend + path, (route) => route.continue());
+      await visit(viewer, path);
+      await expect(viewer).toHaveURL('/');
+      await expect(viewer.getByText('這間房已關閉或不再公開。')).toBeVisible();
+      await expect(prompt).toHaveCount(0);
+      await expect(viewer.getByText(title)).toHaveCount(0);
+
+      await visit(viewer, home);
+      await viewer.getByRole('button', { name: '直接加入' }).click();
+      await viewer.getByRole('link', { name: '公會隊伍' }).click();
+      await viewer
+        .getByRole('main')
+        .getByRole('button', { name: new RegExp(title) })
+        .click();
+      const confirm = prompt.getByRole('button', { name: '確認' });
+      await prompt.getByLabel('房間密碼').fill('wrong');
+      await confirm.click();
+      await expect(prompt.getByText('密碼錯誤，請再試一次。')).toBeVisible();
+      await verifyPage(viewer);
+      await prompt.getByLabel('房間密碼').fill('maple');
+      await confirm.click();
+      await expect(viewer).toHaveURL(path);
+      await viewer.getByRole('button', { name: '加入隊伍，第 2 席' }).click();
+      await expect(viewer.getByText('已入隊', { exact: true })).toBeVisible();
+      await expect(prompt).toHaveCount(0);
+    } finally {
+      await closeRooms();
+    }
+  });
+});
+
+test('@guild @guild-party @realtime 幹部不是隊長時，加入審核房仍要申請', async ({
+  browser,
+  page,
+}) => {
+  const name = '霧月' + crypto.randomUUID().slice(0, 8);
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (viewer, home) => {
+    await openMembers(page, home);
+    await viewer.getByRole('button', { name: '直接加入' }).click();
+    // 等入會完成再換頁，否則瀏覽器會中斷還沒送達的申請。
+    await expect(viewer.getByRole('link', { name: '公會隊伍' })).toBeVisible();
+    const id = await openRoom(page, '炎魔審核團', {
+      title: '本會幹部申請',
+      scope: 'GUILD',
+      guild_id: home.slice('/guilds/'.length),
+      requires_approval: true,
+      slots: [{}, { is_open: true }],
+    });
+    try {
+      await visit(viewer, '/parties/' + id);
+      const apply = viewer.getByRole('button', { name: '加入申請，第 2 席' });
+      const close = viewer.getByRole('button', { name: '關閉房間' });
+      await expect(apply).toBeVisible();
+      await expect(close).toHaveCount(0);
+      // 升為幹部後不必重新整理就能管理。
+      await member(page, '雨音').getByRole('button', { name: '升為幹部' }).click();
+      await expect(close).toBeVisible(afterEvent);
+      await apply.click();
+      await expect(viewer.getByText('申請已送出')).toBeVisible();
+      await expect(viewer.getByRole('button', { name: '取消申請，第 2 席' })).toBeVisible();
+      await verifyPage(viewer);
+    } finally {
+      await closeRooms();
+    }
+  });
+});
+
+test('@guild @guild-party @realtime 離開公會後立即收起公會隊伍，重新開啟網址也看不到', async ({
+  browser,
+  page,
+}) => {
+  test.slow();
+  const name = '寒星' + crypto.randomUUID().slice(0, 8);
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (viewer, home) => {
+    const title = '公會限定' + crypto.randomUUID().slice(0, 8);
+    const guildId = home.slice('/guilds/'.length);
+    const id = await openRoom(page, title, {
+      title,
+      scope: 'GUILD',
+      guild_id: guildId,
+      slots: [{}, { is_open: true }],
+    });
+    const parties = backend + '/api/v3/parties';
+    const path = '/parties/' + id;
+    await viewer.route(frontend + path, (route) => route.continue());
+    try {
+      await viewer.getByRole('button', { name: '直接加入' }).click();
+      await viewer.getByRole('link', { name: '公會隊伍' }).click();
+      await viewer
+        .getByRole('main')
+        .getByRole('button', { name: new RegExp(title) })
+        .click();
+      const room = viewer.getByRole('main').getByRole('heading', { name: title });
+      await expect(room).toBeVisible();
+      const left = await viewer.request.delete(backend + '/api/v3' + home + '/members/me', {
+        headers: headers(),
+      });
+      expect(left.status()).toBe(204);
+      await expect(room).toHaveCount(0, afterEvent);
+      await expect(viewer).toHaveURL('/');
+      for (const resource of [parties + '/' + id, parties + '?guild_id=' + guildId]) {
+        const response = await viewer.request.get(resource);
+        expect(response.status()).toBe(404);
+        expect(await response.text()).not.toContain(title);
+      }
+      await visit(viewer, path);
+      await expect(viewer).toHaveURL('/');
+      await expect(viewer.getByText(title)).toHaveCount(0);
+      await visit(viewer, home + '?view=parties');
+      await expect(viewer.getByRole('button', { name: '直接加入' })).toBeVisible();
+      await expect(viewer.getByText(title)).toHaveCount(0);
+    } finally {
+      await closeRooms();
+    }
+  });
+});
 
 test('@guild @guild-members @realtime 直接加入後升降幹部即時更新審核權限，轉讓後原會長能離會', async ({
   page,

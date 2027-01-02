@@ -11,7 +11,11 @@ import { GuildAnnouncements } from './guild-announcements';
 import { Unread } from './guild-card';
 import { GuildForm } from './guild-form';
 import { GuildJoin } from './guild-join';
+import { GuildParties } from './guild-parties';
 import { GuildIntro, GuildProfile, type GuildPage, type GuildPageProps } from './guild-profile';
+
+/** 只有成員看得到的分頁。 */
+const restricted: GuildPage[] = ['announcements', 'parties'];
 
 export function GuildHome({
   guildId,
@@ -44,7 +48,7 @@ export function GuildHome({
     (query.error instanceof ApiError && query.error.code === 'GUILD_NOT_FOUND');
   const denied =
     account !== undefined &&
-    ((page === 'announcements' && (!account || guild?.my_role === null)) ||
+    ((restricted.includes(page) && (!account || guild?.my_role === null)) ||
       (page === 'settings' && (!account || (!!guild && guild.my_role !== 'LEADER'))));
   const leaving = useRef(false);
   function leave() {
@@ -95,6 +99,16 @@ export function GuildHome({
           key={owner.key}
           guild={owner.guild}
           account={owner.account}
+          suspended={!!unread}
+          blocked={busy}
+        />
+      )}
+      {page === 'parties' && owner?.guild.my_role && owner.joinedAt && (
+        <GuildParties
+          key={owner.key}
+          guild={owner.guild}
+          account={owner.account}
+          joinedAt={owner.joinedAt}
           suspended={!!unread}
           blocked={busy}
         />

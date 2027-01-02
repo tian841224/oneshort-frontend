@@ -757,3 +757,11 @@
 - 未完成／已知限制：F4.4 保持未完成。後端拒絕分身時不指出是第幾席，畫面只說明原因。建立角色在 Safari 有相同的判斷問題，申請與審核的回應中斷時也會顯示未預期的錯誤，都不會重複寫入，記在[已知問題](../known-issues.md)。未使用實機或正式環境。
 - 做了哪些小型決定（已寫進哪份文件）：規則見[房間](../flows/party-room.md)，處理位置見[隊伍模組](../modules/party.md)。
 - 下一步：處理公會專屬隊伍與行事曆。
+
+## 2027-01-02 — F4.4 公會專屬隊伍
+
+- 分支／PR：`feat/F4.4-guild-party` → `develop`。
+- 完成：公會頁新增「隊伍」分頁，成員可以查看、建立與進入本會專屬的隊伍，其他人讀不到。房間頁支援公會隊伍：沒有看房，成員直接從空位加入。會長與幹部可以管理會內的隊伍，不是隊長時照一般成員的規則入隊。`pnpm check` 通過 82 檔 2,656 例。桌機 Chromium、Android 與 iPhone 模擬環境的全部 255 個瀏覽器案例，254 個通過。另 1 個是公會設定的既有案例，在 Android 模擬環境按「核對結果」時剛好還在重讀公會，畫面依規則要求再確認一次，三種環境各重跑 8 次都通過。畫面：清單（[桌機](f4.4/guild-party/list-desktop.png)、[手機](f4.4/guild-party/list-mobile.png)）、沒有隊伍（[桌機](f4.4/guild-party/empty-desktop.png)、[手機](f4.4/guild-party/empty-mobile.png)）、讀取失敗（[桌機](f4.4/guild-party/failed-desktop.png)、[手機](f4.4/guild-party/failed-mobile.png)）、建立（[桌機](f4.4/guild-party/create-desktop.png)、[手機](f4.4/guild-party/create-mobile.png)）、建立時連線失敗（[桌機](f4.4/guild-party/create-failed-desktop.png)、[手機](f4.4/guild-party/create-failed-mobile.png)）、密碼錯誤（[桌機](f4.4/guild-party/password-desktop.png)、[手機](f4.4/guild-party/password-mobile.png)）、房間頁（[桌機](f4.4/guild-party/room-desktop.png)、[手機](f4.4/guild-party/room-mobile.png)）、[320 px 手機的會長分頁](f4.4/guild-party/list-narrow.png)。
+- 未完成／已知限制：公會行事曆另開 PR，F4.4 保持未完成。遭拒後的重讀比入隊慢時，畫面可能暫時顯示未入隊，公開隊伍也有相同問題。重新連線後得知被移出另一個公會時，公會頁開著的密碼視窗也會關閉。兩項都記在[已知問題](../known-issues.md)。未使用實機或正式環境。
+- 做了哪些小型決定（已寫進哪份文件）：擁有者於 2027-01-02 核准[畫面](../conventions/design.md#f44-公會隊伍)與以下規則：填寫建隊視窗時職務改變或收到其他分頁的身分通知就關閉且不保留內容，幹部不是隊長時照一般成員的規則入隊，載入下一頁遇到限流時收起整份清單。清單與建立見[公會](../flows/guild.md#公會隊伍)，進房與入隊見[進房](../flows/party-join.md#公會隊伍)，兩個模組的分工見[公會模組](../modules/guild.md)與[隊伍模組](../modules/party.md)。
+- 下一步：公會行事曆。

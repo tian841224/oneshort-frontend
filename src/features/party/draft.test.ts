@@ -65,6 +65,13 @@ describe('建立房間的送出內容', () => {
     });
   });
 
+  it('公會隊伍固定為一般隊伍，帶公會編號', () => {
+    const guild = '01a23ecd-4444-7000-8000-000000000001';
+    const body = createRequest(basics({ kind: 'QUICK' }), leader, [emptySeat, emptySeat], guild);
+    expect(body).toMatchObject({ kind: 'STANDARD', scope: 'GUILD', guild_id: guild });
+    expect(body.slots).toHaveLength(2);
+  });
+
   it('練功只帶地圖，沒填頻道時送出 null', () => {
     const body = createRequest(basics({ type: 'TRAINING', map: 1001 }), leader, [emptySeat]);
     expect(body).toMatchObject({ type: 'TRAINING', target_map_id: 1001, channel: null });

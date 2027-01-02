@@ -660,7 +660,13 @@ async function standaloneRoster() {
       <Realtime />
       <GuildRoster
         guildId={id}
-        links={{ intro: null, announcements: null, members: null, settings: null }}
+        links={{
+          intro: null,
+          announcements: null,
+          parties: null,
+          members: null,
+          settings: null,
+        }}
         onGone={vi.fn()}
         onLeft={onLeft}
         onReturn={vi.fn()}
@@ -798,7 +804,13 @@ it.each([true, false])(
         <GuildHome
           guildId={id}
           page="settings"
-          links={{ intro: null, announcements: null, members: null, settings: null }}
+          links={{
+            intro: null,
+            announcements: null,
+            parties: null,
+            members: null,
+            settings: null,
+          }}
           onGone={vi.fn()}
           onReturn={vi.fn()}
         />
@@ -918,7 +930,13 @@ it.each(['設定', '成員', '列表'])(
     const empty = () => HttpResponse.json({ items: [], next_cursor: null });
     const props = {
       guildId: id,
-      links: { intro: null, announcements: null, members: null, settings: null },
+      links: {
+        intro: null,
+        announcements: null,
+        parties: null,
+        members: null,
+        settings: null,
+      },
       onGone: vi.fn(),
       onReturn: vi.fn(),
     };
@@ -1043,7 +1061,13 @@ it.each([false, true])(
         <GuildHome
           guildId={id}
           page="announcements"
-          links={{ intro: null, announcements: null, members: null, settings: null }}
+          links={{
+            intro: null,
+            announcements: null,
+            parties: null,
+            members: null,
+            settings: null,
+          }}
           onGone={vi.fn()}
           onReturn={vi.fn()}
         />

@@ -9,7 +9,7 @@ import {
   useOwnCharacters,
   useRequestIdentity,
 } from '../../identity';
-import { watchPartyEntry } from '../access';
+import { partyKeys, watchPartyEntry } from '../access';
 import { createCopy, entryCopy as copy, lobbyCopy } from '../copy';
 import {
   NotSent,
@@ -20,7 +20,7 @@ import {
   useReadParty,
   useRefreshLists,
 } from '../queries';
-import { needsApplication, type Party, type Slot, spareCharacters } from '../room';
+import { isPartyLeader, needsApplication, type Party, type Slot, spareCharacters } from '../room';
 import { fitsSlot, type LobbyFilters } from '../rules';
 
 /** 使用者按下一次按鈕所進行的操作，包含途中的密碼與選角視窗。 */
@@ -218,6 +218,34 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     }
   }
 
+  /**
+   * 公會房不能看房，改成只驗證密碼。讀不到房間時不知道是不是公會房，因此一律先嘗試進房，
+   * 後端在比對密碼前就會拒絕公會房，不會多算一次錯誤。輸入期間取消密碼時直接進入。
+   */
+  async function visit(
+    operation: Operation,
+    partyId: string,
+    visitor: Parameters<typeof write.visit>[1],
+  ) {
+    const { password } = visitor;
+    try {
+      await send(operation, partyId, (target) => write.visit(target, visitor));
+    } catch (error) {
+      if (!password || !(error instanceof ApiError) || error.code !== 'PARTY_JOIN_METHOD_INVALID')
+        throw error;
+      // 遭拒後的重讀還是要求密碼的結果。比驗證晚到時會被當成最新內容，進入房間後又被退回大廳。
+      await client.cancelQueries({
+        queryKey: [...partyKeys.detail(partyId), operation.account],
+      });
+      await send(operation, partyId, (target) => write.verify(target, password)).catch(
+        (refusal: unknown) => {
+          if (!(refusal instanceof ApiError) || refusal.code !== 'PARTY_PASSWORD_NOT_REQUIRED')
+            throw refusal;
+        },
+      );
+    }
+  }
+
   async function occupy(
     operation: Operation,
     party: Party,
@@ -225,7 +253,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     character: OwnCharacter,
     password?: Password,
   ) {
-    if (party.viewer.is_manager) {
+    if (isPartyLeader(party, own)) {
       await send(operation, party.id, (target) =>
         write.updateSlot(target, slot.id, { character_id: character.id }),
       );
@@ -234,7 +262,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
     }
     // 申請一律要附上密碼。直接入席時，入隊後改過密碼的隊員也要重新附上。
     const entrant = { characterId: character.id, password };
-    if (needsApplication(party)) {
+    if (needsApplication(party, own)) {
       const status = await send(operation, party.id, (target) =>
         write.apply(target, slot.id, entrant),
       );
@@ -261,15 +289,15 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
       (characters.length === 1 ? first : undefined);
     if (character) return occupy(operation, party, slot, character, password);
     const { account } = operation;
-    // 在大廳要等詳情回來才知道是管理者替分身選角，確認後仍由席位寫入核對管理權。
-    if (party.viewer.is_manager) {
+    // 在大廳要等詳情回來才知道是房主替分身選角，確認後仍由席位寫入核對管理權。
+    if (isPartyLeader(party, own)) {
       operation.stop?.();
       operation.stop = watchPartyEntry(client, account, party.id, cancel, true);
     }
     setStep({
       account,
       kind: 'character',
-      applying: needsApplication(party),
+      applying: needsApplication(party, own),
       characters,
       confirm: (chosen) => {
         if (!operation.live()) return;
@@ -341,7 +369,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
       setFailure(undefined);
       request(
         ({ account, character }) => {
-          const visit: Action = async (operation, password) => {
+          const enter: Action = async (operation, password) => {
             if (password === undefined) {
               // 沒有目前角色就無法送出進房，密碼房不先要求輸入密碼。
               const party = await operation.wait(
@@ -352,19 +380,18 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
                   throw error;
                 }),
               );
-              if (party && Object.values(party.viewer).some(Boolean)) {
+              // 公會房沒有看房身分，讀得到就能直接進入。
+              if (party && (party.scope === 'GUILD' || Object.values(party.viewer).some(Boolean))) {
                 onEntered(partyId);
                 return undefined;
               }
             }
             if (!character) return ERROR_MESSAGES.IDENTITY_CURRENT_CHARACTER_REQUIRED;
-            await send(operation, partyId, (target) =>
-              write.visit(target, { characterId: character.id, password }),
-            );
+            await visit(operation, partyId, { characterId: character.id, password });
             onEntered(partyId);
             return undefined;
           };
-          void run(account.id, partyId, visit, blocked);
+          void run(account.id, partyId, enter, blocked);
         },
         'quick',
         // 使用者原本開啟的是房間頁，前往 Discord 登入後回到同一間房。
@@ -409,7 +436,7 @@ export function usePartyEntry(onEntered: (partyId: string) => void) {
         const slot = party.slots.find(({ slot_order }) => slot_order === slotOrder);
         if (!slot?.is_open || slot.member) return copy.slotTaken;
         const fitting = spareCharacters(party, own).filter(
-          (item) => party.viewer.is_manager || fitsSlot(item, slot),
+          (item) => isPartyLeader(party, own) || fitsSlot(item, slot),
         );
         if (fitting.length) return choose(operation, party, slot, fitting, password);
         if (!party.viewer.is_member) return copy.noFit;

@@ -56,10 +56,10 @@ doc_type: module
 - 409 版本衝突（例如整隊編輯 `PUT /parties/{id}`）→ 重讀詳情，保留使用者的編輯內容並標示衝突處，讓使用者重送。
 - 429 → 依 `Retry-After`（WebSocket 錯誤為 `retry_after`）倒數後才可重試，不自動連續重送。聊天訊息例外，等待後以同一個 `client_msg_id` 自動重送，見 [chat](../flows/chat.md)。隊伍與隊聊的讀取在倒數結束後自動補讀一次，見 [party-join](../flows/party-join.md)。
 - 404 `PARTY_IDLE_ACTION_EXPIRED` → 靜默關閉閒置提醒。
-- 有 session 的寫入帶 `Idempotency-Key`（UUID），契約沒有宣告這個參數的路由不帶（例如登出、`PUT /me/pin` 與 `POST /dev/sessions`）：每次使用者意圖產生一把（`useIdempotencyKey()`，同一個元件能送出多種操作時用 `useIntentKey()`，以操作內容分辨是否為同一次意圖），請求結束後呼叫 `settle()`（成功不帶參數，失敗帶錯誤）決定下一次送出用哪一把。後端處理完的請求不論成功或錯誤，24 小時內同一把鍵重送都只會重放第一次的結果，所以只有後端沒記錄結果時沿用：網路失敗（沒收到回應，含請求被取消）、不是重放的 5xx 與 429、401 `ACCESS_SESSION_REQUIRED`（重新登入後重送）、409 `REQUEST_IN_PROGRESS`；成功、其他 4xx（驗證失敗、業務衝突、`IDEMPOTENCY_KEY_MISMATCH`）與帶 `Idempotent-Replayed: true` 的錯誤換新。例如建房回 409 `PARTY_ACTIVITY_CONFLICT` 後，排除衝突再送用新的鍵；建房時網路斷線，重送沿用同一把，後端若已建立會回同一個結果。回 409 `REQUEST_IN_PROGRESS` 時改為重讀資源現況，隊伍的三種編輯視窗例外，見[房間管理](../flows/party-room.md)。
+- 有 session 的寫入帶 `Idempotency-Key`（UUID），契約沒有宣告這個參數的路由不帶（例如登出、`PUT /me/pin` 與 `POST /dev/sessions`）：每次使用者意圖產生一把（`useIdempotencyKey()`，同一個元件能送出多種操作時用 `useIntentKey()`，以操作內容分辨是否為同一次意圖），請求結束後呼叫 `settle()`（成功不帶參數，失敗帶錯誤）決定下一次送出用哪一把。後端處理完的請求不論成功或錯誤，24 小時內同一把鍵重送都只會重放第一次的結果，所以只有後端沒記錄結果，或前端沒取得結果時沿用：網路失敗（沒收到回應，含請求被取消）、收到成功的標頭但讀不到需要的內容、不是重放的 5xx 與 429、401 `ACCESS_SESSION_REQUIRED`（重新登入後重送）、409 `REQUEST_IN_PROGRESS`；成功（指已讀到需要的內容）、其他 4xx（驗證失敗、業務衝突、`IDEMPOTENCY_KEY_MISMATCH`）與帶 `Idempotent-Replayed: true` 的錯誤換新。例如建房回 409 `PARTY_ACTIVITY_CONFLICT` 後，排除衝突再送用新的鍵；建房時網路斷線，重送沿用同一把，後端若已建立會回同一個結果。回 409 `REQUEST_IN_PROGRESS` 時改為重讀資源現況，隊伍的三種編輯視窗例外，見[房間管理](../flows/party-room.md)。
 - 契約宣告（`OS-38`）：支援冪等的寫入操作有選填的 header parameter `Idempotency-Key`（UUID）；冪等重放的回應帶 `Idempotent-Replayed: true`；登入、登出、建立訪客、Discord 回呼與升級，以及 `PUT /me/pin` 的回應宣告 `X-Oneshort-Session: changed`，冪等重放的回應不帶；429 與 503 回應宣告 `Retry-After`（秒數，伺服器能估計時才附上）。`X-Oneshort-Session`、`Retry-After` 與 `Idempotent-Replayed` 由 `src/shared/api` 的 middleware 統一讀取，各功能不自己讀；`Idempotency-Key` 由各功能以 `useIdempotencyKey()` 取得後放進請求的 `params.header`，middleware 不自動加上。
 - 4xx 不重試：讀取遇到 4xx（含 401、403、404、409、429）不自動重試，依各錯誤碼的規則處理；429 依上述規則倒數。
-- 5xx 與網路失敗：503 帶有效 `Retry-After` 時和 429 一樣倒數，期限內不重送。其餘 5xx 與網路錯誤的讀取由 TanStack Query 重試，最後顯示可重試的錯誤狀態。寫入不自動重試，在原視窗顯示錯誤，讓使用者手動重送（見下方「沒收到結果不當成沒送出」）。畫面呈現方式見 [ui-quality](ui-quality.md)。
+- 5xx 與網路失敗：503 帶有效 `Retry-After` 時和 429 一樣倒數，期限內不重送。其餘 5xx 與網路錯誤的讀取由 TanStack Query 重試，最後顯示可重試的錯誤狀態。寫入不自動重試，在原視窗顯示錯誤，視窗仍開著時保留已輸入的內容，讓使用者手動重送（見下方「沒收到結果不當成沒送出」）。畫面呈現方式見 [ui-quality](ui-quality.md)。
 - 離線：瀏覽器 `offline` 時顯示全站離線提示並暫停寫入按鈕；恢復連線後讓查詢失效並重建 WebSocket。
 
 **失去資格、舊回覆與沒收到結果**
@@ -87,7 +87,7 @@ doc_type: module
   - 範圍：沒收到結果指網路失敗、請求被取消、不是重放的 5xx、409 `REQUEST_IN_PROGRESS`，以及收到成功的標頭但讀不到需要的內容。畫面說明連線失敗或沒有收到結果，不說成沒有送出，也不自動重送。429 與其他 4xx 是確定的結果，鍵是否沿用依上方的冪等鍵規則。
   - 不要求保留草稿：關閉視窗、離開頁面、重新整理或重新核對身分後，內容可以消失。重新填寫就是新的操作，先前那次其實已完成時可能多一筆。流程另外寫明要保留的，依該流程。
   - 例子：房間已建好但回應中斷 → 留在視窗說明連線失敗，再按一次「建立房間」就進入同一間。後端其實沒收到時，這一次直接建立。
-  - 測試：後端完成後中斷回應，再按一次送出相同的鍵，只有一筆結果。對照後端明確拒絕（例如 409 `PARTY_ACTIVITY_CONFLICT`）後再按，換新的鍵。
+  - 測試：後端完成後中斷回應，或回傳成功的標頭但內容讀不到，原視窗的輸入維持原樣，再按一次送出相同的內容與鍵，只有一筆結果。對照後端明確拒絕（例如 409 `PARTY_ACTIVITY_CONFLICT`）後再按，換新的鍵。
 
 **文字與資料格式**
 

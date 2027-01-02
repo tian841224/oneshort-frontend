@@ -17,6 +17,7 @@ export type UpdateGuild = Schemas['GuildUpdateGuildRequest'];
 export type GuildMember = Schemas['GuildMemberResponse'];
 export type PendingRequest = Schemas['GuildPendingRequestItem'];
 export type GuildParty = Schemas['PartySummaryResponse'];
+export type GuildSchedule = Schemas['PartyGuildScheduleItem'];
 export type Announcement = Schemas['GuildAnnouncementResponse'];
 export type AnnouncementChange =
   | { operation: 'create'; body: Schemas['GuildCreateAnnouncementRequest'] }
@@ -86,6 +87,20 @@ export async function getGuildParties(
     params: { query: { guild_id: guildId, limit: 100, ...(cursor && { cursor }) } },
   });
   if (!data) throw new Error('公會隊伍缺少回應內容');
+  return data;
+}
+
+/** 本人在這個公會的 BOSS 預約，由後端限定為臺灣時間今天到下週日，不分頁。 */
+export async function getGuildCalendar(
+  guildId: string,
+  _cursor: string | undefined,
+  signal: AbortSignal,
+) {
+  const { data } = await api.GET('/guilds/{guildId}/me/calendar', {
+    signal,
+    params: { path: { guildId } },
+  });
+  if (!data) throw new Error('公會行事曆缺少回應內容');
   return data;
 }
 

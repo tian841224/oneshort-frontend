@@ -52,6 +52,7 @@ export function GuildEvents({
       guildKeys.requests(guildId),
       guildKeys.announcements(guildId),
       partyKeys.guild(guildId),
+      guildKeys.calendar(guildId),
     ])
       void restartQueries(client, { queryKey, refetchType: refetchType() });
     if (includeMemberships)

@@ -99,7 +99,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 | `/online` | 線上成員搜尋與發起私訊入口（桌機點私訊直接切右欄，手機切至私訊檢視） | public／session | `broadcast` |
 | `/messages` | 私訊清單與對話檢視（供手機版與深連結使用；桌機主操作於右欄直接切換） | session | `direct:{roomId}` |
 | `/guilds` | 探索公會、已加入的公會、建立公會視窗 | public（已加入清單與建立限會員） | `account:{id}`（自動接收入會審核結果） |
-| `/guilds/$guildId` | 公會首頁。已加入者預設顯示公告，`?view=intro` 顯示介紹與主要成員，`?view=parties` 顯示公會隊伍（限該公會成員），`?view=settings` 顯示設定與解散。未加入者看公開介紹與入會操作 | public（入會限會員，設定與解散限會長） | `account:{id}`（自動接收入會審核結果）、`guild:{id}`（該公會成員） |
+| `/guilds/$guildId` | 公會首頁。已加入者預設顯示公告，`?view=intro` 顯示介紹與主要成員，`?view=parties` 顯示公會隊伍，`?view=calendar` 顯示本人在本會的 BOSS 預約（都限該公會成員），`?view=settings` 顯示設定與解散。未加入者看公開介紹與入會操作 | public（入會限會員，設定與解散限會長） | `account:{id}`（自動接收入會審核結果）、`guild:{id}`（該公會成員） |
 | `/guilds/$guildId/announcements` | 直接開啟公告分頁。依職務與作者顯示建立、編輯、置頂與刪除操作 | member（限該公會成員） | `guild:{id}` |
 | `/guilds/$guildId/members` | 成員名單與加入時間、離會。會長與幹部可審核入會、依職務移除成員，會長可調整職務與轉讓會長 | member（限該公會成員） | `guild:{id}`，會長與幹部另訂閱 `guild:{id}:officers` |
 | `/announcements`、`/bug-reports` | 系統公告、問題回報 | public | `broadcast` |

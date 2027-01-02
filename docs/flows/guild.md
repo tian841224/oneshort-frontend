@@ -25,6 +25,7 @@ doc_type: flow
 - 成員開啟公會首頁或直接進入 `/guilds/$guildId/announcements` → `GET /guilds/{guildId}/announcements` → 在「公告」列出完整清單，預設展開第一則。
 - 會長或幹部新增公告用 `POST /guilds/{guildId}/announcements`。編輯、切換置頂用 `PATCH`，刪除用 `DELETE`，路徑都是 `/guilds/{guildId}/announcements/{announcementId}`。寫入成功或收到同公會的 `guild.announcement.created`、`guild.announcement.updated`、`guild.announcement.deleted` 事件後重讀公告。
 - 成員切到「隊伍」（`/guilds/$guildId?view=parties`）→ `GET /parties?guild_id={guildId}` → 按房間卡[進入房間](party-join.md#公會隊伍)，或按「建立隊伍」→ 填完視窗 → `POST /parties` → 進入 `/parties/$partyId`。
+- 成員切到「行事曆」（`/guilds/$guildId?view=calendar`）→ 查看本人在本會的 BOSS 預約，規則見[公會行事曆](guild-matching.md#公會行事曆)。
 
 ## Business rules
 
@@ -34,7 +35,7 @@ doc_type: flow
 - 〔前端〕「探索公會」可以搜尋名稱與篩選加入方式，「已加入」不受影響。例如搜尋「龍王」並選擇「需審核」，沒有結果時顯示「沒有符合的公會。」與「清除條件」。
 - 〔前端〕公會列表讀取失敗 → 顯示「無法取得公會。」與「重試」。
 - 〔前端〕公會列表與公會首頁只顯示成員人數，例如「42 位」。不顯示人數上限與等級，建立與設定也沒有這兩個欄位：建立時不送 `capacity` 與 `min_level`，修改設定時省略，保留既有的值。
-- 〔前端〕手機與桌機共用同一套公會首頁。會徽列顯示公會名稱、人數與加入方式。已加入者在下方看到一列文字分頁，依序為「介紹」「公告」「隊伍」「成員」，只有會長另外看到「設定」。進入首頁預設選取「公告」。
+- 〔前端〕手機與桌機共用同一套公會首頁。會徽列顯示公會名稱、人數與加入方式。已加入者在下方看到一列文字分頁，依序為「介紹」「公告」「隊伍」「行事曆」「成員」，只有會長另外看到「設定」。進入首頁預設選取「公告」。
 - 〔前端〕「介紹」顯示公會介紹與「主要成員」，只列會長和幹部，會長在前。未加入者只看得到公開資料與適用的入會操作，不顯示成員專用分頁。
 - 〔前端〕公會各頁不設聊天按鈕或聊天分頁。瀏覽公會或切換文字分頁時保留原對話和草稿。要切換到[公會聊天](chat.md#公會聊天)，從桌機右欄或手機底部「聊天」的聊天室清單選取公會。
 - 〔前端〕在公會首頁按桌機左側或手機底部導覽的「公會」回到列表。會員能看到「已加入」和「探索公會」，首頁不再另外顯示「所有公會」。

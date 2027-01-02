@@ -59,6 +59,7 @@ import {
   disbandGuild,
   getAnnouncements,
   getGuild,
+  getGuildCalendar,
   getGuildParties,
   getGuilds,
   getJoinRequests,
@@ -88,6 +89,7 @@ export const guildKeys = {
   members: (id: string) => ['guild', 'members', id] as const,
   requests: (id: string) => ['guild', 'requests', id] as const,
   announcements: (id: string) => ['guild', 'announcements', id] as const,
+  calendar: (id: string) => ['guild', 'calendar', id] as const,
   denied: (id: string, account: string | null | undefined) =>
     ['guild', 'denied', id, account] as const,
   retry: () => ['guild', 'write-retry-at'] as const,
@@ -122,6 +124,7 @@ export function recheckGuildAccess(client: QueryClient, guildId: string, deniedA
     guildKeys.members(guildId),
     guildKeys.announcements(guildId),
     partyKeys.guild(guildId),
+    guildKeys.calendar(guildId),
     detail,
   ]) {
     void client.cancelQueries({ queryKey });
@@ -863,16 +866,27 @@ export function useJoinRequests(guildId: string, accountId: string | null) {
   return useMemberPages(guildKeys.requests(guildId), guildId, accountId, getJoinRequests);
 }
 
-/** 公會的隊伍。還不能確認身分或會籍時 accountId 為 null，不讀取。重新入會後不沿用原本的內容。 */
-export function useGuildParties(guildId: string, accountId: string | null, joinedAt: string) {
-  const key = [...partyKeys.guild(guildId), joinedAt];
-  const reread = useThrottledReread(key);
+/** 本會的隊伍有變動，或卡片上的角色改名時重讀。 */
+function useGuildPartyEvents(guildId: string, queryKey: QueryKey) {
+  const reread = useThrottledReread(queryKey);
   useRealtimeEvent('parties.changed', ({ room }) => {
     if (room === 'guild:' + guildId) reread();
   });
-  // 卡片上有房主的角色名稱。
   useRealtimeEvent('character.updated', reread);
+}
+
+/** 公會的隊伍。還不能確認身分或會籍時 accountId 為 null，不讀取。重新入會後不沿用原本的內容。 */
+export function useGuildParties(guildId: string, accountId: string | null, joinedAt: string) {
+  const key = [...partyKeys.guild(guildId), joinedAt];
+  useGuildPartyEvents(guildId, key);
   return useMemberPages(key, guildId, accountId, getGuildParties);
+}
+
+/** 本人在公會的 BOSS 預約，讀取條件和 useGuildParties 相同。 */
+export function useGuildCalendar(guildId: string, accountId: string | null, joinedAt: string) {
+  const key = [...guildKeys.calendar(guildId), joinedAt];
+  useGuildPartyEvents(guildId, key);
+  return useMemberPages(key, guildId, accountId, getGuildCalendar);
 }
 
 /** 送出前重新核對帳號與會籍，再以 send 建立公會隊伍。沒有送出時說明原因。 */

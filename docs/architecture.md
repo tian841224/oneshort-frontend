@@ -109,7 +109,7 @@ docs/                   本 repo 的文件：flows/ 業務規則與功能流程�
 ## Documents
 
 <!-- agent-workflow:doc-index:start -->
-- [後端契約的前端處理慣例](conventions/backend-contract.md)：前端必須照後端行為處理的跨功能規則：session、錯誤碼、冪等、限流、文字渲染、時間、分頁與 WebSocket；呼叫 API 或處理即時事件前先讀（covers: src/shared/api/, src/shared/realtime/, src/shared/text/, src/shared/time/, src/features/）
+- [後端契約的前端處理慣例](conventions/backend-contract.md)：前端必須照後端行為處理的跨功能規則：session、錯誤碼、冪等、限流、失去資格、文字渲染、時間、分頁與 WebSocket；呼叫 API 或處理即時事件前先讀（covers: src/shared/api/, src/shared/realtime/, src/shared/text/, src/shared/time/, src/features/）
 - [部署、設定與本機開發](conventions/deployment.md)：前端的環境、分支與部署對應、Vercel 設定、環境變數與本機啟動步驟；改部署設定、環境變數或要在本機跑前端前先讀（covers: vite.config.ts, vercel.json, package.json, compose.yaml, scripts/compose-https.ts, scripts/local-https.ts, .env.example, .github/workflows/）
 - [設計稿索引](conventions/design.md)：Penpot 設計稿的位置、版本與畫板命名、各 Roadmap 項目對應的需求與畫板、核准狀態與設計缺口；實作或驗收畫面前先讀（covers: src/routes/, src/features/, src/shared/ui/, public/theme-init.js）
 - [功能模組的寫法](conventions/feature-module.md)：功能目錄（src/features/&lt;功能&gt;）內部的檔案分工、命名與相依規則；新增或修改功能程式前先讀（covers: src/features/）

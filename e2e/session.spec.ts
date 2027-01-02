@@ -359,8 +359,11 @@ async function submitLogin(page: Page, label: string, path: string) {
   }
 }
 
-/** 即時連線恢復後也會在背景重讀 `/me`，因此只取指定的寫入成功之後才送出的那一次。 */
-function identityAfter(page: Page, path: string) {
+/**
+ * 即時連線恢復後也會在背景重讀 `/me`，因此只取指定的寫入成功之後才送出的那一次。
+ * 背景重讀可能剛收到標頭就被寫入後的重讀取消，內容讀不到，因此只取完整收到的回應。
+ */
+async function identityAfter(page: Page, path: string) {
   const url = backend + '/api/v3';
   const later = new Set<Request>();
   let written = false;
@@ -371,7 +374,13 @@ function identityAfter(page: Page, path: string) {
   page.on('request', (request) => {
     if (written && request.url() === url + '/me') later.add(request);
   });
-  return page.waitForResponse((response) => later.has(response.request()), { timeout: 120_000 });
+  const request = await page.waitForEvent('requestfinished', {
+    predicate: (finished) => later.has(finished),
+    timeout: 120_000,
+  });
+  const response = await request.response();
+  if (!response) throw new Error('GET /me 沒有回應');
+  return response;
 }
 
 async function submitQuick(page: Page, label: string) {

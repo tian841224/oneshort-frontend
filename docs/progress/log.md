@@ -781,3 +781,11 @@
 - 未完成／已知限制：對照現行程式時發現角色與通知的寫入有兩處不符合第五條，不會多出資料，記在[已知問題](../known-issues.md)。
 - 做了哪些小型決定（已寫進哪份文件）：規則只寫在[後端契約慣例](../conventions/backend-contract.md)，[測試規範](../conventions/testing.md)連結過去。寫入失敗不要求保留草稿，通知的倒數維持各自計算。
 - 下一步：F4.5 配對偏好、BOSS 設定與配對。
+
+## 2027-01-02 — 修正三個偶爾失敗的測試
+
+- 分支／PR：`test/flaky-member-guild` → `develop`。
+- 完成：修正 Discord 綁定、公會事件與另一個瀏覽器環境登入三個偶爾失敗的測試，原因都在測試的時序，正式程式不變。離會後直接讀取行事曆改為只接受 404 `GUILD_NOT_FOUND`（[#111](https://github.com/tian841224/oneshort-frontend/issues/111)）。`pnpm check` 通過 84 檔 2,694 例。桌機 Chromium、Android 與 iPhone 模擬環境的公會 66 個與身分 42 個瀏覽器案例全部通過。
+- 未完成／已知限制：公會事件當初在 CI 的失敗沒有紀錄，不能確定是同一個原因。`identity-entry.test.tsx` 有兩處也在錯誤訊息出現後立刻點選單外面，沒有重現，因此沒有修改。在 16 核心、8 GB 記憶體的 Docker 主機執行 `pnpm check` 會因記憶體不足失敗，加上環境變數 `VITEST_MAX_WORKERS=4` 後通過。
+- 做了哪些小型決定（已寫進哪份文件）：無。
+- 下一步：F4.5 配對偏好、BOSS 設定與配對。

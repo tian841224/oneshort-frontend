@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
 import { afterEach, expect, it, vi } from 'vitest';
 import { server } from '../../../mocks/server';
@@ -97,11 +97,20 @@ it.each([
   const { assign, authorize } = await open({ discord: false, pin: true });
   // 讀取遇到伺服器或網路錯誤會自動重試，授權則由使用者決定是否重試。
   authorize.mockImplementation(failed);
+  const trigger = screen.getByRole('button', { expanded: true });
   await press('綁定 Discord');
+  // 瀏覽器會在按下的按鈕停用後，把焦點移到頁面最外層。fireEvent 不移動焦點，由測試移開。
+  act(() => {
+    trigger.blur();
+  });
   expect((await screen.findByRole('alert')).textContent).toBe(message);
   expect(button('綁定 Discord').disabled).toBe(false);
   expect(assign).not.toHaveBeenCalled();
   expect(sessionStorage).toHaveLength(0);
+  // 訊息出現時選單可能還沒恢復偵測外部點擊。恢復後才會把焦點還給選單按鈕。
+  await waitFor(() => {
+    expect(document.activeElement).toBe(trigger);
+  });
   fireEvent.pointerDown(button('其他操作'));
   fireEvent.click(button(/星野凜/));
   expect(screen.queryByRole('alert')).toBeNull();

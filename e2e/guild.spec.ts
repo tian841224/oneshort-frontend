@@ -621,7 +621,9 @@ test('@guild @guild-calendar @realtime 公會行事曆只列本人在本會的�
       });
       expect(left.status()).toBe(204);
       await expect(viewer.getByRole('button', { name: '直接加入' })).toBeVisible(afterEvent);
-      expect((await viewer.request.get(calendar)).ok()).toBe(false);
+      const denied = await viewer.request.get(calendar);
+      expect(denied.status()).toBe(404);
+      expect(await denied.json()).toMatchObject({ code: 'GUILD_NOT_FOUND' });
       await visit(viewer, path);
       await expect(viewer.getByRole('button', { name: '直接加入' })).toBeVisible();
       await expect(tab(viewer)).toHaveCount(0);

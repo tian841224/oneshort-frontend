@@ -1,6 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Shield, Users } from 'lucide-react';
+import { type LucideIcon, Shield, Users } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { guildText } from '../../../shared/text';
 import { RetryButton } from '../../../shared/ui/retry-button';
@@ -16,15 +16,17 @@ export const sectionStyle = 'text-base font-bold text-title lg:text-xl lg:font-n
 export function Message({
   children,
   failed = false,
+  icon: Icon = Shield,
   text,
 }: {
   children?: ReactNode;
   failed?: boolean;
+  icon?: LucideIcon;
   text: string;
 }) {
   return (
     <div className="flex flex-col items-center gap-4 rounded-xl bg-surface px-4 py-14 text-center text-md">
-      <Shield size={36} aria-hidden="true" className="text-muted" />
+      <Icon size={36} aria-hidden="true" className="text-muted" />
       <p role={failed ? 'alert' : undefined} className={failed ? 'text-danger' : 'text-title'}>
         {text}
       </p>

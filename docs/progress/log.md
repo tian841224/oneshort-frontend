@@ -765,3 +765,11 @@
 - 未完成／已知限制：公會行事曆另開 PR，F4.4 保持未完成。遭拒後的重讀比入隊慢時，畫面可能暫時顯示未入隊，公開隊伍也有相同問題。重新連線後得知被移出另一個公會時，公會頁開著的密碼視窗也會關閉。兩項都記在[已知問題](../known-issues.md)。未使用實機或正式環境。
 - 做了哪些小型決定（已寫進哪份文件）：擁有者於 2027-01-02 核准[畫面](../conventions/design.md#f44-公會隊伍)與以下規則：填寫建隊視窗時職務改變或收到其他分頁的身分通知就關閉且不保留內容，幹部不是隊長時照一般成員的規則入隊，載入下一頁遇到限流時收起整份清單。清單與建立見[公會](../flows/guild.md#公會隊伍)，進房與入隊見[進房](../flows/party-join.md#公會隊伍)，兩個模組的分工見[公會模組](../modules/guild.md)與[隊伍模組](../modules/party.md)。
 - 下一步：公會行事曆。
+
+## 2027-01-02 — F4.4 公會行事曆
+
+- 分支／PR：`feat/F4.4-guild-calendar` → `develop`。
+- 完成：公會頁新增「行事曆」分頁，成員可以查看本人本週與下週在本會的 BOSS 預約，按一場進入房間，其他人讀不到。週曆元件與日期運算放在共用層，供個人行事曆沿用。`pnpm check` 通過 84 檔 2,694 例。桌機 Chromium、Android 與 iPhone 模擬環境的全部 258 個瀏覽器案例在修正換週後的鍵盤焦點前通過，修正後重跑公會的 66 個案例也通過。核准的 10 張截圖逐像素比對，只有分頁底線相差 1 px，和已上線的公會隊伍一致。畫面：整週（[桌機](f4.4/guild-calendar/week-desktop.png)、[手機](f4.4/guild-calendar/week-mobile.png)）、選取一天（[桌機](f4.4/guild-calendar/day-desktop.png)、[手機](f4.4/guild-calendar/day-mobile.png)）、當天沒有預約（[桌機](f4.4/guild-calendar/day-empty-desktop.png)、[手機](f4.4/guild-calendar/day-empty-mobile.png)）、本週沒有預約（[桌機](f4.4/guild-calendar/empty-desktop.png)、[手機](f4.4/guild-calendar/empty-mobile.png)）、讀取失敗（[桌機](f4.4/guild-calendar/failed-desktop.png)、[手機](f4.4/guild-calendar/failed-mobile.png)）、[同一場有兩個角色](f4.4/guild-calendar/two-characters-mobile.png)、[320 px 手機的會長分頁](f4.4/guild-calendar/week-narrow.png)。
+- 未完成／已知限制：分頁在前景開著跨過午夜時，下次讀取才換日。收到 `guild.match.assigned` 後更新行事曆於 F4.5 處理。未使用實機或正式環境。
+- 做了哪些小型決定（已寫進哪份文件）：擁有者於 2027-01-02 核准[畫面](../conventions/design.md#f44-公會行事曆)、同一場有本人兩個角色時分成兩張卡，跨過午夜時下次讀取才換日，以及寬度小於 360 px 時日期按鈕可以窄於 44 px。規則見[公會行事曆](../flows/guild-matching.md#公會行事曆)，共用元件的用法見[公會模組](../modules/guild.md)。
+- 下一步：F4.5 配對偏好、BOSS 設定與配對。

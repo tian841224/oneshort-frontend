@@ -664,6 +664,7 @@ async function standaloneRoster() {
           intro: null,
           announcements: null,
           parties: null,
+          calendar: null,
           members: null,
           settings: null,
         }}
@@ -808,6 +809,7 @@ it.each([true, false])(
             intro: null,
             announcements: null,
             parties: null,
+            calendar: null,
             members: null,
             settings: null,
           }}
@@ -934,6 +936,7 @@ it.each(['設定', '成員', '列表'])(
         intro: null,
         announcements: null,
         parties: null,
+        calendar: null,
         members: null,
         settings: null,
       },
@@ -1065,6 +1068,7 @@ it.each([false, true])(
             intro: null,
             announcements: null,
             parties: null,
+            calendar: null,
             members: null,
             settings: null,
           }}

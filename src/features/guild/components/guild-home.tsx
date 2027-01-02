@@ -8,6 +8,7 @@ import { GuildEvents, useJoinResult } from '../events';
 import { formCopy } from '../form-copy';
 import { useGuild, useGuildFormOwner } from '../queries';
 import { GuildAnnouncements } from './guild-announcements';
+import { GuildCalendar } from './guild-calendar';
 import { Unread } from './guild-card';
 import { GuildForm } from './guild-form';
 import { GuildJoin } from './guild-join';
@@ -15,7 +16,7 @@ import { GuildParties } from './guild-parties';
 import { GuildIntro, GuildProfile, type GuildPage, type GuildPageProps } from './guild-profile';
 
 /** 只有成員看得到的分頁。 */
-const restricted: GuildPage[] = ['announcements', 'parties'];
+const restricted: GuildPage[] = ['announcements', 'parties', 'calendar'];
 
 export function GuildHome({
   guildId,
@@ -110,6 +111,15 @@ export function GuildHome({
           account={owner.account}
           joinedAt={owner.joinedAt}
           suspended={!!unread}
+          blocked={busy}
+        />
+      )}
+      {page === 'calendar' && owner?.guild.my_role && owner.joinedAt && (
+        <GuildCalendar
+          key={owner.key}
+          guildId={guildId}
+          account={unread ? null : owner.account}
+          joinedAt={owner.joinedAt}
           blocked={busy}
         />
       )}

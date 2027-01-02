@@ -30,6 +30,11 @@ export function GuildPageContent({ guildId, page }: { guildId: string; page: Gui
         {copy.tabs.parties}
       </Link>
     ),
+    calendar: (
+      <Link className={tab} {...home} search={{ view: 'calendar' }} aria-label={copy.calendar}>
+        {copy.tabs.calendar}
+      </Link>
+    ),
     members: (
       <Link className={tab} to="/guilds/$guildId/members" params={params} aria-label={copy.roster}>
         {copy.tabs.members}

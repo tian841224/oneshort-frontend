@@ -26,8 +26,8 @@ doc_type: module
 | 狀態與個人 | `POST /parties/{partyId}/liveness`、`GET /me/applications`、`GET /me/party-history` | — |
 | 通知 | `GET /me/notifications` | 只用來找閒置提醒，和[通知中心](messaging.md)的清單分開讀取 |
 | 對其他模組 | 帳號在隊的房間 `useJoinedParties` | 由 `index.ts` 匯出，`src/routes/-community.tsx` 用來顯示各隊伍的聊天 |
-| 對其他模組 | 確認能否進房 `useCheckParty`、前往房間頁 `useEnterParty` | 由 `index.ts` 匯出，`src/routes/-notifications.tsx` 用來從通知進房，大廳也用後者 |
-| 對其他模組 | 公會頁的隊伍 `GuildRooms`、查詢鍵 `partyKeys` | 由 `index.ts` 匯出，`features/guild` 用來顯示、建立與進入公會隊伍 |
+| 對其他模組 | 確認能否進房 `useCheckParty`、前往房間頁 `useEnterParty` | 由 `index.ts` 匯出，`src/routes/-notifications.tsx` 用來從通知進房，大廳、「我的隊伍」與公會行事曆也用後者 |
+| 對其他模組 | 公會頁的隊伍 `GuildRooms`、查詢鍵 `partyKeys`、房間縮圖 `RoomThumbnail` | 由 `index.ts` 匯出，`features/guild` 用來顯示、建立與進入公會隊伍，以及顯示公會行事曆的場次 |
 | 即時事件 | `parties.changed`、`party.updated`、`party.status_changed`、`party.closed`、`party.member_joined`、`party.member_left`、`party.application_created`、`party.application_cancelled`、`party.idle_warning`、`notification.created`、`character.updated`、`subscription.revoked` | 訂閱 `parties:public`、`party:{id}`、公會房間的 `guild:{id}`、`account:{id}`（自動） |
 
 ## Flow
@@ -68,7 +68,7 @@ doc_type: module
 
 - `parties.changed` 只帶 `party_id` 與 `revision`，列表快取可能同時含多組篩選與游標分頁，因此以節流讓列表失效為主；詳情查詢的 `revision` 已不舊於事件時跳過重讀（[realtime-query-invalidation](../decisions/realtime-query-invalidation.md)）。
 - 房間隱藏期間不送 `parties.changed`，加入與離隊可能只送 `party.member_joined` 或 `party.member_left`，沒有 `party.updated`。需要知道房間變動的地方一律使用 `events.ts` 的 `useRoomChanged()`，不各自列出事件。
-- 個人行事曆的週曆元件放 `src/shared/ui/`，不依賴 party 的資料型別。
+- 個人行事曆沿用公會行事曆的週曆元件 `src/shared/ui/week-calendar.tsx`，不依賴 party 的資料型別。
 - 契約依通知的 `type` 定義 `data`，`outcome.ts` 合併各類型用得到的欄位，格式不符的欄位當作沒有。
 - 第一次讀取還沒完成時，TanStack Query 的失效只會沿用那次的結果。待審申請在訂閱成功、房間變動或收到個人通知時，以及帳號在隊的房間在寫入後，都以 `src/shared/api` 的 `restartQueries()` 先取消再重讀。收到申請事件則等讀完後的下一輪再重讀。
 - 申請人可以一直申請再取消，因此申請事件合併重讀，申請的個人通知也不另外重讀，避免用完管理者的讀取額度。

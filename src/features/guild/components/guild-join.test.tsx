@@ -145,6 +145,7 @@ function openHome(mode: JoinMode) {
             members: <span>公會成員</span>,
             announcements: '公告',
             parties: '隊伍',
+            calendar: '行事曆',
             settings: '設定',
           }}
         />

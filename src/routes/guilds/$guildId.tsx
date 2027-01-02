@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router';
 import * as v from 'valibot';
 import { GuildPageContent } from './-guild-page';
 
-const views = v.picklist(['intro', 'parties', 'settings']);
+const views = v.picklist(['intro', 'parties', 'calendar', 'settings']);
 
 export const Route = createFileRoute('/guilds/$guildId')({
   validateSearch: ({ view }): { view?: v.InferOutput<typeof views> | undefined } => ({

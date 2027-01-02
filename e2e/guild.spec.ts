@@ -10,7 +10,7 @@ import { localConnection } from '../scripts/local-https';
 import type { components } from '../src/contract/openapi.gen';
 import { rename, signIn } from './member';
 import { checkPolicy, verifyPage, visit, watchPolicy } from './page-checks';
-import { closeRooms, opened, openRoom } from './rooms';
+import { closeRoom, closeRooms, joinSecond, opened, openRoom } from './rooms';
 
 test.use({ trace: 'off' });
 test.beforeEach(watchPolicy);
@@ -195,7 +195,14 @@ test('@guild @realtime 會長建立與修改公會，在其他裝置改名後即
   await expect(page).toHaveURL(/\/guilds\/[\da-f-]+$/);
   await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
   const nav = main.getByRole('navigation', { name: '公會功能' });
-  await expect(nav.getByRole('link')).toHaveText(['介紹', '公告', '隊伍', '成員', '設定']);
+  await expect(nav.getByRole('link')).toHaveText([
+    '介紹',
+    '公告',
+    '隊伍',
+    '行事曆',
+    '成員',
+    '設定',
+  ]);
   await expect(nav.getByRole('link', { name: '公會公告' })).toHaveAttribute('aria-current', 'page');
   await expect(main.getByRole('heading', { name: '公會介紹' })).toHaveCount(0);
   await nav.getByRole('link', { name: '公會介紹' }).click();
@@ -532,6 +539,92 @@ test('@guild @guild-party @realtime 離開公會後立即收起公會隊伍，�
       await visit(viewer, home + '?view=parties');
       await expect(viewer.getByRole('button', { name: '直接加入' })).toBeVisible();
       await expect(viewer.getByText(title)).toHaveCount(0);
+    } finally {
+      await closeRooms();
+    }
+  });
+});
+
+test('@guild @guild-calendar @realtime 公會行事曆只列本人在本會的預約，按場次進入房間，離會後看不到', async ({
+  browser,
+  page,
+  isMobile,
+}) => {
+  test.slow();
+  const name = '夜曲' + crypto.randomUUID().slice(0, 8);
+  await withApplicant(browser, page, { name, join_mode: 'OPEN' }, async (viewer, home) => {
+    const target = '殘暴炎魔' + crypto.randomUUID().slice(0, 6);
+    const other = '公開場次' + crypto.randomUUID().slice(0, 6);
+    const path = home + '?view=calendar';
+    const calendar = backend + '/api/v3' + home + '/me/calendar';
+    const tab = (current: Page) => current.getByRole('link', { name: '公會行事曆' });
+    const booking = (current: Page) =>
+      current.getByRole('main').getByRole('button', { name: new RegExp(target) });
+    const none = viewer.getByText('本週沒有 BOSS 預約。');
+    // 實際重新載入文件，才能在 WebKit 核對回應的 CSP 標頭。
+    await viewer.route(frontend + path, (route) => route.continue());
+    await expect(tab(viewer)).toHaveCount(0);
+    await viewer.getByRole('button', { name: '直接加入' }).click();
+    await tab(viewer).click();
+    await expect(none).toBeVisible();
+    await tab(page).click();
+    await expect(page.getByText('本週沒有 BOSS 預約。')).toBeVisible();
+    await verifyPage(page);
+    const at = Date.now() + 2 * 60 * 60 * 1000;
+    await openRoom(page, other, {
+      title: other,
+      scheduled_at: new Date(at).toISOString(),
+      slots: [{}, { is_open: true }],
+    });
+    const id = await openRoom(page, target, {
+      title: target,
+      scope: 'GUILD',
+      guild_id: home.slice('/guilds/'.length),
+      scheduled_at: new Date(at + 3 * 60 * 60 * 1000).toISOString(),
+      slots: [{}, { is_open: true }],
+    });
+    try {
+      // 不重新整理就出現。還沒入隊的成員看不到別人的預約，公開隊伍不列入。
+      await expect(booking(page)).toContainText('星野凜', afterEvent);
+      await expect(page.getByRole('main').getByText(other)).toHaveCount(0);
+      await verifyPage(page);
+      await expect(none).toBeVisible();
+      await joinSecond(viewer.request, id);
+      await expect(booking(viewer)).toContainText('雨音', afterEvent);
+      await expect(booking(viewer)).toHaveCount(1);
+      await verifyPage(viewer);
+      await booking(viewer).click();
+      await expect(viewer).toHaveURL('/parties/' + id);
+      await expect(viewer.getByText('已入隊', { exact: true })).toBeVisible();
+
+      await visit(viewer, path);
+      await expect(booking(viewer)).toBeVisible();
+      await closeRoom(page.request, id);
+      await expect(booking(viewer)).toHaveCount(0, afterEvent);
+      await expect(none).toBeVisible();
+      // 換週後按下的按鈕會消失，焦點要移到另一個方向，才能直接再按回去。
+      const next = viewer.getByRole('button', { name: '下一週' });
+      const previous = viewer.getByRole('button', { name: '上一週' });
+      if (isMobile) await next.tap();
+      else await next.click();
+      await expect(previous).toBeFocused();
+      await expect(previous).toHaveCSS('outline-style', 'none');
+      await previous.press('Enter');
+      await expect(next).toBeFocused();
+      await expect(next).toHaveCSS('outline-style', 'solid');
+      await viewer.keyboard.press('Enter');
+      await expect(previous).toBeFocused();
+      await viewer.keyboard.press('Enter');
+      await expect(none).toBeVisible();
+      const left = await viewer.request.delete(backend + '/api/v3' + home + '/members/me', {
+        headers: headers(),
+      });
+      expect(left.status()).toBe(204);
+      await expect(viewer.getByRole('button', { name: '直接加入' })).toBeVisible(afterEvent);
+      expect((await viewer.request.get(calendar)).ok()).toBe(false);
+      await visit(viewer, path);
+      await expect(viewer.getByRole('button', { name: '直接加入' })).toBeVisible();
+      await expect(tab(viewer)).toHaveCount(0);
     } finally {
       await closeRooms();
     }
